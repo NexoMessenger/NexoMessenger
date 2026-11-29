@@ -1,0 +1,69 @@
+# ============================================================
+# Сборка мода samosbor_locksmith (Minecraft Java 1.20.1 + Forge)
+# Запускается ТОЛЬКО в изолированной ветке arena/3ee5823d-nexomessenger
+# и НЕ затрагивает ветку main или деплой проекта NEXO Messenger.
+# ============================================================
+name: Build Samosbor Locksmith Mod
+
+on:
+  push:
+    branches: [arena/3ee5823d-nexomessenger]
+    paths:
+      - 'samosbor-locksmith-mod/src/**'
+      - 'samosbor-locksmith-mod/gradle/**'
+      - 'samosbor-locksmith-mod/build.gradle'
+      - 'samosbor-locksmith-mod/settings.gradle'
+      - 'samosbor-locksmith-mod/gradle.properties'
+      - '.github/workflows/build-samosbor-locksmith.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: samosbor-locksmith-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            samosbor-locksmith-mod/gradle/wrapper/gradle-wrapper.properties
+            samosbor-locksmith-mod/build.gradle
+
+      - name: Prepare Gradle wrapper
+        run: |
+          java -version
+          chmod +x samosbor-locksmith-mod/gradlew
+
+      - name: Build and Run Automated Tests (gradlew build)
+        working-directory: samosbor-locksmith-mod
+        shell: bash
+        run: ./gradlew build --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+
+      - name: Verify produced Forge reobfuscated JAR
+        run: ls -la samosbor-locksmith-mod/build/libs/
+
+      - name: Upload Ready Mod JAR Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: samosbor-locksmith-mod-jar
+          path: |
+            samosbor-locksmith-mod/build/libs/*.jar
+            !samosbor-locksmith-mod/build/libs/*-sources.jar
+            !samosbor-locksmith-mod/build/libs/*-dev.jar
+            !samosbor-locksmith-mod/build/libs/*-slim.jar
+          if-no-files-found: error
+          retention-days: 30

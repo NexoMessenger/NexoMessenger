@@ -1,0 +1,12 @@
+{
+  "itemGroup.samosbor_locksmith": "Работа слесаря (Самосбор)",
+  "block.samosbor_locksmith.terminal": "Цеховой терминал заказов",
+  "block.samosbor_locksmith.lathe": "Слесарный токарный станок",
+  "item.samosbor_locksmith.radiator": "Батарея отопления",
+  "item.samosbor_locksmith.lamp": "Лампа освещения",
+  "item.samosbor_locksmith.toilet": "Унитаз",
+  "item.samosbor_locksmith.pipe": "Водопроводная труба",
+  "item.samosbor_locksmith.chair": "Рабочий стул",
+  "subtitles.samosbor_locksmith.lathe_work": "Работает слесарный станок",
+  "container.samosbor_locksmith.lathe": "Слесарный станок"
+}

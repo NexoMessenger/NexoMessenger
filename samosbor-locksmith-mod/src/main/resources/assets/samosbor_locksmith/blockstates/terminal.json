@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=south": {
+      "model": "samosbor_locksmith:block/terminal",
+      "y": 0
+    },
+    "facing=west": {
+      "model": "samosbor_locksmith:block/terminal",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "samosbor_locksmith:block/terminal",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "samosbor_locksmith:block/terminal",
+      "y": 270
+    }
+  }
+}
