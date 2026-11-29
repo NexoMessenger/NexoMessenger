@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: samosbor-locksmith-build-${{ github.ref }}
@@ -31,10 +31,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+        with:
+          ref: arena/3ee5823d-nexomessenger
 
       - name: Set up JDK 17 (Temurin)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -53,10 +55,48 @@ jobs:
         shell: bash
         run: ./gradlew build --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
 
-      - name: Verify produced Forge reobfuscated JAR
-        run: ls -la samosbor-locksmith-mod/build/libs/
+      - name: Verify Forge SRG Reobfuscation and Assets inside Built JAR
+        shell: bash
+        run: |
+          ls -lh samosbor-locksmith-mod/build/libs/
+          python3 - << 'PY'
+          import zipfile
 
-      - name: Upload Ready Mod JAR Artifact
+          jar_path = "samosbor-locksmith-mod/build/libs/samosbor_locksmith-1.0.0.jar"
+          with zipfile.ZipFile(jar_path, "r") as zf:
+              names = set(zf.namelist())
+              tb_bytes = zf.read("dev/samosbor/locksmith/block/TerminalBlock.class")
+              assert (b"m_" in tb_bytes or b"f_" in tb_bytes), "JAR must be reobfuscated to Forge SRG names!"
+              required = [
+                  "META-INF/mods.toml",
+                  "pack.mcmeta",
+                  "assets/samosbor_locksmith/models/block/lathe.json",
+                  "assets/samosbor_locksmith/models/block/terminal.json",
+                  "assets/samosbor_locksmith/sounds/lathe_work.ogg",
+                  "assets/samosbor_locksmith/textures/gui/lathe_gui.png",
+                  "assets/samosbor_locksmith/lang/ru_ru.json",
+                  "data/samosbor_locksmith/loot_tables/blocks/lathe.json",
+                  "data/samosbor_locksmith/loot_tables/blocks/terminal.json",
+              ]
+              for r in required:
+                  assert r in names, f"Missing required entry in JAR: {r}"
+              print(f"Verified {jar_path}: {len(names)} entries, Forge SRG reobfuscated OK!")
+          PY
+
+      - name: Save Ready JAR to Branch for Direct One-Click Download
+        shell: bash
+        run: |
+          mkdir -p samosbor-locksmith-mod/ready-jar
+          cp -f samosbor-locksmith-mod/build/libs/samosbor_locksmith-1.0.0.jar samosbor-locksmith-mod/ready-jar/samosbor_locksmith-1.0.0.jar
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add samosbor-locksmith-mod/ready-jar/samosbor_locksmith-1.0.0.jar
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(samosbor-locksmith): publish verified Forge 1.20.1 jar to ready-jar/"
+            git push origin arena/3ee5823d-nexomessenger
+          fi
+
+      - name: Upload Ready Mod JAR Artifact (ZIP backup)
         uses: actions/upload-artifact@v4
         with:
           name: samosbor-locksmith-mod-jar
