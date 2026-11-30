@@ -54,8 +54,10 @@ jobs:
           echo 'eula=true' > run-gametest/eula.txt
           if timeout 600 ./gradlew runGameTestServer --no-daemon --stacktrace > /tmp/fresh-lift-gametest.log 2>&1; then
             tail -n 100 /tmp/fresh-lift-gametest.log
-            if ! grep -Eiq '2 (required )?tests? (passed|succeeded)|2/2|all [0-9]+ required tests passed' /tmp/fresh-lift-gametest.log; then
-              echo '::error::GameTest run did not confirm two successful tests.'
+            if grep -Eiq 'All 2 required tests passed' /tmp/fresh-lift-gametest.log; then
+              echo '::notice::Minecraft GameTest server: both required elevator tests passed.'
+            else
+              echo '::error::GameTest run did not confirm both required elevator tests passed.'
               exit 1
             fi
           else
