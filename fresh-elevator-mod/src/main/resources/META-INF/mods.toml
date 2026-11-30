@@ -1,0 +1,20 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+[[mods]]
+modId="fresh_lift"
+version="0.1.0"
+displayName="Новый современный лифт"
+description='''Новый экспериментальный лифт с направляющими для Forge 1.20.1.'''
+[[dependencies.fresh_lift]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.fresh_lift]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"

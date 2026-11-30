@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "fresh_lift:block/exterior_portal_side"
+  }
+}

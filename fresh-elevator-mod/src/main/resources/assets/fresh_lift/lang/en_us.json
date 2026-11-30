@@ -1,0 +1,9 @@
+{
+  "block.fresh_lift.guide_rail": "Elevator Guide Rail",
+  "block.fresh_lift.floor_rail": "Floor Rail and Call",
+  "block.fresh_lift.buffer": "Shaft Buffer",
+  "item.fresh_lift.cabin": "Elevator Cabin",
+  "entity.fresh_lift.cabin": "Elevator Cabin",
+  "key.fresh_lift.open": "Open Elevator Panel",
+  "key.categories.fresh_lift": "Modern Elevator"
+}

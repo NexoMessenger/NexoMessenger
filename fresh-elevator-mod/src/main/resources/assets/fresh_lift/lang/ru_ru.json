@@ -1,0 +1,9 @@
+{
+  "block.fresh_lift.guide_rail": "Направляющая лифта",
+  "block.fresh_lift.floor_rail": "Этажная направляющая и вызов",
+  "block.fresh_lift.buffer": "Буфер шахты",
+  "item.fresh_lift.cabin": "Кабина лифта",
+  "entity.fresh_lift.cabin": "Кабина лифта",
+  "key.fresh_lift.open": "Открыть панель лифта",
+  "key.categories.fresh_lift": "Современный лифт"
+}
