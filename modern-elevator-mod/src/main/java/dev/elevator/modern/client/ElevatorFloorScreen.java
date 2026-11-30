@@ -30,6 +30,12 @@ public class ElevatorFloorScreen extends Screen {
     private Button openButton;
     private final List<Button> floorButtons = new ArrayList<>();
 
+    // ИСПРАВЛЕНО: Добавили переменные для рендера (чтобы не было ошибок "cannot find symbol")
+    private int leftPos;
+    private int topPos;
+    private int imageWidth;
+    private int imageHeight;
+
     public ElevatorFloorScreen(
             int cabinEntityId,
             int currentFloor,
@@ -43,15 +49,17 @@ public class ElevatorFloorScreen extends Screen {
         this.moveDir = moveDir;
         this.activeTargetY = activeTargetY;
         this.floors = floors;
+        
+        // Инициализируем размеры (согласно текстурам)
+        this.imageWidth = ElevatorConstants.GUI_WIDTH;
+        this.imageHeight = ElevatorConstants.GUI_HEIGHT;
     }
 
     @Override
     protected void init() {
         super.init();
-        int imageWidth = ElevatorConstants.GUI_WIDTH;
-        int imageHeight = ElevatorConstants.GUI_HEIGHT;
-        int leftPos = (this.width - imageWidth) / 2;
-        int topPos = (this.height - imageHeight) / 2;
+        this.leftPos = (this.width - this.imageWidth) / 2;
+        this.topPos = (this.height - this.imageHeight) / 2;
 
         // Кнопка закрытия [X]
         this.closeButton = Button.builder(
@@ -60,7 +68,7 @@ public class ElevatorFloorScreen extends Screen {
                     sendAction(ElevatorConstants.ACTION_CLOSE_DOORS, 0);
                     this.minecraft.setScreen(null);
                 })
-                .bounds(leftPos + 154, topPos + 8, 13, 13)
+                .bounds(this.leftPos + 154, this.topPos + 8, 13, 13)
                 .build();
         this.addRenderableWidget(this.closeButton);
 
@@ -70,7 +78,7 @@ public class ElevatorFloorScreen extends Screen {
                 btn -> {
                     sendAction(ElevatorConstants.ACTION_OPEN_DOORS, 0);
                 })
-                .bounds(leftPos + 18, topPos + 188, 66, 22)
+                .bounds(this.leftPos + 18, this.topPos + 188, 66, 22)
                 .build();
         this.addRenderableWidget(this.openButton);
 
@@ -80,14 +88,14 @@ public class ElevatorFloorScreen extends Screen {
                 btn -> {
                     sendAction(ElevatorConstants.ACTION_CLOSE_DOORS, 0);
                 })
-                .bounds(leftPos + 92, topPos + 188, 66, 22)
+                .bounds(this.leftPos + 92, this.topPos + 188, 66, 22)
                 .build();
         this.addRenderableWidget(closeDoorButton);
 
-        renderFloorButtons(leftPos, topPos, imageWidth, imageHeight);
+        renderFloorButtons();
     }
 
-    private void renderFloorButtons(int leftPos, int topPos, int imageWidth, int imageHeight) {
+    private void renderFloorButtons() {
         for (Button b : this.floorButtons) {
             this.removeWidget(b);
         }
@@ -99,8 +107,8 @@ public class ElevatorFloorScreen extends Screen {
         for (int i = start; i < end; i++) {
             ClientboundOpenElevatorScreenPacket.FloorEntry entry = this.floors.get(i);
             int relY = i - start;
-            int btnX = leftPos + 184;
-            int btnY = topPos + (relY * 24);
+            int btnX = this.leftPos + 184;
+            int btnY = this.topPos + (relY * 24);
 
             boolean active = (entry.floorY() == this.activeTargetY);
             boolean isCurrent = (entry.floorNumber() == this.currentFloor);
@@ -113,7 +121,6 @@ public class ElevatorFloorScreen extends Screen {
             .bounds(btnX, btnY, 20, 20)
             .build();
 
-            // Окрашиваем активный пункт синим свечением (активный LCD-выбор)
             if (active) {
                 btn.active = true;
                 btn.setMessage(Component.literal(String.valueOf(entry.floorNumber())).withStyle(style -> style.withColor(0x0088FF)));
@@ -125,7 +132,7 @@ public class ElevatorFloorScreen extends Screen {
             this.floorButtons.add(btn);
         }
 
-        // Пагинация (если > 8 этажей)
+        // Пагинация
         if (this.floors.size() > this.itemsPerPage) {
             int pageCount = (int) Math.ceil((double) this.floors.size() / this.itemsPerPage);
             Button prevBtn = Button.builder(
@@ -133,10 +140,10 @@ public class ElevatorFloorScreen extends Screen {
                     btn -> {
                         if (this.page > 0) {
                             this.page--;
-                            renderFloorButtons(leftPos, topPos, imageWidth, imageHeight);
+                            renderFloorButtons();
                         }
                     })
-                    .bounds(leftPos + 18, topPos + 155, 20, 20)
+                    .bounds(this.leftPos + 18, this.topPos + 155, 20, 20)
                     .build();
             prevBtn.active = (this.page > 0);
             this.addRenderableWidget(prevBtn);
@@ -146,10 +153,10 @@ public class ElevatorFloorScreen extends Screen {
                     btn -> {
                         if (this.page < pageCount - 1) {
                             this.page++;
-                            renderFloorButtons(leftPos, topPos, imageWidth, imageHeight);
+                            renderFloorButtons();
                         }
                     })
-                    .bounds(leftPos + 138, topPos + 155, 20, 20)
+                    .bounds(this.leftPos + 138, this.topPos + 155, 20, 20)
                     .build();
             nextBtn.active = (this.page < pageCount - 1);
             this.addRenderableWidget(nextBtn);
@@ -162,11 +169,10 @@ public class ElevatorFloorScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        guiGraphics.fill(0, 0, this.width, this.height, 0x80000000); // просто фон, если нужно
+    public void render(net.minecraft.client.gui.GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        guiGraphics.fill(0, 0, this.width, this.height, 0x80000000);
         guiGraphics.blit(TEXTURE, this.leftPos, this.topPos, 0, 0, this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight);
 
-        // LCD-экран: номер этажа и направление
         String lcdText = ElevatorConstants.formatCabinLcdFloor(this.currentFloor, this.moveDir);
         guiGraphics.drawString(this.font, lcdText, this.leftPos + 34, this.topPos + 12, 0x0088FF);
 
