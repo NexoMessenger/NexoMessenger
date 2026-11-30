@@ -4,9 +4,8 @@ import dev.elevator.modern.entity.ElevatorCabinEntity;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Matrix4f;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.PoseStack;
 
 public class ElevatorCabinRenderer extends EntityRenderer<ElevatorCabinEntity> {
     private static final ResourceLocation TEXTURE = new ResourceLocation(
@@ -17,8 +16,8 @@ public class ElevatorCabinRenderer extends EntityRenderer<ElevatorCabinEntity> {
     }
 
     @Override
-    public void render(ElevatorCabinEntity entity, float entityYaw, float partialTick, Matrix4f matrix, MultiBufferSource buffer, int packedLight) {
-        super.render(entity, entityYaw, partialTick, matrix, buffer, packedLight);
+    public void render(ElevatorCabinEntity entity, float entityYaw, float partialTick, PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
+        super.render(entity, entityYaw, partialTick, poseStack, buffer, packedLight);
         // Рендеринг кабины (здесь будет логика отрисовки модели)
         // В данном примере просто рендер текстуры (для теста)
     }

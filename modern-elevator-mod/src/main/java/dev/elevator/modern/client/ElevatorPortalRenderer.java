@@ -1,24 +1,23 @@
 package dev.elevator.modern.client;
 
 import dev.elevator.modern.block.ElevatorPortalBlockEntity;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.blockentity.BlockEntityWithoutLevelRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Matrix4f;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.PoseStack;
 
-public class ElevatorPortalRenderer extends BlockEntityRenderer<ElevatorPortalBlockEntity> {
+public class ElevatorPortalRenderer extends BlockEntityWithoutLevelRenderer<ElevatorPortalBlockEntity, ElevatorPortalBlockEntity> {
     private static final ResourceLocation TEXTURE = new ResourceLocation(
             "modern_elevator", "textures/entity/cabin_atlas.png");
 
-    public ElevatorPortalRenderer(BlockEntityRendererProvider.Context context) {
-        super(context);
+    public ElevatorPortalRenderer() {
+        super(null, null);
     }
 
     @Override
-    public void render(ElevatorPortalBlockEntity blockEntity, float partialTick, PoseStack poseStack, MultiBufferSource buffer, int packedLight, int packedOverlay) {
-        super.render(blockEntity, partialTick, poseStack, buffer, packedLight, packedOverlay);
+    public void renderByItem(ElevatorPortalBlockEntity blockEntity, PoseStack poseStack, MultiBufferSource buffer, int packedLight, int packedOverlay) {
+        super.renderByItem(blockEntity, poseStack, buffer, packedLight, packedOverlay);
         // Рендеринг портала (здесь будет логика отрисовки модели)
     }
 }

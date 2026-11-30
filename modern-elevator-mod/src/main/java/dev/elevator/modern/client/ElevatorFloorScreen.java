@@ -84,10 +84,10 @@ public class ElevatorFloorScreen extends Screen {
                 .build();
         this.addRenderableWidget(closeDoorButton);
 
-        renderFloorButtons();
+        renderFloorButtons(leftPos, topPos, imageWidth, imageHeight);
     }
 
-    private void renderFloorButtons() {
+    private void renderFloorButtons(int leftPos, int topPos, int imageWidth, int imageHeight) {
         for (Button b : this.floorButtons) {
             this.removeWidget(b);
         }
@@ -133,7 +133,7 @@ public class ElevatorFloorScreen extends Screen {
                     btn -> {
                         if (this.page > 0) {
                             this.page--;
-                            renderFloorButtons();
+                            renderFloorButtons(leftPos, topPos, imageWidth, imageHeight);
                         }
                     })
                     .bounds(leftPos + 18, topPos + 155, 20, 20)
@@ -146,7 +146,7 @@ public class ElevatorFloorScreen extends Screen {
                     btn -> {
                         if (this.page < pageCount - 1) {
                             this.page++;
-                            renderFloorButtons();
+                            renderFloorButtons(leftPos, topPos, imageWidth, imageHeight);
                         }
                     })
                     .bounds(leftPos + 138, topPos + 155, 20, 20)

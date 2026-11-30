@@ -1,7 +1,6 @@
 package dev.elevator.modern;
 
 import net.minecraft.core.registries.Registries;
-import net.minecraft.data.worldgen.BootstapContext;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -43,27 +42,31 @@ public class ModernElevatorMod {
             () -> new ElevatorCabinItem(ITEM_PROPERTIES));
 
     public static final net.minecraft.world.level.block.Block SHAFT_BUFFER = BLOCKS.register("shaft_buffer",
-            () -> new ShaftBufferBlock(net.minecraft.world.level.block.BlockBehaviour.Properties.of().strength(3.0F).sound(net.minecraft.sounds.SoundEvents.IRON_BLOCK_PLACE)));
+            () -> new ShaftBufferBlock(net.minecraft.world.level.block.BlockBehaviour.Properties.of().strength(3.0F).sound(SoundEvents.IRON_BLOCK_PLACE)));
 
     public static final net.minecraft.world.level.block.Block GUIDE_RAIL = BLOCKS.register("guide_rail",
-            () -> new GuideRailBlock(net.minecraft.world.level.block.BlockBehaviour.Properties.of().strength(1.5F).sound(net.minecraft.sounds.SoundEvents.IRON_BLOCK_PLACE)));
+            () -> new GuideRailBlock(net.minecraft.world.level.block.BlockBehaviour.Properties.of().strength(1.5F).sound(SoundEvents.IRON_BLOCK_PLACE)));
 
     public static final net.minecraft.world.level.block.Block FLOOR_SENSOR_RAIL = BLOCKS.register("floor_sensor_rail",
-            () -> new FloorSensorRailBlock(net.minecraft.world.level.block.BlockBehaviour.Properties.of().strength(1.5F).sound(net.minecraft.sounds.SoundEvents.IRON_BLOCK_PLACE)));
+            () -> new FloorSensorRailBlock(net.minecraft.world.level.block.BlockBehaviour.Properties.of().strength(1.5F).sound(SoundEvents.IRON_BLOCK_PLACE)));
 
     public static final net.minecraft.world.level.block.Block ELEVATOR_PORTAL = BLOCKS.register("elevator_portal",
-            () -> new ElevatorPortalBlock(net.minecraft.world.level.block.BlockBehaviour.Properties.of().strength(2.0F).sound(net.minecraft.sounds.SoundEvents.IRON_BLOCK_PLACE)));
+            () -> new ElevatorPortalBlock(net.minecraft.world.level.block.BlockBehaviour.Properties.of().strength(2.0F).sound(SoundEvents.IRON_BLOCK_PLACE)));
 
+    // Креативный таб (исправлено для Forge 1.20.1-47.3.0)
     public static final CreativeModeTab MODERN_ELEVATOR_CREATIVE_TAB = net.minecraftforge.registries.CreativeModeTabRegistry.register(
             new ResourceLocation(MODID, "modern_elevator"),
-            () -> new net.minecraft.world.item.CreativeModeTab.Builder(CreativeModeTabs.BUILDING_BLOCKS.getRegistryName())
+            () -> new CreativeModeTab.Builder()
                     .icon(() -> new ItemStack(CABIN_ITEM))
                     .title(net.minecraft.network.chat.Component.translatable("itemGroup." + MODID))
+                    .displayItems((displayStack, context) -> {
+                        displayStack.accept(CABIN_ITEM);
+                    })
                     .build()
     );
 
     public ModernElevatorMod() {
-        IEventBus bus = net.minecraftforge.fml.JavaModLoader.getInstance().getModEventBus();
+        IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
 
         ENTITIES.register(bus);
         ITEMS.register(bus);
@@ -79,14 +82,5 @@ public class ModernElevatorMod {
         net.minecraftforge.client.event.BlockEntityRenderersEvent.RegisterRenderers.register(bus, (context, registry) -> {
             // Рендеринг портала (если нужно)
         });
-
-        // Регистрация креативного таба
-        net.minecraftforge.registries.CreativeModeTabRegistry.register(
-                new ResourceLocation(MODID, "modern_elevator"),
-                () -> new net.minecraft.world.item.CreativeModeTab.Builder(CreativeModeTabs.BUILDING_BLOCKS.getRegistryName())
-                        .icon(() -> new ItemStack(CABIN_ITEM))
-                        .title(net.minecraft.network.chat.Component.translatable("itemGroup." + MODID))
-                        .build()
-        );
     }
 }
