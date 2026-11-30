@@ -1,0 +1,14 @@
+{
+  "block.vending_fresh.machine": "Vending Machine",
+  "item.vending_fresh.crispy_chips": "Crispy Chips",
+  "item.vending_fresh.chocolate_bar": "Chocolate Bar",
+  "item.vending_fresh.butter_cookie": "Cookie",
+  "item.vending_fresh.lemon_soda": "Lemon Soda",
+  "item.vending_fresh.berry_soda": "Berry Soda",
+  "menu.vending_fresh.title": "Vending Machine",
+  "menu.vending_fresh.buy": "Buy",
+  "menu.vending_fresh.pay": "Payment: emeralds • sent to inventory",
+  "message.vending_fresh.success": "Purchased: %s",
+  "message.vending_fresh.no_money": "Not enough emeralds!",
+  "message.vending_fresh.no_space": "Inventory is full!"
+}

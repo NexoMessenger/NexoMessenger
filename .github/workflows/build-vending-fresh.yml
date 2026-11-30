@@ -1,0 +1,97 @@
+name: Build vending machine mod
+on:
+  push:
+    branches: [arena/3ee5823d-nexomessenger]
+    paths:
+      - 'vending-machine-mod/src/**'
+      - 'vending-machine-mod/gradle/**'
+      - 'vending-machine-mod/build.gradle'
+      - 'vending-machine-mod/settings.gradle'
+      - 'vending-machine-mod/gradle.properties'
+      - '.github/workflows/build-vending-fresh.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: vending-fresh-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            vending-machine-mod/gradle/wrapper/gradle-wrapper.properties
+            vending-machine-mod/build.gradle
+      - name: Compile and reobfuscate
+        working-directory: vending-machine-mod
+        shell: bash
+        run: |
+          chmod +x gradlew
+          if ./gradlew build --no-daemon --stacktrace > /tmp/vending-build.log 2>&1; then
+            tail -n 40 /tmp/vending-build.log
+          else
+            tail -n 120 /tmp/vending-build.log
+            python3 - <<'PY'
+          import re
+          for line in [x for x in open('/tmp/vending-build.log',errors='replace').read().splitlines() if re.search(r'error:|failed|exception|symbol:|location:|could not',x,re.I)][-40:]:
+              print('::error::'+line.replace('%','%25').replace('\r','%0D').replace('\n','%0A'))
+          PY
+            exit 1
+          fi
+      - name: Run Minecraft server game tests
+        working-directory: vending-machine-mod
+        shell: bash
+        run: |
+          mkdir -p run-gametest
+          echo 'eula=true' > run-gametest/eula.txt
+          if timeout 600 ./gradlew runGameTestServer --no-daemon --stacktrace > /tmp/vending-tests.log 2>&1; then
+            tail -n 100 /tmp/vending-tests.log
+            if grep -Eiq 'All 4 required tests passed' /tmp/vending-tests.log; then
+              echo '::notice::All four vending GameTests passed.'
+            else
+              echo '::error::Did not confirm all four tests passed.'; exit 1
+            fi
+          else
+            tail -n 120 /tmp/vending-tests.log
+            python3 - <<'PY'
+          import re
+          for line in [x for x in open('/tmp/vending-tests.log',errors='replace').read().splitlines() if re.search(r'error|fail|exception|test|could not',x,re.I)][-35:]:
+              print('::error::'+line.replace('%','%25').replace('\r','%0D').replace('\n','%0A'))
+          PY
+            exit 1
+          fi
+      - name: Verify jar
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          p='vending-machine-mod/build/libs/vending_fresh-1.0.0.jar'
+          with zipfile.ZipFile(p) as z:
+            names=set(z.namelist())
+            for n in ['META-INF/mods.toml','dev/vending/menu/Shop.class','assets/vending_fresh/textures/gui/vending_menu_background.png','assets/vending_fresh/textures/block/vending_glow_upper.png','assets/vending_fresh/lang/ru_ru.json']:
+              assert n in names,n
+            assert b'm_' in z.read('dev/vending/block/VendingBlock.class')
+            assert z.testzip() is None
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vending-fresh-jar
+          path: vending-machine-mod/build/libs/vending_fresh-1.0.0.jar
+          if-no-files-found: error
+      - name: Publish jar to branch
+        run: |
+          mkdir -p vending-machine-mod/ready-jar
+          cp vending-machine-mod/build/libs/vending_fresh-1.0.0.jar vending-machine-mod/ready-jar/
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add vending-machine-mod/ready-jar/vending_fresh-1.0.0.jar
+          if ! git diff --cached --quiet; then
+            git commit -m 'build: publish vending machine jar'
+            git push origin arena/3ee5823d-nexomessenger
+          fi

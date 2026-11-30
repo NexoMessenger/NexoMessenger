@@ -1,0 +1,14 @@
+{
+  "block.vending_fresh.machine": "Торговый автомат",
+  "item.vending_fresh.crispy_chips": "Хрустящие чипсы",
+  "item.vending_fresh.chocolate_bar": "Шоколадный батончик",
+  "item.vending_fresh.butter_cookie": "Печенье",
+  "item.vending_fresh.lemon_soda": "Газировка «Лимон»",
+  "item.vending_fresh.berry_soda": "Газировка «Ягода»",
+  "menu.vending_fresh.title": "Торговый автомат",
+  "menu.vending_fresh.buy": "Купить",
+  "menu.vending_fresh.pay": "Оплата: изумруды • товар в инвентарь",
+  "message.vending_fresh.success": "Куплено: %s",
+  "message.vending_fresh.no_money": "Недостаточно изумрудов!",
+  "message.vending_fresh.no_space": "Нет места в инвентаре!"
+}

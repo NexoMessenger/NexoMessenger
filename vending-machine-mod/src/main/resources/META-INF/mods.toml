@@ -1,0 +1,20 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+[[mods]]
+modId="vending_fresh"
+version="1.0.0"
+displayName="Торговый автомат"
+description='''Торговый автомат с напитками и закусками для Minecraft Forge 1.20.1.'''
+[[dependencies.vending_fresh]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.vending_fresh]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"
