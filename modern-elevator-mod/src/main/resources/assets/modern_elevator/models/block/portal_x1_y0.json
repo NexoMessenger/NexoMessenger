@@ -1,0 +1,131 @@
+{
+  "textures": {
+    "particle": "modern_elevator:block/portal_stainless",
+    "stainless": "modern_elevator:block/portal_stainless",
+    "lintel": "modern_elevator:block/portal_lintel",
+    "lintel_sign": "modern_elevator:block/portal_lintel_fire_sign",
+    "sill": "modern_elevator:block/portal_sill",
+    "call_btn": "modern_elevator:block/hall_call_button",
+    "disp": "modern_elevator:block/portal_display_box"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        4.5,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            5,
+            16
+          ],
+          "texture": "#stainless"
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            5,
+            16
+          ],
+          "texture": "#stainless"
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#stainless"
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#stainless"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            5,
+            16
+          ],
+          "texture": "#stainless"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            5,
+            16
+          ],
+          "texture": "#stainless"
+        }
+      }
+    },
+    {
+      "from": [
+        4.5,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        1,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            15,
+            12,
+            16
+          ],
+          "texture": "#sill"
+        },
+        "south": {
+          "uv": [
+            0,
+            15,
+            12,
+            16
+          ],
+          "texture": "#sill"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            12,
+            16
+          ],
+          "texture": "#sill"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            12,
+            16
+          ],
+          "texture": "#sill"
+        }
+      }
+    }
+  ]
+}

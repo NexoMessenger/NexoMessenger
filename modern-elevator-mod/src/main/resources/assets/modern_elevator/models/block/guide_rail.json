@@ -1,0 +1,281 @@
+{
+  "textures": {
+    "particle": "modern_elevator:block/rail_dark_steel",
+    "steel": "modern_elevator:block/rail_dark_steel",
+    "blade": "modern_elevator:block/rail_polished"
+  },
+  "elements": [
+    {
+      "from": [
+        5,
+        0,
+        14.5
+      ],
+      "to": [
+        11,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            5,
+            0,
+            11,
+            16
+          ],
+          "texture": "#steel"
+        },
+        "south": {
+          "uv": [
+            5,
+            0,
+            11,
+            16
+          ],
+          "texture": "#steel"
+        },
+        "east": {
+          "uv": [
+            5,
+            0,
+            11,
+            16
+          ],
+          "texture": "#steel"
+        },
+        "west": {
+          "uv": [
+            5,
+            0,
+            11,
+            16
+          ],
+          "texture": "#steel"
+        },
+        "up": {
+          "uv": [
+            5,
+            0,
+            11,
+            16
+          ],
+          "texture": "#steel"
+        },
+        "down": {
+          "uv": [
+            5,
+            0,
+            11,
+            16
+          ],
+          "texture": "#steel"
+        }
+      }
+    },
+    {
+      "from": [
+        7,
+        0,
+        12.8
+      ],
+      "to": [
+        9,
+        16,
+        14.5
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6,
+            0,
+            10,
+            16
+          ],
+          "texture": "#blade"
+        },
+        "south": {
+          "uv": [
+            6,
+            0,
+            10,
+            16
+          ],
+          "texture": "#blade"
+        },
+        "east": {
+          "uv": [
+            6,
+            0,
+            10,
+            16
+          ],
+          "texture": "#blade"
+        },
+        "west": {
+          "uv": [
+            6,
+            0,
+            10,
+            16
+          ],
+          "texture": "#blade"
+        },
+        "up": {
+          "uv": [
+            6,
+            0,
+            10,
+            16
+          ],
+          "texture": "#blade"
+        },
+        "down": {
+          "uv": [
+            6,
+            0,
+            10,
+            16
+          ],
+          "texture": "#blade"
+        }
+      }
+    },
+    {
+      "from": [
+        2,
+        2,
+        15
+      ],
+      "to": [
+        14,
+        5,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            2,
+            14,
+            5
+          ],
+          "texture": "#steel"
+        },
+        "south": {
+          "uv": [
+            2,
+            2,
+            14,
+            5
+          ],
+          "texture": "#steel"
+        },
+        "east": {
+          "uv": [
+            2,
+            2,
+            14,
+            5
+          ],
+          "texture": "#steel"
+        },
+        "west": {
+          "uv": [
+            2,
+            2,
+            14,
+            5
+          ],
+          "texture": "#steel"
+        },
+        "up": {
+          "uv": [
+            2,
+            2,
+            14,
+            5
+          ],
+          "texture": "#steel"
+        },
+        "down": {
+          "uv": [
+            2,
+            2,
+            14,
+            5
+          ],
+          "texture": "#steel"
+        }
+      }
+    },
+    {
+      "from": [
+        2,
+        11,
+        15
+      ],
+      "to": [
+        14,
+        14,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            11,
+            14,
+            14
+          ],
+          "texture": "#steel"
+        },
+        "south": {
+          "uv": [
+            2,
+            11,
+            14,
+            14
+          ],
+          "texture": "#steel"
+        },
+        "east": {
+          "uv": [
+            2,
+            11,
+            14,
+            14
+          ],
+          "texture": "#steel"
+        },
+        "west": {
+          "uv": [
+            2,
+            11,
+            14,
+            14
+          ],
+          "texture": "#steel"
+        },
+        "up": {
+          "uv": [
+            2,
+            11,
+            14,
+            14
+          ],
+          "texture": "#steel"
+        },
+        "down": {
+          "uv": [
+            2,
+            11,
+            14,
+            14
+          ],
+          "texture": "#steel"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="modern_elevator"
+version="${file.jarVersion}"
+displayName="Современный лифт на рельсах"
+authors="Custom Singleplayer Mod"
+description='''
+Отдельный мод на современный плавно едущий лифт без телепортации для Minecraft Java Edition 1.20.1 (Forge).
+Включает нижний пружинный буфер, Т-образные направляющие рельсы шахты, рельсу с датчиком этажа, стальной портал с плавно раздвигающимися дверями и живым цифровым табло, а также объёмную 3D-кабину (зеркало, поручень, светящийся узорчатый потолок и стойка с синим экраном и меню кнопок этажей).
+'''
+
+[[dependencies.modern_elevator]]
+    modId="forge"
+    mandatory=true
+    versionRange="[47,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.modern_elevator]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.20.1,1.21)"
+    ordering="NONE"
+    side="BOTH"

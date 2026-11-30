@@ -1,0 +1,21 @@
+{
+  "itemGroup.modern_elevator": "Современный лифт",
+  "block.modern_elevator.shaft_buffer": "Нижний буфер шахты",
+  "block.modern_elevator.guide_rail": "Т-рельса шахты лифта",
+  "block.modern_elevator.floor_sensor_rail": "Рельса с датчиком этажа",
+  "block.modern_elevator.elevator_portal": "Портал и двери лифта (2×3)",
+  "item.modern_elevator.elevator_cabin": "Кабина современного лифта (2×2)",
+  "entity.modern_elevator.elevator_cabin": "Кабина лифта",
+  "tooltip.modern_elevator.buffer": "Ставится на дно шахты 2×2 у задней стены",
+  "tooltip.modern_elevator.rail": "ПКМ рельсой по рельсе/буферу — достроить столбик вверх",
+  "tooltip.modern_elevator.sensor": "Отмечает остановку и светится при прибытии кабины",
+  "tooltip.modern_elevator.portal": "Ставится в проём этажа 2×3 перед шахтой 2×2. ПКМ — вызов",
+  "tooltip.modern_elevator.cabin_place": "ПКМ по рельсе или за порталом 1-го этажа — установить кабину",
+  "tooltip.modern_elevator.cabin_remove": "Shift + ЛКМ киркой (или в Креативе) — снять кабину",
+  "message.modern_elevator.no_portal_space": "Нужен свободный проём 2×3 блока для портала лифта",
+  "message.modern_elevator.cabin_exists": "В этой шахте уже установлена кабина лифта",
+  "message.modern_elevator.cabin_no_space": "Для установки кабины нужно свободное место 2×2×3 в шахте",
+  "message.modern_elevator.called": "Лифт вызван на ваш этаж...",
+  "message.modern_elevator.already_here": "Лифт уже на этом этаже — двери открываются",
+  "message.modern_elevator.no_cabin_found": "В шахте ещё нет кабины — установите «Кабину современного лифта»"
+}

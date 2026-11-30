@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "modern_elevator:shaft_buffer",
+    "modern_elevator:guide_rail",
+    "modern_elevator:floor_sensor_rail",
+    "modern_elevator:elevator_portal"
+  ]
+}

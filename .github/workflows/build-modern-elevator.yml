@@ -1,0 +1,47 @@
+name: Build Modern Elevator Mod
+on:
+  push:
+    branches:
+      - "arena/3ee5823d-nexomessenger"
+  pull_request:
+    branches:
+      - "arena/3ee5823d-nexomessenger"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x modern-elevator-mod/gradlew
+
+      - name: Test
+        working-directory: modern-elevator-mod
+        run: ./gradlew test
+
+      - name: Build
+        working-directory: modern-elevator-mod
+        run: ./gradlew build
+
+      - name: Reobf Jar
+        working-directory: modern-elevator-mod
+        run: ./gradlew reobfJar
+
+      - name: Commit Ready Jar
+        run: |
+          git config user.name "Arena Agent"
+          git config user.email "agent@arena.ai"
+          cp modern-elevator-mod/build/libs/modern_elevator-1.0.0.jar modern-elevator-mod/ready-jar/modern_elevator-1.0.0.jar
+          git add modern-elevator-mod/ready-jar/modern_elevator-1.0.0.jar
+          git commit -m "chore: build modern_elevator-1.0.0.jar [skip ci]" || echo "No changes"
+          git push origin arena/3ee5823d-nexomessenger

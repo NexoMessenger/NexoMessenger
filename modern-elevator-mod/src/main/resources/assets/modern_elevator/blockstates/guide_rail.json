@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "modern_elevator:block/guide_rail"
+    },
+    "facing=east": {
+      "model": "modern_elevator:block/guide_rail",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "modern_elevator:block/guide_rail",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "modern_elevator:block/guide_rail",
+      "y": 270
+    }
+  }
+}

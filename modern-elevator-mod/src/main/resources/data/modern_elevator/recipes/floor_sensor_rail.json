@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "item": "modern_elevator:guide_rail" },
+    { "item": "minecraft:redstone" }
+  ],
+  "result": { "item": "modern_elevator:floor_sensor_rail", "count": 1 }
+}
