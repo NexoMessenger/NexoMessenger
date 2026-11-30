@@ -7,7 +7,16 @@ version = '0.1.0'
 group = 'dev.lift.fresh'
 base { archivesName = 'fresh_lift' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
-minecraft { mappings channel: 'official', version: '1.20.1' }
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    runs {
+        gameTestServer {
+            workingDirectory project.file('run-gametest')
+            property 'forge.enabledGameTestNamespaces', 'fresh_lift'
+            mods { fresh_lift { source sourceSets.main } }
+        }
+    }
+}
 repositories { mavenCentral() }
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"

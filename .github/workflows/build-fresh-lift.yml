@@ -46,6 +46,28 @@ jobs:
           PY
             exit 1
           fi
+      - name: Run Minecraft server game tests
+        working-directory: fresh-elevator-mod
+        shell: bash
+        run: |
+          mkdir -p run-gametest
+          echo 'eula=true' > run-gametest/eula.txt
+          if timeout 600 ./gradlew runGameTestServer --no-daemon --stacktrace > /tmp/fresh-lift-gametest.log 2>&1; then
+            tail -n 100 /tmp/fresh-lift-gametest.log
+            if ! grep -Eiq '2 (required )?tests? (passed|succeeded)|2/2|all [0-9]+ required tests passed' /tmp/fresh-lift-gametest.log; then
+              echo '::error::GameTest run did not confirm two successful tests.'
+              exit 1
+            fi
+          else
+            tail -n 120 /tmp/fresh-lift-gametest.log
+            python3 - <<'PY'
+          import re
+          lines = open('/tmp/fresh-lift-gametest.log', errors='replace').read().splitlines()
+          for line in [x for x in lines if re.search(r'error|fail|exception|test|could not', x, re.I)][-35:]:
+              print('::error::' + line.replace('%','%25').replace('\r','%0D').replace('\n','%0A'))
+          PY
+            exit 1
+          fi
       - name: Verify jar and resources
         shell: bash
         run: |
