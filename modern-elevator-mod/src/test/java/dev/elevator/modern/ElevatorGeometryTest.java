@@ -1,6 +1,5 @@
 package dev.elevator.modern;
 
-import dev.elevator.modern.block.ElevatorGeometry;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -11,7 +10,7 @@ public class ElevatorGeometryTest {
         // Шахта 2×2 находится сразу позади портала (facing = NORTH)
         // Мастер-позиция на (0, 64, 0), facing = NORTH
         // part_x=0, part_y=0
-        var master = ElevatorGeometry.getPortalMasterPos(
+        var master = dev.elevator.modern.block.ElevatorGeometry.getPortalMasterPos(
                 new net.minecraft.core.BlockPos(0, 64, 0),
                 net.minecraft.core.Direction.NORTH,
                 0, 0);
@@ -20,7 +19,7 @@ public class ElevatorGeometryTest {
         assertEquals(0, master.getZ());
 
         // part_x=1, part_y=2 (верхний правый угол)
-        var part12 = ElevatorGeometry.getPortalPartPos(
+        var part12 = dev.elevator.modern.block.ElevatorGeometry.getPortalPartPos(
                 new net.minecraft.core.BlockPos(0, 64, 0),
                 net.minecraft.core.Direction.NORTH,
                 1, 2);
@@ -33,7 +32,7 @@ public class ElevatorGeometryTest {
     public void testShaftCenterXZ() {
         // Шахта 2×2 за порталом (facing = NORTH)
         // Мастер-позиция портала (0, 64, 0)
-        double[] center = ElevatorGeometry.getShaftCenterXZ(
+        double[] center = dev.elevator.modern.block.ElevatorGeometry.getShaftCenterXZ(
                 new net.minecraft.core.BlockPos(0, 64, 0),
                 net.minecraft.core.Direction.NORTH);
         // Шахта должна быть на (1.5, 1.5) относительно мастера (сзади и вправо/влево)
@@ -47,14 +46,14 @@ public class ElevatorGeometryTest {
     @Test
     public void testComputeSmoothStep() {
         // Проверка плавного ускорения и замедления
-        double speedStart = ElevatorConstants.computeSmoothStep(10.0D, 0.0D);
-        assertTrue(speedStart > ElevatorConstants.MIN_SPEED_PER_TICK);
-        assertTrue(speedStart < ElevatorConstants.MAX_SPEED_PER_TICK);
+        double speedStart = dev.elevator.modern.ElevatorConstants.computeSmoothStep(10.0D, 0.0D);
+        assertTrue(speedStart > dev.elevator.modern.ElevatorConstants.MIN_SPEED_PER_TICK);
+        assertTrue(speedStart < dev.elevator.modern.ElevatorConstants.MAX_SPEED_PER_TICK);
 
-        double speedMid = ElevatorConstants.computeSmoothStep(5.0D, 5.0D);
-        assertEquals(ElevatorConstants.MAX_SPEED_PER_TICK, speedMid, 0.001D);
+        double speedMid = dev.elevator.modern.ElevatorConstants.computeSmoothStep(5.0D, 5.0D);
+        assertEquals(dev.elevator.modern.ElevatorConstants.MAX_SPEED_PER_TICK, speedMid, 0.001D);
 
-        double speedEnd = ElevatorConstants.computeSmoothStep(0.05D, 10.0D);
-        assertTrue(speedEnd < ElevatorConstants.MIN_SPEED_PER_TICK);
+        double speedEnd = dev.elevator.modern.ElevatorConstants.computeSmoothStep(0.05D, 10.0D);
+        assertTrue(speedEnd < dev.elevator.modern.ElevatorConstants.MIN_SPEED_PER_TICK);
     }
 }
