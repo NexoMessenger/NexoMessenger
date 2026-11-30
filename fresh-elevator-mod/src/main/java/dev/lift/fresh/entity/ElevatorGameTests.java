@@ -1,6 +1,7 @@
 package dev.lift.fresh.entity;
 
 import dev.lift.fresh.FreshLift;
+import dev.lift.fresh.block.CallPanelEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -39,6 +40,25 @@ public final class ElevatorGameTests {
         });
         helper.runAtTickTime(180, () -> {
             if (Math.abs(cabin.getY() - bottom) > 0.001) throw new IllegalStateException("Did not return to bottom floor");
+            helper.succeed();
+        });
+    }
+    @GameTest(template = "shaft_test", timeoutTicks = 200)
+    public static void callPanelUsesDirectionAndShowsFloor(GameTestHelper helper) {
+        CabinEntity cabin = setup(helper);
+        int bottom = helper.absolutePos(new BlockPos(2, 1, 2)).getY();
+        BlockPos panelPos = new BlockPos(1, 6, 1);
+        helper.setBlock(panelPos, FreshLift.CALL_PANEL.get());
+        if (!(helper.getBlockEntity(panelPos) instanceof CallPanelEntity panel)) throw new IllegalStateException("Panel block entity missing");
+        if (panel.call(1)) throw new IllegalStateException("There is no floor above the top floor");
+        if (!panel.call(-1)) throw new IllegalStateException("Down call should succeed");
+        if (panel.call(-1)) throw new IllegalStateException("A moving cabin should not accept another call");
+        if (!cabin.canSelectFloor(bottom) || cabin.canSelectFloor(bottom + 6)) throw new IllegalStateException("Direction selection is wrong");
+        helper.runAtTickTime(110, () -> {
+            if (Math.abs(cabin.getY() - bottom - 5) > 0.001) throw new IllegalStateException("Called cabin did not arrive");
+            if (panel.displayFloor() != 2) throw new IllegalStateException("Panel floor display did not update");
+            if (!cabin.selectFloor(bottom)) throw new IllegalStateException("Down destination rejected");
+            if (cabin.requestedDirection() != 0) throw new IllegalStateException("Direction should reset after selecting floor");
             helper.succeed();
         });
     }

@@ -23,7 +23,7 @@ public final class FloorRailBlock extends GuideRailBlock {
         List<CabinEntity> cabins = level.getEntitiesOfClass(CabinEntity.class, shaft, cabin -> cabin.shaftX() == x0 && cabin.shaftZ() == z0);
         if (cabins.size() != 1) {
             player.displayClientMessage(Component.literal("Кабина в этой шахте не найдена."), true);
-        } else if (!cabins.get(0).requestFloor(pos.getY())) {
+        } else if (!cabins.get(0).requestCall(pos.getY(), 0)) {
             player.displayClientMessage(Component.literal("Лифт занят или направляющие прерваны."), true);
         }
         return InteractionResult.CONSUME;

@@ -5,5 +5,6 @@
   "item.fresh_lift.cabin": "Elevator Cabin",
   "entity.fresh_lift.cabin": "Elevator Cabin",
   "key.fresh_lift.open": "Open Elevator Panel",
-  "key.categories.fresh_lift": "Modern Elevator"
+  "key.categories.fresh_lift": "Modern Elevator",
+  "block.fresh_lift.call_panel": "Elevator Call Panel"
 }

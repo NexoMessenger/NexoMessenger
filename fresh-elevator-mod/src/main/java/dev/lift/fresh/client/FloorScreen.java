@@ -5,20 +5,31 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import java.util.ArrayList;
 import java.util.List;
 
 public final class FloorScreen extends Screen {
-    private final List<Integer> floors;
+    private record FloorOption(int number, int y) { }
+    private final List<FloorOption> floors;
     private int page;
     private int left, top;
-    public FloorScreen(List<Integer> floors) { super(Component.literal("Выбор этажа")); this.floors = List.copyOf(floors); }
+    public FloorScreen(List<Integer> allFloors, int direction, int pickupFloor) {
+        super(Component.literal("Выбор этажа"));
+        List<FloorOption> allowed = new ArrayList<>();
+        for (int i = 0; i < allFloors.size(); i++) {
+            int y = allFloors.get(i);
+            if (direction == 0 || (direction > 0 ? y > pickupFloor : y < pickupFloor)) allowed.add(new FloorOption(i + 1, y));
+        }
+        this.floors = List.copyOf(allowed);
+    }
     @Override protected void init() {
         left = (width - 220) / 2; top = (height - 200) / 2;
         int begin = page * 12;
         for (int i = begin; i < Math.min(begin + 12, floors.size()); i++) {
-            final int index = i, y = floors.get(i);
+            FloorOption option = floors.get(i);
+            final int y = option.y();
             int local = i - begin;
-            addRenderableWidget(Button.builder(Component.literal((index + 1) + "  (Y " + y + ")"), button -> {
+            addRenderableWidget(Button.builder(Component.literal(option.number() + "  (Y " + y + ")"), button -> {
                 LiftNetwork.CHANNEL.sendToServer(new LiftNetwork.Select(y));
                 onClose();
             }).bounds(left + 12 + (local % 3) * 66, top + 50 + (local / 3) * 25, 62, 20).build());

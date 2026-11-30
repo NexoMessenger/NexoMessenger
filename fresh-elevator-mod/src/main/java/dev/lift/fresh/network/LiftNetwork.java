@@ -20,7 +20,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 public final class LiftNetwork {
-    private static final String VERSION = "1";
+    private static final String VERSION = "2";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(new ResourceLocation(FreshLift.ID, "main"), () -> VERSION, VERSION::equals, VERSION::equals);
     private static boolean registered;
     private LiftNetwork() { }
@@ -32,20 +32,25 @@ public final class LiftNetwork {
         registered = true;
     }
     public static void open(ServerPlayer player, CabinEntity cabin) {
-        if (player.getVehicle() == cabin) CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Open(cabin.getId(), cabin.floors()));
+        if (player.getVehicle() == cabin) CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Open(cabin.getId(), cabin.floors(), cabin.requestedDirection(), cabin.pickupFloor()));
     }
-    public record Open(int id, List<Integer> floors) {
-        static void encode(Open packet, FriendlyByteBuf buf) { buf.writeVarInt(packet.id); buf.writeVarInt(packet.floors.size()); packet.floors.forEach(buf::writeInt); }
+    public record Open(int id, List<Integer> floors, int direction, int pickupFloor) {
+        static void encode(Open packet, FriendlyByteBuf buf) {
+            buf.writeVarInt(packet.id); buf.writeVarInt(packet.floors.size()); packet.floors.forEach(buf::writeInt);
+            buf.writeInt(packet.direction); buf.writeInt(packet.pickupFloor);
+        }
         static Open decode(FriendlyByteBuf buf) {
             int id = buf.readVarInt(), size = buf.readVarInt();
             if (size < 0 || size > 64) throw new IllegalArgumentException("Invalid floor count");
             List<Integer> floors = new ArrayList<>();
             for (int i = 0; i < size; i++) floors.add(buf.readInt());
-            return new Open(id, floors);
+            int direction = buf.readInt(), pickup = buf.readInt();
+            if (direction < -1 || direction > 1) throw new IllegalArgumentException("Invalid direction");
+            return new Open(id, floors, direction, pickup);
         }
         static void handle(Open packet, Supplier<NetworkEvent.Context> source) {
             NetworkEvent.Context ctx = source.get();
-            ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.open(packet.id, packet.floors)));
+            ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.open(packet.id, packet.floors, packet.direction, packet.pickupFloor)));
             ctx.setPacketHandled(true);
         }
     }
@@ -69,7 +74,7 @@ public final class LiftNetwork {
             ctx.enqueueWork(() -> {
                 ServerPlayer player = ctx.getSender();
                 if (player == null || player.isSpectator() || !(player.getVehicle() instanceof CabinEntity cabin)) return;
-                if (!cabin.floors().contains(packet.floorY) || !cabin.requestFloor(packet.floorY))
+                if (!cabin.floors().contains(packet.floorY) || !cabin.selectFloor(packet.floorY))
                     player.displayClientMessage(Component.literal("Этаж недоступен: проверь направляющие."), true);
             });
             ctx.setPacketHandled(true);

@@ -24,6 +24,7 @@ public final class CabinEntity extends Entity {
     private static final EntityDataAccessor<Boolean> DOORS_OPEN = SynchedEntityData.defineId(CabinEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> FLOOR_NUMBER = SynchedEntityData.defineId(CabinEntity.class, EntityDataSerializers.INT);
     private int shaftX, shaftZ;
+    private int requestedDirection, pickupFloor;
     private double targetY, speed;
     private int departureDelay;
     private float doorAnimation, previousDoorAnimation;
@@ -46,6 +47,26 @@ public final class CabinEntity extends Entity {
     public boolean canExit() {
         int y = Mth.floor(getY() + 0.5);
         return configured && speed == 0 && Math.abs(targetY - getY()) < 0.001 && Math.abs(getY() - y) < 0.001 && Shaft.floorAt(level(), shaftX, shaftZ, y);
+    }
+    public int requestedDirection() { return requestedDirection; }
+    public int pickupFloor() { return pickupFloor; }
+    public boolean canSelectFloor(int floorY) {
+        return requestedDirection == 0 || (requestedDirection > 0 ? floorY > pickupFloor : floorY < pickupFloor);
+    }
+    public boolean selectFloor(int floorY) {
+        if (!canSelectFloor(floorY) || !requestFloor(floorY)) return false;
+        requestedDirection = 0;
+        return true;
+    }
+    /** Calls never divert occupied or already moving cabins. Direction 0 is the legacy rail call. */
+    public boolean requestCall(int floorY, int direction) {
+        if (direction < -1 || direction > 1 || !getPassengers().isEmpty() || !floors().contains(floorY)) return false;
+        if (direction != 0 && floors().stream().noneMatch(y -> (direction > 0 ? y > floorY : y < floorY)
+                && Shaft.continuous(level(), shaftX, shaftZ, floorY, y))) return false;
+        if (!requestFloor(floorY)) return false;
+        requestedDirection = direction;
+        pickupFloor = floorY;
+        return true;
     }
     public boolean requestFloor(int floorY) {
         if (level().isClientSide || !configured || Math.abs(targetY - getY()) > 0.001) return false;
@@ -85,7 +106,16 @@ public final class CabinEntity extends Entity {
         } else speed = 0;
         boolean atFloor = canExit();
         entityData.set(DOORS_OPEN, atFloor);
-        if (atFloor && tickCount % 20 == 0) entityData.set(FLOOR_NUMBER, floors().indexOf(Mth.floor(getY() + 0.5)) + 1);
+        if (tickCount % 10 == 0) {
+            List<Integer> allFloors = floors();
+            int nearest = 0;
+            double distance = Double.MAX_VALUE;
+            for (int i = 0; i < allFloors.size(); i++) {
+                double d = Math.abs(getY() - allFloors.get(i));
+                if (d < distance) { distance = d; nearest = i + 1; }
+            }
+            entityData.set(FLOOR_NUMBER, nearest);
+        }
     }
     @Override public InteractionResult interact(Player player, InteractionHand hand) {
         if (level().isClientSide) return InteractionResult.SUCCESS;
@@ -111,11 +141,14 @@ public final class CabinEntity extends Entity {
     @Override protected void readAdditionalSaveData(CompoundTag tag) {
         shaftX = tag.getInt("ShaftX"); shaftZ = tag.getInt("ShaftZ");
         configured = tag.getBoolean("Configured");
+        requestedDirection = Mth.clamp(tag.getInt("CallDirection"), -1, 1);
+        pickupFloor = tag.getInt("CallFloor");
         // A reload stops movement. A player can select an intact floor again after loading.
         targetY = getY(); speed = 0;
     }
     @Override protected void addAdditionalSaveData(CompoundTag tag) {
         tag.putInt("ShaftX", shaftX); tag.putInt("ShaftZ", shaftZ); tag.putBoolean("Configured", configured);
+        tag.putInt("CallDirection", requestedDirection); tag.putInt("CallFloor", pickupFloor);
     }
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket() { return NetworkHooks.getEntitySpawningPacket(this); }
 }

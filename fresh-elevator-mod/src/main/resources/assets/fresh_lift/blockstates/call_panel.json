@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "fresh_lift:block/call_panel"
+    }
+  }
+}

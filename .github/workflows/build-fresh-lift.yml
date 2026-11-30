@@ -54,10 +54,10 @@ jobs:
           echo 'eula=true' > run-gametest/eula.txt
           if timeout 600 ./gradlew runGameTestServer --no-daemon --stacktrace > /tmp/fresh-lift-gametest.log 2>&1; then
             tail -n 100 /tmp/fresh-lift-gametest.log
-            if grep -Eiq 'All 2 required tests passed' /tmp/fresh-lift-gametest.log; then
-              echo '::notice::Minecraft GameTest server: both required elevator tests passed.'
+            if grep -Eiq 'All 3 required tests passed' /tmp/fresh-lift-gametest.log; then
+              echo '::notice::Minecraft GameTest server: all three required elevator tests passed.'
             else
-              echo '::error::GameTest run did not confirm both required elevator tests passed.'
+              echo '::error::GameTest run did not confirm all three required elevator tests passed.'
               exit 1
             fi
           else
@@ -75,10 +75,10 @@ jobs:
         run: |
           python3 - <<'PY'
           import zipfile
-          p = 'fresh-elevator-mod/build/libs/fresh_lift-0.1.0.jar'
+          p = 'fresh-elevator-mod/build/libs/fresh_lift-0.2.0.jar'
           with zipfile.ZipFile(p) as z:
               names = set(z.namelist())
-              for name in ['META-INF/mods.toml', 'dev/lift/fresh/entity/CabinEntity.class', 'dev/lift/fresh/client/CabinRenderer.class', 'assets/fresh_lift/textures/entity/cabin_mirror_wall.png', 'assets/fresh_lift/blockstates/floor_rail.json', 'assets/fresh_lift/lang/ru_ru.json']:
+              for name in ['META-INF/mods.toml', 'dev/lift/fresh/entity/CabinEntity.class', 'dev/lift/fresh/client/CabinRenderer.class', 'assets/fresh_lift/textures/entity/cabin_mirror_wall.png', 'assets/fresh_lift/blockstates/floor_rail.json', 'assets/fresh_lift/blockstates/call_panel.json', 'assets/fresh_lift/lang/ru_ru.json']:
                   assert name in names, name
               assert b'm_' in z.read('dev/lift/fresh/entity/CabinEntity.class'), 'Forge SRG reobfuscation required'
           PY
@@ -86,16 +86,16 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: fresh-lift-experimental
-          path: fresh-elevator-mod/build/libs/fresh_lift-0.1.0.jar
+          path: fresh-elevator-mod/build/libs/fresh_lift-0.2.0.jar
           if-no-files-found: error
       - name: Publish experimental jar on current branch
         shell: bash
         run: |
           mkdir -p fresh-elevator-mod/experimental-jar
-          cp fresh-elevator-mod/build/libs/fresh_lift-0.1.0.jar fresh-elevator-mod/experimental-jar/
+          cp fresh-elevator-mod/build/libs/fresh_lift-0.2.0.jar fresh-elevator-mod/experimental-jar/
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add fresh-elevator-mod/experimental-jar/fresh_lift-0.1.0.jar
+          git add fresh-elevator-mod/experimental-jar/fresh_lift-0.2.0.jar
           if ! git diff --cached --quiet; then
             git commit -m 'build: publish experimental fresh elevator jar'
             git push origin arena/3ee5823d-nexomessenger

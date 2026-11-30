@@ -18,14 +18,19 @@ import java.util.List;
 public final class ClientHooks {
     private static final KeyMapping OPEN = new KeyMapping("key.fresh_lift.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, "key.categories.fresh_lift");
     private ClientHooks() { }
-    public static void open(int entityId, List<Integer> floors) {
+    public static void open(int entityId, List<Integer> floors, int direction, int pickupFloor) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.player != null && minecraft.player.getVehicle() instanceof CabinEntity cabin && cabin.getId() == entityId)
-            minecraft.setScreen(new FloorScreen(floors));
+        // The passenger sync can arrive a tick after the server's open-screen message.
+        // The server still validates the passenger and destination when a button is pressed.
+        if (minecraft.player != null && minecraft.level != null && minecraft.level.getEntity(entityId) instanceof CabinEntity)
+            minecraft.setScreen(new FloorScreen(floors, direction, pickupFloor));
     }
     @Mod.EventBusSubscriber(modid = FreshLift.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
     public static final class Registration {
-        @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event) { event.registerEntityRenderer(FreshLift.CABIN.get(), CabinRenderer::new); }
+        @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
+            event.registerEntityRenderer(FreshLift.CABIN.get(), CabinRenderer::new);
+            event.registerBlockEntityRenderer(FreshLift.CALL_PANEL_ENTITY.get(), CallPanelRenderer::new);
+        }
         @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event) { event.register(OPEN); }
     }
     @Mod.EventBusSubscriber(modid = FreshLift.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
