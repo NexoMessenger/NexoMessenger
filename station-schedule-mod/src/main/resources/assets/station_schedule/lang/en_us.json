@@ -1,0 +1,12 @@
+{
+  "itemGroup.station_schedule": "Вокзальное табло",
+  "block.station_schedule.schedule_board": "Табло расписания поездов",
+  "item.station_schedule.schedule_remote": "Пульт настройки табло",
+  "tooltip.station_schedule.board_size": "Размер табло: 4×2 блока (на стену или под потолок)",
+  "tooltip.station_schedule.board_saved": "Содержит сохранённое расписание поездов",
+  "tooltip.station_schedule.remote_use": "ПКМ по табло вокзала — открыть меню строк",
+  "tooltip.station_schedule.remote_desc": "Впишите свои города, прибытие, отправление и путь",
+  "message.station_schedule.need_remote": "Возьмите «Пульт настройки табло» и нажмите ПКМ для настройки строк",
+  "message.station_schedule.saved": "Расписание успешно сохранено на табло!",
+  "message.station_schedule.no_space": "Нужно свободное место 4×2 блока для установки табло"
+}

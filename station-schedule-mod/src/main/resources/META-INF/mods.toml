@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="station_schedule"
+version="${file.jarVersion}"
+displayName="Вокзальное табло расписания"
+authors="Custom Singleplayer Mod"
+description='''
+Отдельный мод на большое светодиодное вокзальное табло расписания поездов (4x2 блока) и Пульт настройки табло для Minecraft Java Edition 1.20.1 (Forge).
+Позволяет нажать ПКМ пультом по табло и самому вписать в строки свои города/станции, номер поезда, категорию, время прибытия и отправления, путь и опоздание. Текст светится на самом 3D-табло в мире и сохраняется.
+'''
+
+[[dependencies.station_schedule]]
+    modId="forge"
+    mandatory=true
+    versionRange="[47,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.station_schedule]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.20.1,1.21)"
+    ordering="NONE"
+    side="BOTH"

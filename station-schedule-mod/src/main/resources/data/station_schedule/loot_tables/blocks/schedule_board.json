@@ -1,0 +1,48 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1.0,
+      "bonus_rolls": 0.0,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "station_schedule:schedule_board",
+          "conditions": [
+            {
+              "condition": "minecraft:block_state_property",
+              "block": "station_schedule:schedule_board",
+              "properties": {
+                "part_x": "0",
+                "part_y": "0"
+              }
+            }
+          ],
+          "functions": [
+            {
+              "function": "minecraft:copy_nbt",
+              "source": "block_entity",
+              "ops": [
+                {
+                  "source": "UpperLine",
+                  "target": "BlockEntityTag.UpperLine",
+                  "op": "replace"
+                },
+                {
+                  "source": "Rows",
+                  "target": "BlockEntityTag.Rows",
+                  "op": "replace"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "conditions": [
+        {
+          "condition": "minecraft:survives_explosion"
+        }
+      ]
+    }
+  ]
+}

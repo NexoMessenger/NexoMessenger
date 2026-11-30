@@ -1,0 +1,110 @@
+# ============================================================
+# Сборка мода station_schedule (Minecraft Java 1.20.1 + Forge)
+# Запускается ТОЛЬКО в изолированной ветке arena/3ee5823d-nexomessenger
+# и НЕ затрагивает ветку main или проект NEXO Messenger.
+# ============================================================
+name: Build Station Schedule Mod
+
+on:
+  push:
+    branches: [arena/3ee5823d-nexomessenger]
+    paths:
+      - 'station-schedule-mod/src/**'
+      - 'station-schedule-mod/gradle/**'
+      - 'station-schedule-mod/build.gradle'
+      - 'station-schedule-mod/settings.gradle'
+      - 'station-schedule-mod/gradle.properties'
+      - '.github/workflows/build-station-schedule.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: station-schedule-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: arena/3ee5823d-nexomessenger
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            station-schedule-mod/gradle/wrapper/gradle-wrapper.properties
+            station-schedule-mod/build.gradle
+
+      - name: Prepare Gradle wrapper
+        run: |
+          java -version
+          chmod +x station-schedule-mod/gradlew
+
+      - name: Build and Run Automated Tests (gradlew build)
+        working-directory: station-schedule-mod
+        shell: bash
+        run: ./gradlew build --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+
+      - name: Verify Forge SRG Reobfuscation and Assets inside Built JAR
+        shell: bash
+        run: |
+          ls -lh station-schedule-mod/build/libs/
+          python3 - << 'PY'
+          import zipfile
+
+          jar_path = "station-schedule-mod/build/libs/station_schedule-1.0.0.jar"
+          with zipfile.ZipFile(jar_path, "r") as zf:
+              names = set(zf.namelist())
+              sb_bytes = zf.read("dev/station/schedule/block/StationBoardBlock.class")
+              assert (b"m_" in sb_bytes or b"f_" in sb_bytes), "JAR must be reobfuscated to Forge SRG names!"
+              required = [
+                  "META-INF/mods.toml",
+                  "pack.mcmeta",
+                  "assets/station_schedule/blockstates/schedule_board.json",
+                  "assets/station_schedule/textures/entity/board_front_empty.png",
+                  "assets/station_schedule/textures/gui/schedule_menu_gui.png",
+                  "assets/station_schedule/textures/item/schedule_remote.png",
+                  "assets/station_schedule/lang/ru_ru.json",
+                  "data/station_schedule/loot_tables/blocks/schedule_board.json",
+                  "data/station_schedule/recipes/schedule_board.json",
+                  "data/station_schedule/recipes/schedule_remote.json",
+              ]
+              for r in required:
+                  assert r in names, f"Missing required entry in JAR: {r}"
+              print(f"Verified {jar_path}: {len(names)} entries, Forge SRG reobfuscated OK!")
+          PY
+
+      - name: Save Ready JAR to Branch for Direct One-Click Download
+        shell: bash
+        run: |
+          mkdir -p station-schedule-mod/ready-jar
+          cp -f station-schedule-mod/build/libs/station_schedule-1.0.0.jar station-schedule-mod/ready-jar/station_schedule-1.0.0.jar
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add station-schedule-mod/ready-jar/station_schedule-1.0.0.jar
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(station-schedule): publish verified Forge 1.20.1 jar to ready-jar/"
+            git push origin arena/3ee5823d-nexomessenger
+          fi
+
+      - name: Upload Ready Mod JAR Artifact (ZIP backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: station-schedule-mod-jar
+          path: |
+            station-schedule-mod/build/libs/*.jar
+            !station-schedule-mod/build/libs/*-sources.jar
+            !station-schedule-mod/build/libs/*-dev.jar
+            !station-schedule-mod/build/libs/*-slim.jar
+          if-no-files-found: error
+          retention-days: 30

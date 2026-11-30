@@ -1,0 +1,364 @@
+{
+  "variants": {
+    "facing=north,mount=wall,part_x=0,part_y=0": {
+      "model": "station_schedule:block/board_x0_y0_wall"
+    },
+    "facing=east,mount=wall,part_x=0,part_y=0": {
+      "model": "station_schedule:block/board_x0_y0_wall",
+      "y": 90
+    },
+    "facing=south,mount=wall,part_x=0,part_y=0": {
+      "model": "station_schedule:block/board_x0_y0_wall",
+      "y": 180
+    },
+    "facing=west,mount=wall,part_x=0,part_y=0": {
+      "model": "station_schedule:block/board_x0_y0_wall",
+      "y": 270
+    },
+    "facing=north,mount=flush,part_x=0,part_y=0": {
+      "model": "station_schedule:block/board_x0_y0_flush"
+    },
+    "facing=east,mount=flush,part_x=0,part_y=0": {
+      "model": "station_schedule:block/board_x0_y0_flush",
+      "y": 90
+    },
+    "facing=south,mount=flush,part_x=0,part_y=0": {
+      "model": "station_schedule:block/board_x0_y0_flush",
+      "y": 180
+    },
+    "facing=west,mount=flush,part_x=0,part_y=0": {
+      "model": "station_schedule:block/board_x0_y0_flush",
+      "y": 270
+    },
+    "facing=north,mount=rods,part_x=0,part_y=0": {
+      "model": "station_schedule:block/board_x0_y0_rods"
+    },
+    "facing=east,mount=rods,part_x=0,part_y=0": {
+      "model": "station_schedule:block/board_x0_y0_rods",
+      "y": 90
+    },
+    "facing=south,mount=rods,part_x=0,part_y=0": {
+      "model": "station_schedule:block/board_x0_y0_rods",
+      "y": 180
+    },
+    "facing=west,mount=rods,part_x=0,part_y=0": {
+      "model": "station_schedule:block/board_x0_y0_rods",
+      "y": 270
+    },
+    "facing=north,mount=wall,part_x=0,part_y=1": {
+      "model": "station_schedule:block/board_x0_y1_wall"
+    },
+    "facing=east,mount=wall,part_x=0,part_y=1": {
+      "model": "station_schedule:block/board_x0_y1_wall",
+      "y": 90
+    },
+    "facing=south,mount=wall,part_x=0,part_y=1": {
+      "model": "station_schedule:block/board_x0_y1_wall",
+      "y": 180
+    },
+    "facing=west,mount=wall,part_x=0,part_y=1": {
+      "model": "station_schedule:block/board_x0_y1_wall",
+      "y": 270
+    },
+    "facing=north,mount=flush,part_x=0,part_y=1": {
+      "model": "station_schedule:block/board_x0_y1_flush"
+    },
+    "facing=east,mount=flush,part_x=0,part_y=1": {
+      "model": "station_schedule:block/board_x0_y1_flush",
+      "y": 90
+    },
+    "facing=south,mount=flush,part_x=0,part_y=1": {
+      "model": "station_schedule:block/board_x0_y1_flush",
+      "y": 180
+    },
+    "facing=west,mount=flush,part_x=0,part_y=1": {
+      "model": "station_schedule:block/board_x0_y1_flush",
+      "y": 270
+    },
+    "facing=north,mount=rods,part_x=0,part_y=1": {
+      "model": "station_schedule:block/board_x0_y1_rods"
+    },
+    "facing=east,mount=rods,part_x=0,part_y=1": {
+      "model": "station_schedule:block/board_x0_y1_rods",
+      "y": 90
+    },
+    "facing=south,mount=rods,part_x=0,part_y=1": {
+      "model": "station_schedule:block/board_x0_y1_rods",
+      "y": 180
+    },
+    "facing=west,mount=rods,part_x=0,part_y=1": {
+      "model": "station_schedule:block/board_x0_y1_rods",
+      "y": 270
+    },
+    "facing=north,mount=wall,part_x=1,part_y=0": {
+      "model": "station_schedule:block/board_x1_y0_wall"
+    },
+    "facing=east,mount=wall,part_x=1,part_y=0": {
+      "model": "station_schedule:block/board_x1_y0_wall",
+      "y": 90
+    },
+    "facing=south,mount=wall,part_x=1,part_y=0": {
+      "model": "station_schedule:block/board_x1_y0_wall",
+      "y": 180
+    },
+    "facing=west,mount=wall,part_x=1,part_y=0": {
+      "model": "station_schedule:block/board_x1_y0_wall",
+      "y": 270
+    },
+    "facing=north,mount=flush,part_x=1,part_y=0": {
+      "model": "station_schedule:block/board_x1_y0_flush"
+    },
+    "facing=east,mount=flush,part_x=1,part_y=0": {
+      "model": "station_schedule:block/board_x1_y0_flush",
+      "y": 90
+    },
+    "facing=south,mount=flush,part_x=1,part_y=0": {
+      "model": "station_schedule:block/board_x1_y0_flush",
+      "y": 180
+    },
+    "facing=west,mount=flush,part_x=1,part_y=0": {
+      "model": "station_schedule:block/board_x1_y0_flush",
+      "y": 270
+    },
+    "facing=north,mount=rods,part_x=1,part_y=0": {
+      "model": "station_schedule:block/board_x1_y0_rods"
+    },
+    "facing=east,mount=rods,part_x=1,part_y=0": {
+      "model": "station_schedule:block/board_x1_y0_rods",
+      "y": 90
+    },
+    "facing=south,mount=rods,part_x=1,part_y=0": {
+      "model": "station_schedule:block/board_x1_y0_rods",
+      "y": 180
+    },
+    "facing=west,mount=rods,part_x=1,part_y=0": {
+      "model": "station_schedule:block/board_x1_y0_rods",
+      "y": 270
+    },
+    "facing=north,mount=wall,part_x=1,part_y=1": {
+      "model": "station_schedule:block/board_x1_y1_wall"
+    },
+    "facing=east,mount=wall,part_x=1,part_y=1": {
+      "model": "station_schedule:block/board_x1_y1_wall",
+      "y": 90
+    },
+    "facing=south,mount=wall,part_x=1,part_y=1": {
+      "model": "station_schedule:block/board_x1_y1_wall",
+      "y": 180
+    },
+    "facing=west,mount=wall,part_x=1,part_y=1": {
+      "model": "station_schedule:block/board_x1_y1_wall",
+      "y": 270
+    },
+    "facing=north,mount=flush,part_x=1,part_y=1": {
+      "model": "station_schedule:block/board_x1_y1_flush"
+    },
+    "facing=east,mount=flush,part_x=1,part_y=1": {
+      "model": "station_schedule:block/board_x1_y1_flush",
+      "y": 90
+    },
+    "facing=south,mount=flush,part_x=1,part_y=1": {
+      "model": "station_schedule:block/board_x1_y1_flush",
+      "y": 180
+    },
+    "facing=west,mount=flush,part_x=1,part_y=1": {
+      "model": "station_schedule:block/board_x1_y1_flush",
+      "y": 270
+    },
+    "facing=north,mount=rods,part_x=1,part_y=1": {
+      "model": "station_schedule:block/board_x1_y1_rods"
+    },
+    "facing=east,mount=rods,part_x=1,part_y=1": {
+      "model": "station_schedule:block/board_x1_y1_rods",
+      "y": 90
+    },
+    "facing=south,mount=rods,part_x=1,part_y=1": {
+      "model": "station_schedule:block/board_x1_y1_rods",
+      "y": 180
+    },
+    "facing=west,mount=rods,part_x=1,part_y=1": {
+      "model": "station_schedule:block/board_x1_y1_rods",
+      "y": 270
+    },
+    "facing=north,mount=wall,part_x=2,part_y=0": {
+      "model": "station_schedule:block/board_x2_y0_wall"
+    },
+    "facing=east,mount=wall,part_x=2,part_y=0": {
+      "model": "station_schedule:block/board_x2_y0_wall",
+      "y": 90
+    },
+    "facing=south,mount=wall,part_x=2,part_y=0": {
+      "model": "station_schedule:block/board_x2_y0_wall",
+      "y": 180
+    },
+    "facing=west,mount=wall,part_x=2,part_y=0": {
+      "model": "station_schedule:block/board_x2_y0_wall",
+      "y": 270
+    },
+    "facing=north,mount=flush,part_x=2,part_y=0": {
+      "model": "station_schedule:block/board_x2_y0_flush"
+    },
+    "facing=east,mount=flush,part_x=2,part_y=0": {
+      "model": "station_schedule:block/board_x2_y0_flush",
+      "y": 90
+    },
+    "facing=south,mount=flush,part_x=2,part_y=0": {
+      "model": "station_schedule:block/board_x2_y0_flush",
+      "y": 180
+    },
+    "facing=west,mount=flush,part_x=2,part_y=0": {
+      "model": "station_schedule:block/board_x2_y0_flush",
+      "y": 270
+    },
+    "facing=north,mount=rods,part_x=2,part_y=0": {
+      "model": "station_schedule:block/board_x2_y0_rods"
+    },
+    "facing=east,mount=rods,part_x=2,part_y=0": {
+      "model": "station_schedule:block/board_x2_y0_rods",
+      "y": 90
+    },
+    "facing=south,mount=rods,part_x=2,part_y=0": {
+      "model": "station_schedule:block/board_x2_y0_rods",
+      "y": 180
+    },
+    "facing=west,mount=rods,part_x=2,part_y=0": {
+      "model": "station_schedule:block/board_x2_y0_rods",
+      "y": 270
+    },
+    "facing=north,mount=wall,part_x=2,part_y=1": {
+      "model": "station_schedule:block/board_x2_y1_wall"
+    },
+    "facing=east,mount=wall,part_x=2,part_y=1": {
+      "model": "station_schedule:block/board_x2_y1_wall",
+      "y": 90
+    },
+    "facing=south,mount=wall,part_x=2,part_y=1": {
+      "model": "station_schedule:block/board_x2_y1_wall",
+      "y": 180
+    },
+    "facing=west,mount=wall,part_x=2,part_y=1": {
+      "model": "station_schedule:block/board_x2_y1_wall",
+      "y": 270
+    },
+    "facing=north,mount=flush,part_x=2,part_y=1": {
+      "model": "station_schedule:block/board_x2_y1_flush"
+    },
+    "facing=east,mount=flush,part_x=2,part_y=1": {
+      "model": "station_schedule:block/board_x2_y1_flush",
+      "y": 90
+    },
+    "facing=south,mount=flush,part_x=2,part_y=1": {
+      "model": "station_schedule:block/board_x2_y1_flush",
+      "y": 180
+    },
+    "facing=west,mount=flush,part_x=2,part_y=1": {
+      "model": "station_schedule:block/board_x2_y1_flush",
+      "y": 270
+    },
+    "facing=north,mount=rods,part_x=2,part_y=1": {
+      "model": "station_schedule:block/board_x2_y1_rods"
+    },
+    "facing=east,mount=rods,part_x=2,part_y=1": {
+      "model": "station_schedule:block/board_x2_y1_rods",
+      "y": 90
+    },
+    "facing=south,mount=rods,part_x=2,part_y=1": {
+      "model": "station_schedule:block/board_x2_y1_rods",
+      "y": 180
+    },
+    "facing=west,mount=rods,part_x=2,part_y=1": {
+      "model": "station_schedule:block/board_x2_y1_rods",
+      "y": 270
+    },
+    "facing=north,mount=wall,part_x=3,part_y=0": {
+      "model": "station_schedule:block/board_x3_y0_wall"
+    },
+    "facing=east,mount=wall,part_x=3,part_y=0": {
+      "model": "station_schedule:block/board_x3_y0_wall",
+      "y": 90
+    },
+    "facing=south,mount=wall,part_x=3,part_y=0": {
+      "model": "station_schedule:block/board_x3_y0_wall",
+      "y": 180
+    },
+    "facing=west,mount=wall,part_x=3,part_y=0": {
+      "model": "station_schedule:block/board_x3_y0_wall",
+      "y": 270
+    },
+    "facing=north,mount=flush,part_x=3,part_y=0": {
+      "model": "station_schedule:block/board_x3_y0_flush"
+    },
+    "facing=east,mount=flush,part_x=3,part_y=0": {
+      "model": "station_schedule:block/board_x3_y0_flush",
+      "y": 90
+    },
+    "facing=south,mount=flush,part_x=3,part_y=0": {
+      "model": "station_schedule:block/board_x3_y0_flush",
+      "y": 180
+    },
+    "facing=west,mount=flush,part_x=3,part_y=0": {
+      "model": "station_schedule:block/board_x3_y0_flush",
+      "y": 270
+    },
+    "facing=north,mount=rods,part_x=3,part_y=0": {
+      "model": "station_schedule:block/board_x3_y0_rods"
+    },
+    "facing=east,mount=rods,part_x=3,part_y=0": {
+      "model": "station_schedule:block/board_x3_y0_rods",
+      "y": 90
+    },
+    "facing=south,mount=rods,part_x=3,part_y=0": {
+      "model": "station_schedule:block/board_x3_y0_rods",
+      "y": 180
+    },
+    "facing=west,mount=rods,part_x=3,part_y=0": {
+      "model": "station_schedule:block/board_x3_y0_rods",
+      "y": 270
+    },
+    "facing=north,mount=wall,part_x=3,part_y=1": {
+      "model": "station_schedule:block/board_x3_y1_wall"
+    },
+    "facing=east,mount=wall,part_x=3,part_y=1": {
+      "model": "station_schedule:block/board_x3_y1_wall",
+      "y": 90
+    },
+    "facing=south,mount=wall,part_x=3,part_y=1": {
+      "model": "station_schedule:block/board_x3_y1_wall",
+      "y": 180
+    },
+    "facing=west,mount=wall,part_x=3,part_y=1": {
+      "model": "station_schedule:block/board_x3_y1_wall",
+      "y": 270
+    },
+    "facing=north,mount=flush,part_x=3,part_y=1": {
+      "model": "station_schedule:block/board_x3_y1_flush"
+    },
+    "facing=east,mount=flush,part_x=3,part_y=1": {
+      "model": "station_schedule:block/board_x3_y1_flush",
+      "y": 90
+    },
+    "facing=south,mount=flush,part_x=3,part_y=1": {
+      "model": "station_schedule:block/board_x3_y1_flush",
+      "y": 180
+    },
+    "facing=west,mount=flush,part_x=3,part_y=1": {
+      "model": "station_schedule:block/board_x3_y1_flush",
+      "y": 270
+    },
+    "facing=north,mount=rods,part_x=3,part_y=1": {
+      "model": "station_schedule:block/board_x3_y1_rods"
+    },
+    "facing=east,mount=rods,part_x=3,part_y=1": {
+      "model": "station_schedule:block/board_x3_y1_rods",
+      "y": 90
+    },
+    "facing=south,mount=rods,part_x=3,part_y=1": {
+      "model": "station_schedule:block/board_x3_y1_rods",
+      "y": 180
+    },
+    "facing=west,mount=rods,part_x=3,part_y=1": {
+      "model": "station_schedule:block/board_x3_y1_rods",
+      "y": 270
+    }
+  }
+}
