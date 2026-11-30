@@ -1,33 +1,24 @@
 package dev.elevator.modern.client;
 
-import dev.elevator.modern.ModernElevatorMod;
-import dev.elevator.modern.block.ElevatorPortalBlock;
 import dev.elevator.modern.block.ElevatorPortalBlockEntity;
-import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
-import net.minecraft.core.Direction;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.block.state.BlockState;
-import org.joml.Matrix4f;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Matrix4f;
+import net.minecraft.client.renderer.MultiBufferSource;
 
-public class ElevatorPortalRenderer extends BlockEntityWithoutLevelRenderer<ElevatorPortalBlockEntity, ElevatorPortalBlockEntity> {
+public class ElevatorPortalRenderer extends BlockEntityRenderer<ElevatorPortalBlockEntity> {
     private static final ResourceLocation TEXTURE = new ResourceLocation(
             "modern_elevator", "textures/entity/cabin_atlas.png");
 
-    public ElevatorPortalRenderer(BlockEntityRenderDispatcher dispatcher) {
-        super(dispatcher, Minecraft.getInstance().getItemRenderer());
+    public ElevatorPortalRenderer(BlockEntityRendererProvider.Context context) {
+        super(context);
     }
 
     @Override
-    public void render(ElevatorPortalBlockEntity be, float partialTick, Matrix4f matrix, MultiBufferSource buffer, int packedLight, int packedOverlay) {
-        BlockState state = be.getBlockState();
-        if (state.getBlock() instanceof ElevatorPortalBlock) {
-            Direction facing = state.getValue(ElevatorPortalBlock.FACING);
-            float doorOpen = be.getLerpedDoorOpen(partialTick);
-            // Рендеринг табло этажа и стрелки на портале (текстура из cabin_atlas)
-            // Здесь можно нарисовать плавающую надпись, но в рамках базового рендера — просто обновляем блок-энтити
-            // (полный 3D рендер полигонов портала делегируется модели JSON)
-        }
+    public void render(ElevatorPortalBlockEntity blockEntity, float partialTick, PoseStack poseStack, MultiBufferSource buffer, int packedLight, int packedOverlay) {
+        super.render(blockEntity, partialTick, poseStack, buffer, packedLight, packedOverlay);
+        // Рендеринг портала (здесь будет логика отрисовки модели)
     }
 }
