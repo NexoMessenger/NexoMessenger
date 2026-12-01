@@ -11,7 +11,7 @@ import numpy as np
 R=Path(__file__).resolve().parents[1]
 m=json.loads((R/'resourcepack/assets/mtr/passexpress/passexpress.bbmodel').read_text())
 groups={g['name']:set(g['children']) for g in m['outliner']}
-palette=[(193,200,202),(113,126,133),(202,42,44),(150,35,37),(233,236,230),(205,195,167),(231,224,202),(31,65,128),(111,113,108),(110,151,172),(28,35,39),(255,247,203),(62,67,68),(163,145,115),(154,165,166),(174,184,184)]
+palette=[(193,200,202),(113,126,133),(202,42,44),(150,35,37),(233,236,230),(205,195,167),(231,224,202),(117,30,43),(72,104,120),(110,151,172),(28,35,39),(255,247,203),(62,67,68),(163,145,115),(154,165,166),(174,184,184)]
 font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',21)
 faces=[([0,1,2,3],.82),([4,5,6,7],.77),([0,1,5,4],.70),([3,2,6,7],1.08),([0,3,7,4],.84),([1,2,6,5],.94)]
 
@@ -36,16 +36,20 @@ def triangle(rgb,zbuf,points,colour,opacity=1.0,write_depth=True):
     else: pixels[mask]=np.rint(pixels[mask]*(1-opacity)+np.array(colour)*opacity).astype(np.uint8)
     if write_depth:old[mask]=dep[mask]
 
-def render(name,groupnames,offsets,scale=1.7,interior=False):
+def render(name,groupnames,offsets,scale=1.7,interior=False,clip=(-52,52)):
     entries=[]
     for group,offset in zip(groupnames,offsets):
         for e in m['elements']:
             if e['uuid'] not in groups.get(group,set()):continue
-            if interior and group=='coach' and e['name']!='floor':continue
+            if interior and group=='coach':
+                allowed={'floor'}
+                if clip[0] < -100:
+                    allowed |= {'entrance step','end wall','end wall upper','gangway trim left','gangway trim right','end pillar','door sill'}
+                if e['name'] not in allowed:continue
             x0,y0,z0=e['from'];x1,y1,z1=e['to'];z0+=offset;z1+=offset
             if interior:
-                if z1 < -52 or z0 > 52:continue
-                z0=max(z0,-52);z1=min(z1,52)
+                if z1 < clip[0] or z0 > clip[1]:continue
+                z0=max(z0,clip[0]);z1=min(z1,clip[1])
                 if z0>=z1:continue
             points=[(x0,y0,z0),(x1,y0,z0),(x1,y1,z0),(x0,y1,z0),(x0,y0,z1),(x1,y0,z1),(x1,y1,z1),(x0,y1,z1)]
             idx=(e['uv_offset'][1]//512)*4+(e['uv_offset'][0]//1024)
@@ -71,3 +75,4 @@ def render(name,groupnames,offsets,scale=1.7,interior=False):
     out=R/(name+'.png');im.save(out,optimize=True);print(out, im.size)
 render('model_exterior_draft',['loco','coach','coach_glass','left_back','left_front','right_back','right_front'],[0,382,382,382,382,382,382],1.5)
 render('model_interior_draft',['coach','interior','lights'],[0,0,0],4.0,True)
+render('model_vestibule_draft',['coach','interior','lights','left_back','right_back'],[0,0,0,0,0],5.0,True,(-181,-141))

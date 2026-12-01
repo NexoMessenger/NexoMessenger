@@ -15,7 +15,7 @@ ASSETS.mkdir(parents=True, exist_ok=True)
 PALETTE = {
  'silver':(193,200,202,255), 'steel':(113,126,133,255), 'red':(202,42,44,255),
  'red_dark':(150,35,37,255), 'light':(233,236,230,255), 'beige':(205,195,167,255),
- 'cream':(231,224,202,255), 'blue':(31,65,128,255), 'floor':(111,113,108,255),
+ 'cream':(231,224,202,255), 'burgundy':(117,30,43,255), 'floor':(72,104,120,255),
  'glass':(110,151,172,95), 'black':(28,35,39,255), 'lamp':(255,247,203,255),
  'bogie':(62,67,68,255), 'wood':(163,145,115,255), 'roof':(154,165,166,255), 'metal':(174,184,184,255),
 }
@@ -34,10 +34,10 @@ for i,(name,base) in enumerate(PALETTE.items()):
   for y in range(9,512,18):
    f=.925+.07*math.sin(math.pi*y/511)
    draw.line((x0,y0+y,x0+1023,y0+y),fill=tuple(round(c*f) for c in base[:3])+(base[3],))
- if name=='blue':
+ if name=='burgundy':
   # Fine upholstery grain, scale small enough to avoid visible chunky pixels.
   for y in range(3,512,7):
-   for x in range(3,1024,7):draw.point((x0+x,y0+y),fill=(39,75,137,255))
+   for x in range(3,1024,7):draw.point((x0+x,y0+y),fill=(122,33,45,255))
 tex.save(ASSETS/'passexpress.png', optimize=True)
 # Request bilinear filtering where the engine honours vanilla texture metadata.
 (ASSETS/'passexpress.png.mcmeta').write_text(json.dumps({'texture':{'blur':True,'clamp':True}},indent=2)+'\n')
@@ -57,7 +57,7 @@ def c(name,fr,to,mat='silver',group='coach'):cube(group,name,fr,to,mat)
 def l(name,fr,to,mat='silver'):cube('loco',name,fr,to,mat)
 def wheels(group):
  fn=c if group=='coach' else l
- for center in (-118,118):
+ for center in ((-118,118) if group=='coach' else (-116,0,116)):
   fn('bogie chassis',(-18,-8,center-25),(18,-3,center+25),'bogie')
   for side in (-1,1):
    x0,x1=(-23,-19) if side<0 else (19,23)
@@ -93,9 +93,11 @@ for sign in (-1,1):
  c('red waist stripe',(edge0,13,-150),(edge1,15,150),'red')
  c('sill band',(x0,17,-150),(x1,19,150),'steel')
  c('roofline trim',(edge0,45,-150),(edge1,46,150),'light')
- # eleven separate framed window openings; transparent glazing on a separate render stage.
- for center in range(-140,141,28):
-  c('window upright',(x0,18,center-14),(x1,34,center-11),'silver')
+ # Nine windows aligned to the nine sleeper bays, plus solid end panels.
+ c('window end panel',(x0,18,-150),(x1,34,-142),'silver')
+ c('window end panel',(x0,18,142),(x1,34,150),'silver')
+ for center in range(-128,129,32):
+  c('window upright',(x0,18,center-16),(x1,34,center-11),'silver')
   c('window frame bottom',(x0,18,center-11),(x1,20,center+11),'steel')
   c('window frame top',(x0,32,center-11),(x1,34,center+11),'steel')
   c('window border left',(edge0,19,center-11),(edge1,33,center-10),'black')
@@ -103,7 +105,7 @@ for sign in (-1,1):
   c('window border lower',(edge0,19,center-10),(edge1,20,center+10),'black')
   c('window border upper',(edge0,32,center-10),(edge1,33,center+10),'black')
   c('window glass',(x0,20,center-10),(x1,32,center+10),'glass',group='coach_glass')
- c('last window upright',(x0,18,148),(x1,34,150),'silver')
+ c('last window upright',(x0,18,139),(x1,34,142),'silver')
  # Solid end/vestibule segments and perimeter; doors occupy openings next to the ends.
  for z0,z1 in [(-181,-176),(176,181)]:c('end pillar',(x0,2,z0),(x1,47,z1),'silver')
  for z0,z1 in [(-176,-150),(150,176)]:
@@ -120,8 +122,8 @@ for sign in (-1,1):
   wx0,wx1=(x0-3,x0-2) if sign<0 else (x1+2,x1+3)
   fx0,fx1=(x0-2,x0-1) if sign<0 else (x1+1,x1+2)
   cube(door_group,'rounded window frame',(fx0,22,z0+6),(fx1,35,z1-6),'black')
-  cube(door_group,'window glass center',(wx0,24,z0+7),(wx1,33,z1-7),'glass')
-  cube(door_group,'window glass ends',(wx0,23,z0+9),(wx1,34,z1-9),'glass')
+  cube(door_group,'window glass center',(wx0,24,z0+7),(wx1,33,z1-7),'steel')
+  cube(door_group,'window glass ends',(wx0,23,z0+9),(wx1,34,z1-9),'steel')
   cube(door_group,'recessed handle',(fx0,15,z1-5),(fx1,23,z1-3),'black')
   cube(door_group,'handle highlight',(wx0,17,z1-4),(wx1,21,z1-3),'metal')
 # End wall around passage; intentionally leaves a central gangway opening.
@@ -129,20 +131,36 @@ for z0,z1 in [(-181,-179),(179,181)]:
  for x0,x1 in [(-21,-7),(7,21)]:c('end wall',(x0,2,z0),(x1,47,z1),'cream')
  c('end wall upper',(-7,39,z0),(7,47,z1),'cream')
  c('gangway trim left',(-9,2,z0-1),(-7,39,z1+1),'black');c('gangway trim right',(7,2,z0-1),(9,39,z1+1),'black')
-# Nine sleeping bays: upper/lower bunks, blue upholstery, partitions, table, side berths.
+# Equipment suspended below the passenger coach: boxes, reservoirs and pipework.
+for z0,z1 in [(-88,-56),(-45,-18),(24,57),(69,96)]:
+ c('underfloor equipment box',(-16,-9,z0),(16,-3,z1),'bogie')
+ for side in (-1,1):
+  x0,x1=(-17,-16) if side<0 else (16,17)
+  c('equipment cover',(x0,-8,z0+2),(x1,-4,z1-2),'steel')
+  for z in range(z0+5,z1-3,7):c('equipment clasp',(x0,-7,z),(x1,-5,z+1),'metal')
+for x in (-12,10):
+ c('underfloor air reservoir',(x,-11,-15),(x+3,-6,19),'steel')
+ c('underframe conduit',(x,-6,-174),(x+1,-5,174),'metal')
+# Nine sleeping bays: upper/lower bunks, burgundy upholstery, partitions, table, side berths.
 for center in range(-128,129,32):
  for zoff in (-12,6):
   z=center+zoff
   for y in (9,31):
    c('berth frame',(-20,y,z),(-5,y+2,z+11),'cream',group='interior')
-   c('blue mattress',(-19,y+2,z+1),(-6,y+4,z+10),'blue',group='interior')
+   c('burgundy mattress',(-19,y+2,z+1),(-6,y+4,z+10),'burgundy',group='interior')
    c('mattress edge',(-6,y+2,z+1),(-5,y+3,z+10),'metal',group='interior')
    c('pillow',(-19,y+4,z+3),(-16,y+5,z+8),'light',group='interior')
-  c('seat back',(-21,13,z+1),(-19,21,z+10),'blue',group='interior')
+  c('seat back',(-21,13,z+1),(-19,21,z+10),'burgundy',group='interior')
   c('backrest rim',(-21,20,z+1),(-18,21,z+10),'metal',group='interior')
+  # The upholstered backs run across the inner partition, as on the reference.
+  back_z = z-1 if zoff<0 else z+11
+  c('partition upholstered back',(-19,13,back_z),(-6,20,back_z+1),'burgundy',group='interior')
+  for rail_x in (-18,-8):
+   c('upper berth guard',(rail_x,35,z+2),(rail_x+1,39,z+3),'metal',group='interior')
+  c('upper guard top',(-18,39,z+2),(-7,40,z+3),'metal',group='interior')
  for y in (10,32):
   c('side berth frame',(12,y,center-14),(20,y+2,center+14),'cream',group='interior')
-  c('side blue mattress',(13,y+2,center-13),(19,y+4,center+13),'blue',group='interior')
+  c('side burgundy mattress',(13,y+2,center-13),(19,y+4,center+13),'burgundy',group='interior')
   c('side berth pillow',(14,y+4,center-12),(18,y+5,center-9),'light',group='interior')
  c('partition',(-20,2,center+14),(-5,45,center+16),'cream',group='interior')
  c('partition edge',(-6,2,center+14),(-5,45,center+16),'metal',group='interior')
@@ -150,6 +168,11 @@ for center in range(-128,129,32):
  c('table edge',(-7,16,center-3),(-6,18,center+3),'metal',group='interior')
  c('table leg',(-10,3,center-1),(-9,17,center+1),'metal',group='interior')
  c('side table',(11,17,center-3),(19,18,center+3),'light',group='interior')
+ c('table bracket',(18,12,center-1),(19,17,center+1),'metal',group='interior')
+ # Wire-style mesh pocket above the upholstered back, not a photographic texture.
+ for xx in (-18,-12,-6):c('mesh pocket upright',(xx,23,center+13),(xx+1,28,center+14),'metal',group='interior')
+ for yy in (23,25,27):c('mesh pocket horizontal',(-18,yy,center+13),(-5,yy+1,center+14),'metal',group='interior')
+ for x0 in (-18,-13,-8):c('radiator fins',(x0,3,center-5),(x0+1,8,center-4),'metal',group='interior')
  c('radiator',(-20,3,center-5),(-18,8,center+5),'steel',group='interior')
  for x in (-5,11):c('vertical rail',(x,4,center+15),(x+1,45,center+16),'metal',group='interior')
  for y in (15,19,23,27):c('ladder rung',(-6,y,center+10),(-5,y+1,center+15),'metal',group='interior')
@@ -162,15 +185,32 @@ for center in range(-128,129,32):
 for center in (-151,151):
  c('vestibule wall left',(-21,2,center-1),(-7,45,center+1),'beige',group='interior')
  c('vestibule wall right',(7,2,center-1),(21,45,center+1),'beige',group='interior')
- for x in (-19,18):c('vestibule grab bar',(x,7,center-4),(x+1,35,center-3),'metal',group='interior')
+ for x in (-19,18):
+  for z in (center-9,center+8):
+   c('vestibule grab bar',(x,7,z),(x+1,35,z+1),'metal',group='interior')
+   c('grab bar mounting',(x-1,7,z-1),(x+2,8,z+2),'steel',group='interior')
+   c('grab bar mounting',(x-1,34,z-1),(x+2,35,z+2),'steel',group='interior')
+ # Static visual inner door parked beside the passage: not an interactive door.
+ door_z = center+2 if center<0 else center-3
+ c('inner vestibule door',(7,2,door_z),(16,38,door_z+1),'beige',group='interior')
+ c('inner door inset',(8,22,door_z-1),(15,33,door_z),'steel',group='interior')
+ c('inner door handle',(8,14,door_z-1),(9,18,door_z),'metal',group='interior')
+ c('vestibule threshold',(-7,2,center-1),(7,3,center+1),'metal',group='interior')
+ c('vestibule floor mat',(-9,2,center-8),(9,2.3,center-3),'steel',group='interior')
  c('vestibule roof light',(-4,46,center-5),(4,47,center+5),'lamp',group='lights')
 wheels('coach')
 # Original locomotive mesh, approximately the same MTR car length.
 l('locomotive chassis',(-23,-3,-181),(23,1,181),'bogie');l('locomotive lower body',(-22,1,-181),(22,19,181),'steel')
 l('locomotive upper body',(-21,19,-165),(21,45,165),'silver')
 for x0,x1 in [(-22,-21),(21,22)]:
- l('locomotive red side band',(x0,22,-165),(x1,31,165),'red')
- for y in (6,9,12):l('locomotive side sill',(x0,y,-165),(x1,y+1,165),'metal')
+ # Red ends with a stepped diagonal edge and a pale central body, following the reference.
+ for sign in (-1,1):
+  for n in range(7):
+   near=134-n*4; far=165
+   za,zb=(-far,-near) if sign<0 else (near,far)
+   l('red cab-side sweep',(x0,19+n*3,za),(x1,22+n*3,zb),'red')
+ l('locomotive lower silver trim',(x0,18,-164),(x1,20,164),'light')
+ for y in (6,9,12):l('locomotive side sill',(x0,y,-165),(x1,y+1,165),'steel')
 l('locomotive roof',(-19,45,-176),(19,49,176),'roof')
 l('locomotive roof crest',(-14,49,-175),(14,51,175),'roof')
 # Cab faces are outside the body rather than buried inside an opaque cuboid.
@@ -182,29 +222,46 @@ for z0,z1 in [(-181,-165),(165,181)]:
   l('side cab window',((x0-1) if x0<0 else x0+1,29,z0+4),((x1-1) if x0<0 else x1+1,36,z1-4),'glass')
  exterior0,exterior1=(z0-1,z0) if z0<0 else (z1,z1+1)
  glass0,glass1=(exterior0-1,exterior0) if z0<0 else (exterior1,exterior1+1)
- l('front cab red face',(-21,7,exterior0),(21,42,exterior1),'red')
+ l('front cab gray apron',(-21,1,exterior0),(21,18,exterior1),'steel')
+ l('front cab red face',(-21,18,exterior0),(21,42,exterior1),'red')
+ l('front apron stripe',(-21,17,glass0),(21,19,glass1),'light')
  l('front windscreen frame',(-18,26,glass0),(18,39,glass1),'black')
  for x0,x1 in [(-17,-1),(1,17)]:
   l('front windscreen',(x0,27,glass0-1 if z0<0 else glass1),(x1,38,glass0 if z0<0 else glass1+1),'glass')
   l('wiper',(x0+2,28,glass0-2 if z0<0 else glass1+1),(x1-2,29,glass0-1 if z0<0 else glass1+2),'steel')
  l('front bumper',(-21,2,glass0-1),(21,6,glass1+1),'steel')
- for x in (-17,15):l('lower headlight',(x,10,glass0-2),(x+2,14,glass1+2),'lamp')
+ for x in (-17,15):
+  l('headlight housing',(x-1,9,glass0-1),(x+3,16,glass1+1),'bogie')
+  l('lower headlight',(x,11,glass0-2),(x+2,14,glass1+2),'lamp')
+ l('front number plate',(-7,8,glass0-2),(7,11,glass1+2),'black')
+ l('front pilot',(-19,-5,glass0-3),(19,-3,glass1+3),'red_dark')
  l('top headlamp',(-3,42,glass0-2),(3,47,glass1+2),'lamp')
  l('coupler',(-3,-3,glass0-8 if z0<0 else glass0),(3,2,glass1 if z0<0 else glass1+8),'bogie')
-for x in (-22,20):
- for z in (-105,-45,15,75,135):l('side equipment port',(x,32,z-3),(x+2,37,z+3),'black')
+for x in (-23,22):
+ for z in (-104,-52,0,52,104):
+  l('side equipment port',(x,33,z-3),(x+1,38,z+3),'bogie')
+  l('port highlight',(x-1 if x<0 else x+1,34,z-2),(x if x<0 else x+2,37,z+2),'steel')
+ for z in (-145,145):
+  l('cab side door',(x,20,z-6),(x+1,36,z+6),'red_dark')
+  l('cab door window',(x-1 if x<0 else x+1,28,z-4),(x if x<0 else x+2,34,z+4),'black')
+  l('cab handrail',(x-1 if x<0 else x+1,20,z+7),(x if x<0 else x+2,34,z+8),'metal')
+for z in (-65,25):
+ l('locomotive underfloor unit',(-15,-9,z-15),(15,-3,z+15),'bogie')
+ for x in (-16,15):l('locomotive unit cover',(x,-8,z-13),(x+1,-4,z+13),'steel')
 for z in (-90,0,90):
  l('roof equipment',(-14,50,z-12),(14,54,z+12),'bogie')
  for x in (-11,9):
   l('roof isolator',(x,54,z-4),(x+2,58,z+4),'cream')
   for y in (54,56):l('isolator ring',(x-1,y,z-5),(x+3,y+1,z+5),'metal')
  for n in range(4): l('equipment grille',(-13+n*7,54,z-10),(-11+n*7,55,z+10),'steel')
-# Raised pantograph is a fixed visual object, not an electrical simulation.
-l('pantograph base',(-12,54,-10),(12,56,10),'steel')
-for n in range(9):
- l('pantograph left arm',(-11+n,56+n,-2),(-9+n,58+n,0),'metal')
- l('pantograph right arm',(9-n,56+n,-2),(11-n,58+n,0),'metal')
-l('pantograph top',(-12,65,-3),(12,66,1),'metal')
+# Two stationary, simplified half-pantographs, based on the EP1M roof layout.
+for z in (-100,100):
+ l('pantograph base',(-12,54,z-9),(12,56,z+9),'steel')
+ for n in range(9):
+  l('pantograph lower arm',(-3,56+n,z-7+n*2),(0,58+n,z-5+n*2),'red_dark')
+  l('pantograph upper arm',(-3,65+n,z+9-n*2),(0,67+n,z+11-n*2),'red_dark')
+ l('pantograph contact bar',(-12,74,z-8),(12,75,z-6),'metal')
+for x in (-7,7):l('roof busbar',(x,57,-112),(x+1,58,112),'metal')
 wheels('loco')
 
 model={'meta':{'format_version':'4.10','model_format':'free','box_uv':True},'name':'Original passenger train prototype','resolution':{'width':TW,'height':TH},'elements':ids,

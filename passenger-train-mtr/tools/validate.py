@@ -19,8 +19,13 @@ texture_meta=json.loads((base/'passexpress.png.mcmeta').read_text());assert text
 items={e['uuid']:e for e in model['elements']};assert len(items)==len(model['elements']) and len(items)>700
 by_name={}
 for element in items.values():by_name[element['name']]=by_name.get(element['name'],0)+1
-for name in ('front windscreen','wheel rim ring','pillow','upper luggage shelf','entrance step','window glass center'):
+for name in ('front windscreen','wheel rim ring','pillow','upper luggage shelf','entrance step','window glass center',
+             'inner vestibule door','vestibule grab bar','mesh pocket upright','underfloor equipment box'):
  assert by_name.get(name,0)>0, name
+assert by_name['berth frame']==36 and by_name['side berth frame']==18
+assert by_name['burgundy mattress']==36 and by_name['side burgundy mattress']==18
+assert by_name['window glass']==18
+assert by_name['pantograph base']==2
 # Windshields must be outside the opaque body, not buried in the locomotive.
 assert all(e['to'][2]<=-181 or e['from'][2]>=181 for e in items.values() if e['name']=='front windscreen')
 all_ids=[];names=set()
@@ -29,6 +34,15 @@ for group in model['outliner']:
  for key in group['children']:assert isinstance(key,str) and key in items;all_ids.append(key)
 assert len(all_ids)==len(set(all_ids))==len(items)
 assert names=={p['name'] for p in props['parts']}
+for group in model['outliner']:
+ if group['name'] in ('loco','coach'):
+  bogies=[items[key] for key in group['children'] if items[key]['name']=='bogie chassis']
+  assert len(bogies)==(3 if group['name']=='loco' else 2)
+# The aisle is free of solid furnishings through the main nine-bay section.
+interior=next(g for g in model['outliner'] if g['name']=='interior')
+for key in interior['children']:
+ e=items[key];x0,y0,z0=e['from'];x1,y1,z1=e['to']
+ assert not (x0<10 and x1>-4 and y0<30 and y1>3 and z0<140 and z1>-140),e['name']
 for e in items.values():
  lo,hi=e['from'],e['to'];assert len(lo)==len(hi)==3
  dx,dy,dz=(hi[i]-lo[i] for i in range(3));assert dx>0 and dy>0 and dz>0
@@ -60,5 +74,7 @@ for total in (2,3,8):
 if len(sys.argv)>1:
  with zipfile.ZipFile(sys.argv[1]) as z:
   assert z.testzip() is None
-  assert set(z.namelist())=={str(p.relative_to(P)).replace('\\','/') for p in P.rglob('*') if p.is_file()}
+  files={p.relative_to(P).as_posix():p for p in P.rglob('*') if p.is_file()}
+  assert set(z.namelist())==set(files)
+  for name,path in files.items():assert z.read(name)==path.read_bytes(),name
 print(f'Static checks passed: {len(items)} cuboids; PNG, parts and MTR paths match. Minecraft not launched.')
