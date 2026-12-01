@@ -15,7 +15,8 @@ public final class Shaft {
     }
     public static boolean railsAt(Level level, int x0, int z0, int y) {
         if (y < level.getMinBuildHeight() || y >= level.getMaxBuildHeight()) return false;
-        return rail(level, new BlockPos(x0 - 1, y, z0)) && rail(level, new BlockPos(x0 + 2, y, z0));
+        return rail(level, new BlockPos(x0 - 1, y, z0)) && rail(level, new BlockPos(x0 - 1, y, z0 + 1))
+            && rail(level, new BlockPos(x0 + 2, y, z0)) && rail(level, new BlockPos(x0 + 2, y, z0 + 1));
     }
     public static boolean floorAt(Level level, int x0, int z0, int y) {
         BlockPos left = new BlockPos(x0 - 1, y, z0);

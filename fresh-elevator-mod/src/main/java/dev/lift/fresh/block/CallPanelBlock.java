@@ -8,6 +8,9 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.RenderShape;
@@ -23,8 +26,14 @@ import org.jetbrains.annotations.Nullable;
 
 /** Panel faces north. The floor rail is one block directly behind it. */
 public final class CallPanelBlock extends BaseEntityBlock {
-    private static final VoxelShape SHAPE = Shapes.or(box(4,0,1,12,16,3), box(5,1,0,11,5,1), box(5,6,0,11,10,1), box(5,11,0,11,15,1));
+    private static final VoxelShape SHAPE = Shapes.or(box(4,0,13,12,16,16), box(5,1,12,11,5,13), box(5,6,12,11,10,13), box(5,11,12,11,15,13));
     public CallPanelBlock(Properties properties) { super(properties); }
+    @Override public boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
+        return Block.canSupportCenter(level, pos.south(), Direction.NORTH);
+    }
+    @Nullable @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
+        return context.getClickedFace() == Direction.NORTH && defaultBlockState().canSurvive(context.getLevel(), context.getClickedPos()) ? defaultBlockState() : null;
+    }
     @Override public RenderShape getRenderShape(BlockState state) { return RenderShape.MODEL; }
     @Override public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) { return SHAPE; }
     @Nullable @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new CallPanelEntity(pos, state); }

@@ -23,7 +23,7 @@ public final class CallPanelRenderer implements BlockEntityRenderer<CallPanelEnt
             ResourceLocation texture = new ResourceLocation(FreshLift.ID, "textures/entity/" + name + ".png");
             VertexConsumer v = buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
             Matrix4f m = pose.last().pose();
-            float x = 0.5f - total / 2 + i * digitWidth, z = -0.001f;
+            float x = 0.5f - total / 2 + i * digitWidth, z = 12f / 16f - 0.001f;
             float top = 0.922f, bottom = 0.728f;
             v.vertex(m,x,top,z).color(255,255,255,255).uv(0,0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(0xF000F0).normal(pose.last().normal(),0,0,-1).endVertex();
             v.vertex(m,x+digitWidth,top,z).color(255,255,255,255).uv(1,0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(0xF000F0).normal(pose.last().normal(),0,0,-1).endVertex();

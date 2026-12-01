@@ -18,6 +18,7 @@ import java.util.List;
 public final class ClientHooks {
     private static final KeyMapping OPEN = new KeyMapping("key.fresh_lift.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, "key.categories.fresh_lift");
     private ClientHooks() { }
+    public static void openGuide() { Minecraft.getInstance().setScreen(new GuideScreen()); }
     public static void open(int entityId, List<Integer> floors, int direction, int pickupFloor) {
         Minecraft minecraft = Minecraft.getInstance();
         // The passenger sync can arrive a tick after the server's open-screen message.

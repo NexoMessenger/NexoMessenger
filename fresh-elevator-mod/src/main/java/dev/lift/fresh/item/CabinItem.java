@@ -23,7 +23,7 @@ public final class CabinItem extends Item {
         BlockPos floor = context.getClickedPos();
         int x0 = floor.getX(), z0 = floor.getZ(), y = floor.getY() + 1;
         if (!Shaft.floorAt(level, x0, z0, y) || !Shaft.continuous(level, x0, z0, y, y)) {
-            if (player != null) player.displayClientMessage(Component.literal("Нужны две непрерывные направляющие и этажная рейка слева."), true);
+            if (player != null) player.displayClientMessage(Component.literal("Нужны четыре непрерывные направляющие (по две на боковых стенах) и этажная рейка слева."), true);
             return InteractionResult.FAIL;
         }
         AABB shaft = new AABB(x0, level.getMinBuildHeight(), z0, x0 + 2, level.getMaxBuildHeight(), z0 + 2);

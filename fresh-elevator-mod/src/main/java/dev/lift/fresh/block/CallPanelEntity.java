@@ -23,7 +23,8 @@ public final class CallPanelEntity extends BlockEntity {
     public int displayFloor() { return displayFloor; }
 
     @Nullable public static CabinEntity findCabin(ServerLevel level, BlockPos panelPos) {
-        BlockPos rail = panelPos.south();
+        // Panel is mounted on the front wall one block left of the rail column.
+        BlockPos rail = panelPos.east().south();
         int x0 = rail.getX() + 1, z0 = rail.getZ();
         if (!Shaft.floorAt(level, x0, z0, rail.getY())) return null;
         AABB area = new AABB(x0, level.getMinBuildHeight(), z0, x0 + 2, level.getMaxBuildHeight(), z0 + 2);

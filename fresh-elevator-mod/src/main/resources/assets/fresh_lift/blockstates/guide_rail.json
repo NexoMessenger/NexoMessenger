@@ -1,7 +1,19 @@
 {
   "variants": {
-    "": {
+    "facing=north": {
       "model": "fresh_lift:block/guide_rail"
+    },
+    "facing=east": {
+      "model": "fresh_lift:block/guide_rail",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "fresh_lift:block/guide_rail",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "fresh_lift:block/guide_rail",
+      "y": 270
     }
   }
 }

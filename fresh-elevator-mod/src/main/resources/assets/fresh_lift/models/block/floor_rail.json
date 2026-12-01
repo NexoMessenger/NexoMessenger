@@ -1,20 +1,19 @@
 {
   "textures": {
     "steel": "fresh_lift:block/exterior_portal_side",
-    "call": "fresh_lift:block/exterior_call_button",
     "particle": "fresh_lift:block/exterior_portal_side"
   },
   "elements": [
     {
       "from": [
-        5,
+        4,
         0,
-        5
+        14
       ],
       "to": [
-        11,
+        12,
         16,
-        11
+        16
       ],
       "faces": {
         "north": {
@@ -39,14 +38,14 @@
     },
     {
       "from": [
-        3,
+        6,
         0,
-        7
+        13
       ],
       "to": [
-        13,
+        10,
         16,
-        9
+        14
       ],
       "faces": {
         "north": {
@@ -66,38 +65,6 @@
         },
         "down": {
           "texture": "#steel"
-        }
-      }
-    },
-    {
-      "from": [
-        3,
-        5,
-        3
-      ],
-      "to": [
-        13,
-        11,
-        5
-      ],
-      "faces": {
-        "north": {
-          "texture": "#call"
-        },
-        "south": {
-          "texture": "#call"
-        },
-        "east": {
-          "texture": "#call"
-        },
-        "west": {
-          "texture": "#call"
-        },
-        "up": {
-          "texture": "#call"
-        },
-        "down": {
-          "texture": "#call"
         }
       }
     }

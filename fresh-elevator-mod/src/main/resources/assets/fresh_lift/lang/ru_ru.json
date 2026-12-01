@@ -6,5 +6,8 @@
   "entity.fresh_lift.cabin": "Кабина лифта",
   "key.fresh_lift.open": "Открыть панель лифта",
   "key.categories.fresh_lift": "Современный лифт",
-  "block.fresh_lift.call_panel": "Панель вызова лифта"
+  "block.fresh_lift.call_panel": "Панель вызова лифта",
+  "itemGroup.fresh_lift.elevator": "Современный лифт",
+  "item.fresh_lift.guide_book": "Книга по сборке лифта",
+  "block.fresh_lift.landing_door": "Этажная дверь лифта"
 }

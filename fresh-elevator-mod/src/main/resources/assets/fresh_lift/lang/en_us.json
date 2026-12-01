@@ -6,5 +6,8 @@
   "entity.fresh_lift.cabin": "Elevator Cabin",
   "key.fresh_lift.open": "Open Elevator Panel",
   "key.categories.fresh_lift": "Modern Elevator",
-  "block.fresh_lift.call_panel": "Elevator Call Panel"
+  "block.fresh_lift.call_panel": "Elevator Call Panel",
+  "itemGroup.fresh_lift.elevator": "Modern Elevator",
+  "item.fresh_lift.guide_book": "Elevator Guide Book",
+  "block.fresh_lift.landing_door": "Elevator Landing Door"
 }
