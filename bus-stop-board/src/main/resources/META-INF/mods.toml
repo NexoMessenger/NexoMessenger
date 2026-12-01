@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+[[mods]]
+modId="bus_board"
+version="0.1.0"
+displayName="Bus Stop MTR Board"
+description='''Experimental bus stop board for Minecraft Transit Railway 3.'''
+[[dependencies.bus_board]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.bus_board]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.bus_board]]
+modId="mtr"
+mandatory=false
+versionRange="[1.20.1-3.2.2,1.20.1-3.3)"
+ordering="AFTER"
+side="BOTH"

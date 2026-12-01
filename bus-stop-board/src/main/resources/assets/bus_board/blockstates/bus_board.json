@@ -1,0 +1,1 @@
+{"variants":{"facing=north":{"model":"bus_board:block/bus_board"},"facing=east":{"model":"bus_board:block/bus_board","y":90},"facing=south":{"model":"bus_board:block/bus_board","y":180},"facing=west":{"model":"bus_board:block/bus_board","y":270}}}

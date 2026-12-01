@@ -1,0 +1,82 @@
+name: Build experimental bus board
+on:
+  push:
+    branches: [arena/3ee5823d-nexomessenger]
+    paths:
+      - 'bus-stop-board/src/**'
+      - 'bus-stop-board/gradle/**'
+      - 'bus-stop-board/build.gradle'
+      - 'bus-stop-board/settings.gradle'
+      - 'bus-stop-board/gradle.properties'
+      - '.github/workflows/build-bus-board.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: bus-board-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            bus-stop-board/gradle/wrapper/gradle-wrapper.properties
+            bus-stop-board/build.gradle
+      - name: Compile and run unit tests
+        working-directory: bus-stop-board
+        shell: bash
+        run: |
+          if ./gradlew build --no-daemon --stacktrace > /tmp/bus-board-build.log 2>&1; then
+            tail -n 50 /tmp/bus-board-build.log
+          else
+            tail -n 140 /tmp/bus-board-build.log
+            exit 1
+          fi
+      - name: Server GameTests without MTR
+        working-directory: bus-stop-board
+        shell: bash
+        run: |
+          mkdir -p run-gametest
+          echo 'eula=true' > run-gametest/eula.txt
+          if timeout 600 ./gradlew runGameTestServer --no-daemon --stacktrace > /tmp/bus-board-tests.log 2>&1; then
+            tail -n 100 /tmp/bus-board-tests.log
+            if ! grep -Eiq 'All 2 required tests passed' /tmp/bus-board-tests.log; then
+              echo '::error::Two server tests were not confirmed'; exit 1
+            fi
+          else
+            tail -n 140 /tmp/bus-board-tests.log; exit 1
+          fi
+      - name: Verify JAR
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          p='bus-stop-board/build/libs/bus_board-0.1.0.jar'
+          with zipfile.ZipFile(p) as z:
+            for n in ['META-INF/mods.toml','dev/busboard/BusBoardMod.class','dev/busboard/BusBoardRenderer.class','dev/busboard/BusMtrReader.class','assets/bus_board/textures/block/bus_board_front.png','assets/bus_board/lang/ru_ru.json']:
+              assert n in z.namelist(), n
+            assert b'm_' in z.read('dev/busboard/BusBoardBlock.class'), 'Expected reobfuscation'
+            assert z.testzip() is None
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bus-board-experimental
+          path: bus-stop-board/build/libs/bus_board-0.1.0.jar
+          if-no-files-found: error
+      - name: Publish JAR on current branch
+        run: |
+          mkdir -p bus-stop-board/experimental-jar
+          cp bus-stop-board/build/libs/bus_board-0.1.0.jar bus-stop-board/experimental-jar/
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add bus-stop-board/experimental-jar/bus_board-0.1.0.jar
+          if ! git diff --cached --quiet; then
+            git commit -m 'build: publish experimental bus board'
+            git push origin arena/3ee5823d-nexomessenger
+          fi

@@ -1,0 +1,1 @@
+{"textures":{"front":"bus_board:block/bus_board_front","side":"bus_board:block/bus_board_side","particle":"bus_board:block/bus_board_side"},"elements":[{"from":[0,0,13],"to":[16,16,16],"faces":{"north":{"texture":"#front"},"south":{"texture":"#side"},"east":{"texture":"#side"},"west":{"texture":"#side"},"up":{"texture":"#side"},"down":{"texture":"#side"}}}]}
