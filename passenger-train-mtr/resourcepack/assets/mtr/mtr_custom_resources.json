@@ -1,0 +1,15 @@
+{
+  "custom_trains": {
+    "passexpress": {
+      "name": "Пассажирский поезд — плацкарт (прототип)",
+      "color": "#C42C2F",
+      "model": "mtr:passexpress/passexpress.bbmodel",
+      "model_properties": "mtr:passexpress/passexpress.json",
+      "texture_id": "mtr:passexpress/passexpress",
+      "door_animation_type": "STANDARD",
+      "gangway_connection_id": "",
+      "has_gangway_connection": false,
+      "render_door_overlay": false
+    }
+  }
+}
