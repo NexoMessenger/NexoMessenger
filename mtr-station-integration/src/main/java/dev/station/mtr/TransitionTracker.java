@@ -8,6 +8,9 @@ final class TransitionTracker {
     record Departure(long platform, long expiresAt) { }
     private final Map<Object, Long> stopped = new IdentityHashMap<>();
     private final List<Departure> departures = new ArrayList<>();
+    private final PredictionCategories categories = new PredictionCategories();
+
+    PredictionCategories categories() { return categories; }
 
     List<Departure> update(List<Observation> observations, long now) {
         Map<Object, Long> next = new IdentityHashMap<>();

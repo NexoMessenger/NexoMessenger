@@ -11,7 +11,7 @@ import java.util.*;
 final class MtrReader {
     record Row(String number, String category, String destination, String arrival, String departure, String track, String delay) { }
     record Result(String station, List<Row> rows) { }
-    private record Predicted(long time, Row row) { }
+    private record Predicted(long time, long route, long platform, Row row) { }
     private final Class<?> railway = Class.forName("mtr.data.RailwayData");
     private final Class<?> cacheClass = Class.forName("mtr.data.DataCache");
     private final Class<?> siding = Class.forName("mtr.data.Siding");
@@ -45,7 +45,8 @@ final class MtrReader {
             for (Object schedule : entry.getValue()) {
                 long time = longField(schedule, "arrivalMillis");
                 if (time < now - 30_000L) continue;
-                Object route = routes.get(longField(schedule, "routeId"));
+                long routeId = longField(schedule, "routeId");
+                Object route = routes.get(routeId);
                 if (route == null) continue;
                 int index = ((Number) field(schedule, "currentStationIndex")).intValue();
                 String destination = (String) route.getClass().getMethod("getDestination", int.class).invoke(route, index);
@@ -55,7 +56,8 @@ final class MtrReader {
                     destination = terminal == null ? "" : text(terminal, "name");
                 }
                 Object platform = platforms.get(entry.getKey());
-                predicted.add(new Predicted(time, new Row("", text(route, "name"), destination, countdown(time, now), "", platform == null ? "" : text(platform, "name"), "")));
+                predicted.add(new Predicted(time, routeId, entry.getKey(),
+                        new Row("", "", destination, countdown(time, now), "", platform == null ? "" : text(platform, "name"), "")));
             }
         }
         predicted.sort(Comparator.comparingLong(Predicted::time));
@@ -82,7 +84,17 @@ final class MtrReader {
         for (TransitionTracker.Departure departure : departures) {
             rows.add(new Row("", "ОТПРАВЛЕН", "", "", "", platformName(platforms, departure.platform()), ""));
         }
-        for (Predicted prediction : predicted) rows.add(prediction.row());
+        // Assign labels only to the nearest seven predictions. They are visual, not MTR data.
+        List<Predicted> nearest = predicted.subList(0, Math.min(7, predicted.size()));
+        List<PredictionCategories.Prediction> categoryInputs = new ArrayList<>();
+        for (Predicted prediction : nearest) {
+            categoryInputs.add(new PredictionCategories.Prediction(prediction.route(), prediction.platform(), prediction.time()));
+        }
+        List<String> categories = tracker.categories().assign(categoryInputs, now);
+        for (int i = 0; i < nearest.size(); i++) {
+            Row r = nearest.get(i).row();
+            rows.add(new Row(r.number(), categories.get(i), r.destination(), r.arrival(), r.departure(), r.track(), r.delay()));
+        }
         return new Result(text(station, "name"), rows.subList(0, Math.min(7, rows.size())));
     }
 

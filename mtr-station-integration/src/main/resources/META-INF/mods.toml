@@ -3,7 +3,7 @@ loaderVersion="[47,)"
 license="MIT"
 [[mods]]
 modId="station_mtr_bridge"
-version="0.1.0"
+version="0.2.0"
 displayName="MTR Station Board Bridge (Experimental)"
 description='''Experimental integration between MTR 3 and Station Schedule. Explicitly enable per board.'''
 [[dependencies.station_mtr_bridge]]
