@@ -91,6 +91,9 @@ public final class BurgerGameTests {
         h.runAtTickTime(230,()->{
             if(!(h.getLevel().getBlockEntity(boardPos) instanceof OrderBoardEntity board)||!board.ready().contains("№"+order.number()))throw new IllegalStateException("board missing ready order");
             if(!board.getUpdateTag().getString("Ready").contains("№"+order.number()))throw new IllegalStateException("board update missing ready order");
+            OrderBoardEntity replica=new OrderBoardEntity(boardPos,board.getBlockState());
+            replica.onDataPacket(null,net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(board));
+            if(!replica.ready().contains("№"+order.number()))throw new IllegalStateException("board update packet not applied");
             h.succeed();
         });
     }

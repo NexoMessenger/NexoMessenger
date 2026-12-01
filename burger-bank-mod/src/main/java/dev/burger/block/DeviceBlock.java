@@ -15,6 +15,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -36,6 +39,15 @@ public final class DeviceBlock extends HorizontalDirectionalBlock {
     private final Kind kind;private final boolean tall;
     public DeviceBlock(Properties p,Kind kind,boolean tall){super(p);this.kind=kind;this.tall=tall;registerDefaultState(stateDefinition.any().setValue(FACING,Direction.NORTH).setValue(HALF,DoubleBlockHalf.LOWER));}
     public Kind kind(){return kind;}
+    @Override public VoxelShape getShape(BlockState state,BlockGetter level,BlockPos pos,CollisionContext context){
+        if(kind!=Kind.ATM)return super.getShape(state,level,pos,context);
+        return switch(state.getValue(FACING)){
+            case EAST -> box(1,0,1,15,16,16);
+            case SOUTH -> box(0,0,1,15,16,15);
+            case WEST -> box(1,0,0,15,16,15);
+            default -> box(1,0,1,16,16,15);
+        };
+    }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder){builder.add(FACING,HALF);}
     @Override public BlockState getStateForPlacement(BlockPlaceContext c){BlockPos p=c.getClickedPos();if(tall&&(p.getY()>=c.getLevel().getMaxBuildHeight()-1||!c.getLevel().getBlockState(p.above()).canBeReplaced(c)))return null;return defaultBlockState().setValue(FACING,c.getHorizontalDirection().getOpposite());}
     @Override public void setPlacedBy(Level l,BlockPos p,BlockState s,@Nullable LivingEntity placer,ItemStack stack){if(tall)l.setBlock(p.above(),s.setValue(HALF,DoubleBlockHalf.UPPER),Block.UPDATE_ALL);}

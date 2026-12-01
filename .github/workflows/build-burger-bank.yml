@@ -71,10 +71,10 @@ jobs:
         run: |
           python3 - <<'PY'
           import zipfile
-          p='burger-bank-mod/build/libs/burger_bank-0.3.0.jar'
+          p='burger-bank-mod/build/libs/burger_bank-0.4.0.jar'
           with zipfile.ZipFile(p) as z:
             names=set(z.namelist())
-            for n in ['META-INF/mods.toml','dev/burger/data/RestaurantData.class','dev/burger/block/OrderBoardEntity.class','assets/burger_bank/textures/block/atm_front.png','assets/burger_bank/textures/gui/burger.png','assets/burger_bank/textures/gui/fries.png','assets/burger_bank/lang/ru_ru.json']:
+            for n in ['META-INF/mods.toml','dev/burger/data/RestaurantData.class','dev/burger/block/OrderBoardEntity.class','assets/burger_bank/textures/block/atm_front.png','assets/burger_bank/textures/gui/burger.png','assets/burger_bank/textures/gui/fries.png','assets/burger_bank/textures/block/order_tv_screen.png','assets/burger_bank/textures/block/atm_screen_3d.png','assets/burger_bank/lang/ru_ru.json']:
               assert n in names,n
             assert b'm_' in z.read('dev/burger/block/DeviceBlock.class')
             assert z.testzip() is None
@@ -82,15 +82,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: burger-bank-experimental
-          path: burger-bank-mod/build/libs/burger_bank-0.3.0.jar
+          path: burger-bank-mod/build/libs/burger_bank-0.4.0.jar
           if-no-files-found: error
       - name: Publish tested JAR on current branch
         run: |
           mkdir -p burger-bank-mod/experimental-jar
-          cp burger-bank-mod/build/libs/burger_bank-0.3.0.jar burger-bank-mod/experimental-jar/
+          cp burger-bank-mod/build/libs/burger_bank-0.4.0.jar burger-bank-mod/experimental-jar/
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add burger-bank-mod/experimental-jar/burger_bank-0.3.0.jar
+          git add burger-bank-mod/experimental-jar/burger_bank-0.4.0.jar
           if ! git diff --cached --quiet; then
             git commit -m 'build: publish experimental restaurant and ATM jar'
             git push origin arena/3ee5823d-nexomessenger

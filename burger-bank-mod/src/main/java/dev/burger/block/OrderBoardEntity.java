@@ -4,6 +4,7 @@ import dev.burger.BurgerMod;
 import dev.burger.data.RestaurantData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -12,6 +13,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,5 +35,10 @@ public final class OrderBoardEntity extends BlockEntity {
     @Override public void load(CompoundTag t){super.load(t);cooking=t.getString("Cooking");ready=t.getString("Ready");}
     @Override public CompoundTag getUpdateTag(){CompoundTag t=new CompoundTag();t.putString("Cooking",cooking);t.putString("Ready",ready);return t;}
     @Override public void handleUpdateTag(CompoundTag t){cooking=t.getString("Cooking");ready=t.getString("Ready");}
+    // Explicitly apply subsequent block-entity updates as well as the initial chunk tag.
+    @Override public void onDataPacket(Connection connection,ClientboundBlockEntityDataPacket packet){
+        CompoundTag tag=packet.getTag();if(tag!=null)handleUpdateTag(tag);
+    }
     @Nullable @Override public Packet<ClientGamePacketListener> getUpdatePacket(){return ClientboundBlockEntityDataPacket.create(this);}
+    @Override public AABB getRenderBoundingBox(){return new AABB(worldPosition).inflate(.5,0,.5);}
 }
