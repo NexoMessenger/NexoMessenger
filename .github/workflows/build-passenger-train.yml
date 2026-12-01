@@ -29,18 +29,18 @@ jobs:
         run: |
           python passenger-train-mtr/tools/validate.py
           python passenger-train-mtr/tools/build_pack.py
-          python passenger-train-mtr/tools/validate.py passenger-train-mtr/experimental/passexpress-prototype-0.1.zip
+          python passenger-train-mtr/tools/validate.py passenger-train-mtr/experimental/passexpress-prototype-0.2.zip
           echo '::notice::Static structure checks only. Minecraft and MTR were not launched.'
       - uses: actions/upload-artifact@v4
         with:
           name: passenger-train-prototype-static-only
-          path: passenger-train-mtr/experimental/passexpress-prototype-0.1.zip
+          path: passenger-train-mtr/experimental/passexpress-prototype-0.2.zip
           if-no-files-found: error
       - name: Publish experimental resource pack
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add passenger-train-mtr/experimental/passexpress-prototype-0.1.zip
+          git add passenger-train-mtr/experimental/passexpress-prototype-0.2.zip
           if ! git diff --cached --quiet; then
             git commit -m 'build: publish passenger train prototype'
             git push origin arena/3ee5823d-nexomessenger
