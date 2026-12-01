@@ -1,0 +1,14 @@
+{
+  "block.burger_bank.atm": "Bank ATM",
+  "block.burger_bank.kiosk": "Order Kiosk",
+  "block.burger_bank.payment": "Card Reader",
+  "block.burger_bank.pickup": "Pickup Counter",
+  "block.burger_bank.order_board": "Order Status Display",
+  "item.burger_bank.bank_card": "Bank Card",
+  "item.burger_bank.burger": "Burger",
+  "item.burger_bank.fries": "Fries",
+  "item.burger_bank.drink": "Soda",
+  "menu.burger_bank.atm": "Bank ATM",
+  "menu.burger_bank.kiosk": "Choose an Order",
+  "tooltip.burger_bank.card": "Personal card: balance is stored in the world"
+}

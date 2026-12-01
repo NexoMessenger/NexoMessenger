@@ -1,0 +1,14 @@
+{
+  "block.burger_bank.atm": "Банкомат",
+  "block.burger_bank.kiosk": "Терминал заказа",
+  "block.burger_bank.payment": "Платёжный терминал",
+  "block.burger_bank.pickup": "Стойка выдачи",
+  "block.burger_bank.order_board": "Табло заказов",
+  "item.burger_bank.bank_card": "Банковская карта",
+  "item.burger_bank.burger": "Бургер",
+  "item.burger_bank.fries": "Картошка фри",
+  "item.burger_bank.drink": "Газировка",
+  "menu.burger_bank.atm": "Банкомат",
+  "menu.burger_bank.kiosk": "Выберите заказ",
+  "tooltip.burger_bank.card": "Личная карта: баланс хранится в мире"
+}

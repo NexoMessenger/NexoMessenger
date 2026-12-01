@@ -1,0 +1,97 @@
+name: Build restaurant and ATM mod
+on:
+  push:
+    branches: [arena/3ee5823d-nexomessenger]
+    paths:
+      - 'burger-bank-mod/src/**'
+      - 'burger-bank-mod/gradle/**'
+      - 'burger-bank-mod/build.gradle'
+      - 'burger-bank-mod/settings.gradle'
+      - 'burger-bank-mod/gradle.properties'
+      - '.github/workflows/build-burger-bank.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: burger-bank-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            burger-bank-mod/gradle/wrapper/gradle-wrapper.properties
+            burger-bank-mod/build.gradle
+      - name: Compile and reobfuscate
+        working-directory: burger-bank-mod
+        shell: bash
+        run: |
+          chmod +x gradlew
+          if ./gradlew build --no-daemon --stacktrace > /tmp/burger-build.log 2>&1; then
+            tail -n 50 /tmp/burger-build.log
+          else
+            tail -n 140 /tmp/burger-build.log
+            python3 - <<'PY'
+          import re
+          for line in [x for x in open('/tmp/burger-build.log',errors='replace').read().splitlines() if re.search(r'error:|failed|exception|symbol:|location:|could not',x,re.I)][-50:]:
+              print('::error::'+line.replace('%','%25').replace('\r','%0D').replace('\n','%0A'))
+          PY
+            exit 1
+          fi
+      - name: Minecraft server integration tests
+        working-directory: burger-bank-mod
+        shell: bash
+        run: |
+          mkdir -p run-gametest
+          echo 'eula=true' > run-gametest/eula.txt
+          if timeout 600 ./gradlew runGameTestServer --no-daemon --stacktrace > /tmp/burger-tests.log 2>&1; then
+            tail -n 100 /tmp/burger-tests.log
+            if grep -Eiq 'All 5 required tests passed' /tmp/burger-tests.log; then
+              echo '::notice::All five restaurant and bank GameTests passed.'
+            else
+              echo '::error::Did not confirm five server tests passed.'; exit 1
+            fi
+          else
+            tail -n 140 /tmp/burger-tests.log
+            python3 - <<'PY'
+          import re
+          for line in [x for x in open('/tmp/burger-tests.log',errors='replace').read().splitlines() if re.search(r'error|fail|exception|test|could not',x,re.I)][-45:]:
+              print('::error::'+line.replace('%','%25').replace('\r','%0D').replace('\n','%0A'))
+          PY
+            exit 1
+          fi
+      - name: Verify JAR
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          p='burger-bank-mod/build/libs/burger_bank-0.1.0.jar'
+          with zipfile.ZipFile(p) as z:
+            names=set(z.namelist())
+            for n in ['META-INF/mods.toml','dev/burger/data/RestaurantData.class','dev/burger/block/OrderBoardEntity.class','assets/burger_bank/textures/block/atm_front.png','assets/burger_bank/lang/ru_ru.json']:
+              assert n in names,n
+            assert b'm_' in z.read('dev/burger/block/DeviceBlock.class')
+            assert z.testzip() is None
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: burger-bank-experimental
+          path: burger-bank-mod/build/libs/burger_bank-0.1.0.jar
+          if-no-files-found: error
+      - name: Publish tested JAR on current branch
+        run: |
+          mkdir -p burger-bank-mod/experimental-jar
+          cp burger-bank-mod/build/libs/burger_bank-0.1.0.jar burger-bank-mod/experimental-jar/
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add burger-bank-mod/experimental-jar/burger_bank-0.1.0.jar
+          if ! git diff --cached --quiet; then
+            git commit -m 'build: publish experimental restaurant and ATM jar'
+            git push origin arena/3ee5823d-nexomessenger
+          fi

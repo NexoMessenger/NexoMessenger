@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "north": "burger_bank:block/order_board",
+    "south": "burger_bank:block/order_board",
+    "west": "burger_bank:block/order_board",
+    "east": "burger_bank:block/order_board",
+    "up": "burger_bank:block/order_board",
+    "down": "burger_bank:block/order_board",
+    "particle": "burger_bank:block/order_board"
+  }
+}

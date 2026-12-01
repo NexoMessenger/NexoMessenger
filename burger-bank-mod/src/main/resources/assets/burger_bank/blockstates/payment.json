@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north,half=lower": {
+      "model": "burger_bank:block/payment"
+    },
+    "facing=east,half=lower": {
+      "model": "burger_bank:block/payment",
+      "y": 90
+    },
+    "facing=south,half=lower": {
+      "model": "burger_bank:block/payment",
+      "y": 180
+    },
+    "facing=west,half=lower": {
+      "model": "burger_bank:block/payment",
+      "y": 270
+    }
+  }
+}

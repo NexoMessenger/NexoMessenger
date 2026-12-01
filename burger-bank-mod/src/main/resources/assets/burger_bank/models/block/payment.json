@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "north": "burger_bank:block/payment",
+    "south": "burger_bank:block/payment",
+    "west": "burger_bank:block/payment",
+    "east": "burger_bank:block/payment",
+    "up": "burger_bank:block/payment",
+    "down": "burger_bank:block/payment",
+    "particle": "burger_bank:block/payment"
+  }
+}

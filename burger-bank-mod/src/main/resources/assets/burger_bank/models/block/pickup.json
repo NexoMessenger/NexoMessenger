@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "north": "burger_bank:block/pickup",
+    "south": "burger_bank:block/pickup",
+    "west": "burger_bank:block/pickup",
+    "east": "burger_bank:block/pickup",
+    "up": "burger_bank:block/pickup",
+    "down": "burger_bank:block/pickup",
+    "particle": "burger_bank:block/pickup"
+  }
+}
