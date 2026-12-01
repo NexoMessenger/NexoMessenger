@@ -5,7 +5,7 @@ No third-party train assets, logos, photos or MTR binaries are embedded.
 This is an approximate cuboid model, not the photorealistic concept image.
 """
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 import json, math, random, uuid, zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,24 +20,51 @@ PALETTE = {
  'bogie':(62,67,68,255), 'wood':(163,145,115,255), 'roof':(154,165,166,255), 'metal':(174,184,184,255),
 }
 MATERIALS=list(PALETTE)
-TW,TH=4096,2048
-random.seed(73)
-tex=Image.new('RGBA',(TW,TH));draw=ImageDraw.Draw(tex)
+# MTR 3.x builds box UVs from model dimensions; use a 2x physical texture.
+# In this layout one virtual UV unit corresponds to two PNG pixels. UVs are
+# normalized by the virtual size in the inspected 3.x loader. Hotfix-2 is
+# still untested. The PNG stays 4096x2048 (about 32 MiB uncompressed RGBA).
+TW,TH=2048,1024
+TEXTURE_SCALE=2
+TILE_W,TILE_H=512,256
+
+def material_patch(name,base):
+ # Deterministic, softly varying handcrafted material, no photos or large pixels.
+ # Each 512px-high patch repeats so even long body panels stay in the same material.
+ size=256
+ rng=random.Random(820 + MATERIALS.index(name)*31)
+ low=Image.new('L',(32,32));low.putdata([rng.randrange(78,179) for _ in range(32*32)])
+ # Tile before filtering so the repeated patch wraps without hard seams.
+ tiled=Image.new('L',(96,96))
+ for yy in range(3):
+  for xx in range(3):tiled.paste(low,(xx*32,yy*32))
+ low=tiled.resize((size*3,size*3),Image.Resampling.BICUBIC).filter(ImageFilter.GaussianBlur(2)).crop((size,size,size*2,size*2))
+ grain=low.load(); patch=Image.new('RGBA',(size,size)); pix=patch.load()
+ strength={'silver':.075,'steel':.085,'red':.065,'red_dark':.05,'light':.04,
+           'beige':.05,'cream':.045,'burgundy':.16,'floor':.12,'glass':.08,
+           'black':.035,'lamp':.03,'bogie':.04,'wood':.06,'roof':.045,'metal':.05}[name]
+ for y in range(size):
+  for x in range(size):
+   soft=(grain[x,y]-128)/128
+   if name in ('silver','steel','roof','metal'):
+    effect=math.sin(y*.19)*.06 + soft*.45
+   elif name=='burgundy':
+    effect=soft*.7 + math.sin(x*.085+y*.03)*.08
+   elif name=='floor':
+    effect=soft*.65 + math.sin(x*.025+y*.04)*.12
+   elif name=='glass':
+    effect=math.sin((x+y)*.025)*.18 + soft*.25
+   else:effect=soft*.55 + math.sin(y*.03)*.10
+   f=1+strength*effect
+   pix[x,y]=tuple(max(0,min(255,round(v*f))) for v in base[:3])+(base[3],)
+ return patch
+
+tex=Image.new('RGBA',(TW*TEXTURE_SCALE,TH*TEXTURE_SCALE))
 for i,(name,base) in enumerate(PALETTE.items()):
- x0=(i%4)*1024;y0=(i//4)*512
- for y in range(512):
-  # Fine, smooth painted/metal material gradients rather than pixel-art patterns.
-  f=.93 + .07*math.sin(math.pi*y/511)
-  draw.line((x0,y0+y,x0+1023,y0+y),fill=tuple(round(c*f) for c in base[:3])+(base[3],))
- if name in ('silver','steel','roof','metal'):
-  # Very faint continuous brushed-metal striations, not copied photographic texture.
-  for y in range(9,512,18):
-   f=.925+.07*math.sin(math.pi*y/511)
-   draw.line((x0,y0+y,x0+1023,y0+y),fill=tuple(round(c*f) for c in base[:3])+(base[3],))
- if name=='burgundy':
-  # Fine upholstery grain, scale small enough to avoid visible chunky pixels.
-  for y in range(3,512,7):
-   for x in range(3,1024,7):draw.point((x0+x,y0+y),fill=(122,33,45,255))
+ x0=(i%4)*TILE_W*TEXTURE_SCALE; y0=(i//4)*TILE_H*TEXTURE_SCALE
+ patch=material_patch(name,base)
+ for y in range(0,TILE_H*TEXTURE_SCALE,patch.height):
+  for x in range(0,TILE_W*TEXTURE_SCALE,patch.width):tex.paste(patch,(x0+x,y0+y))
 tex.save(ASSETS/'passexpress.png', optimize=True)
 # Request bilinear filtering where the engine honours vanilla texture metadata.
 (ASSETS/'passexpress.png.mcmeta').write_text(json.dumps({'texture':{'blur':True,'clamp':True}},indent=2)+'\n')
@@ -45,11 +72,19 @@ tex.save(ASSETS/'passexpress.png', optimize=True)
 ids=[]; groups={}
 def cube(group, name, frm, to, mat, rotation=None, origin=None):
  assert all(to[i]>frm[i] for i in range(3)), (name,frm,to)
+ # Split long cuboids to keep their automatic box UVs inside one material tile.
+ # Shared touching faces do not change the intended outer shape.
+ if to[2]-frm[2]>190:
+  midpoint=(frm[2]+to[2])/2
+  cube(group,name,frm,(to[0],to[1],midpoint),mat,rotation,origin)
+  cube(group,name,(frm[0],frm[1],midpoint),to,mat,rotation,origin)
+  return
  dx,dy,dz=(to[i]-frm[i] for i in range(3))
- assert 2*(dx+dz)<=1016 and dz+dy<=504, (name,dx,dy,dz)
+ assert min(dx,dy,dz)>=0.5, (name,frm,to)
+ assert 2*(math.ceil(dx)+math.ceil(dz))<=TILE_W-8 and math.ceil(dz)+math.ceil(dy)<=TILE_H-8, (name,dx,dy,dz)
  uid=str(uuid.uuid5(uuid.NAMESPACE_URL,'arena:passexpress:'+str(len(ids))+':'+name));i=MATERIALS.index(mat)
  element={'name':name,'from':list(frm),'to':list(to),'origin':list(origin or (0,0,0)),
-          'uv_offset':[(i%4)*1024+4,(i//4)*512+4],'uuid':uid,'box_uv':True,'visibility':True}
+          'uv_offset':[(i%4)*TILE_W+4,(i//4)*TILE_H+4],'uuid':uid,'box_uv':True,'visibility':True}
  if rotation: element['rotation']=list(rotation)
  ids.append(element);groups.setdefault(group,[]).append(uid)
 
@@ -196,7 +231,7 @@ for center in (-151,151):
  c('inner door inset',(8,22,door_z-1),(15,33,door_z),'steel',group='interior')
  c('inner door handle',(8,14,door_z-1),(9,18,door_z),'metal',group='interior')
  c('vestibule threshold',(-7,2,center-1),(7,3,center+1),'metal',group='interior')
- c('vestibule floor mat',(-9,2,center-8),(9,2.3,center-3),'steel',group='interior')
+ c('vestibule floor mat',(-9,2,center-8),(9,3,center-3),'steel',group='interior')
  c('vestibule roof light',(-4,46,center-5),(4,47,center+5),'lamp',group='lights')
 wheels('coach')
 # Original locomotive mesh, approximately the same MTR car length.
@@ -283,4 +318,4 @@ config={'custom_trains':{'passexpress':{'name':'Пассажирский пое�
 (ASSETS/'passexpress.json').write_text(json.dumps(props,ensure_ascii=False,indent=2)+'\n')
 (PACK/'assets/mtr/mtr_custom_resources.json').write_text(json.dumps(config,ensure_ascii=False,indent=2)+'\n')
 (PACK/'pack.mcmeta').write_text(json.dumps({'pack':{'pack_format':15,'description':'Экспериментальный пассажирский поезд для MTR 3.2.2'}},ensure_ascii=False,indent=2)+'\n')
-print(f'Generated {len(ids)} original cuboids, {len(groups)} groups, {TW}x{TH} texture')
+print(f'Generated {len(ids)} original cuboids, {len(groups)} groups, {TW*TEXTURE_SCALE}x{TH*TEXTURE_SCALE} texture')

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Static validation only; this does not launch Minecraft or test MTR rendering."""
-import json, struct, sys, zipfile
+import json, struct, sys, zipfile, math
+from PIL import Image, ImageStat
 from pathlib import Path
 R=Path(__file__).resolve().parents[1]
 P=R/'resourcepack'
@@ -14,7 +15,16 @@ assert config['texture_id'].endswith('/passexpress') and not config['texture_id'
 model=json.loads((base/'passexpress.bbmodel').read_text());props=json.loads((base/'passexpress.json').read_text())
 assert props['transport_mode']=='TRAIN' and props['length']==24 and props['width']==2
 image=(base/'passexpress.png').read_bytes();assert image[:8]==b'\x89PNG\r\n\x1a\n'
-w,h=struct.unpack('>II',image[16:24]);assert (w,h)==(model['resolution']['width'],model['resolution']['height'])==(4096,2048)
+png_w,png_h=struct.unpack('>II',image[16:24]);assert (png_w,png_h)==(4096,2048)
+w,h=model['resolution']['width'],model['resolution']['height']
+assert (w,h)==(2048,1024) and (png_w,png_h)==(2*w,2*h)
+# Verify the sampled part of each major material is not a single flat colour.
+atlas=Image.open(base/'passexpress.png').convert('RGBA')
+for i in (0,2,7,8,9):
+ x=(i%4)*1024+8;y=(i//4)*512+8
+ crop=atlas.crop((x,y,x+128,y+128))
+ assert max(ImageStat.Stat(crop.convert('RGB')).stddev)>.4,i
+ assert crop.getextrema()[3]==((95,95) if i==9 else (255,255)),i
 texture_meta=json.loads((base/'passexpress.png.mcmeta').read_text());assert texture_meta['texture']['blur'] is True
 items={e['uuid']:e for e in model['elements']};assert len(items)==len(model['elements']) and len(items)>700
 by_name={}
@@ -46,7 +56,11 @@ for key in interior['children']:
 for e in items.values():
  lo,hi=e['from'],e['to'];assert len(lo)==len(hi)==3
  dx,dy,dz=(hi[i]-lo[i] for i in range(3));assert dx>0 and dy>0 and dz>0
- x,y=e['uv_offset'];assert 0<=x<w and 0<=y<h and x+2*(dx+dz)<=w and y+dz+dy<=h
+ x,y=e['uv_offset'];assert 0<=x<w and 0<=y<h
+ assert min(dx,dy,dz)>=0.5  # MTR rounds box dimensions to whole units.
+ # Conservative ceil checks cover even the half-unit split geometry.
+ assert x+2*(math.ceil(dx)+math.ceil(dz))<=(x//512+1)*512
+ assert y+math.ceil(dz)+math.ceil(dy)<=(y//256+1)*256
 parts={p['name']:p for p in props['parts']}
 assert parts['loco']['whitelisted_cars']=='1' and parts['loco']['blacklisted_cars']=='%1'
 assert all(parts[n]['blacklisted_cars']=='1' for n in names if n!='loco')

@@ -4,7 +4,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 root=Path(__file__).resolve().parents[1]
 pack=root/'resourcepack'
-out=root/'experimental'/'passexpress-prototype-0.3.zip'
+out=root/'experimental'/'passexpress-prototype-0.4.zip'
 out.parent.mkdir(parents=True,exist_ok=True)
 with ZipFile(out,'w',compression=ZIP_DEFLATED,compresslevel=9) as z:
  for path in sorted(p for p in pack.rglob('*') if p.is_file()):
