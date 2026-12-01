@@ -32,6 +32,8 @@ public final class Channel {
                 menu.broadcastChanges();
             }else if(menu.kind()==DeviceBlock.Kind.KIOSK&&p.action>=10&&p.action<=12){
                 if(RestaurantActions.select(player,menu.position(),p.action-10))player.closeContainer();
+            }else if(menu.kind()==DeviceBlock.Kind.KIOSK&&p.action>=20&&p.action<=22){
+                if(RestaurantActions.orderAtKiosk(player,menu.position(),p.action-20))player.closeContainer();
             }
         });ctx.setPacketHandled(true);}
     }

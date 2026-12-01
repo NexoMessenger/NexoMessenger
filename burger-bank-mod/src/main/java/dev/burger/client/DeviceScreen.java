@@ -16,6 +16,8 @@ public final class DeviceScreen extends AbstractContainerScreen<DeviceMenu> {
     private static final String[] ART={"burger","fries","drink"};
     private int selectedAmount=1;
     private int direction=1;
+    private int selectedProduct=-1;
+    private Button payButton, readerButton;
     public DeviceScreen(DeviceMenu menu,Inventory inventory,Component title){
         super(menu,inventory,title);imageWidth=292;imageHeight=menu.kind()==DeviceBlock.Kind.ATM?190:210;
     }
@@ -33,9 +35,12 @@ public final class DeviceScreen extends AbstractContainerScreen<DeviceMenu> {
         } else {
             for(int i=0;i<Stock.values().length;i++){
                 final int index=i;
-                addRenderableWidget(button("Выбрать",14+i*91,158,82,()->send(10+index)));
+                addRenderableWidget(button("Выбрать",14+i*91,158,82,()->{selectedProduct=index;payButton.active=true;readerButton.active=true;}));
             }
-            addRenderableWidget(button("Отмена",106,184,80,this::onClose));
+            payButton=addRenderableWidget(button("Оплатить",12,184,83,()->send(20+selectedProduct)));
+            readerButton=addRenderableWidget(button("Считыватель",100,184,92,()->send(10+selectedProduct)));
+            payButton.active=selectedProduct>=0;readerButton.active=selectedProduct>=0;
+            addRenderableWidget(button("Отмена",197,184,83,this::onClose));
         }
     }
     @Override protected void renderBg(GuiGraphics g,float partial,int mx,int my){
@@ -50,8 +55,8 @@ public final class DeviceScreen extends AbstractContainerScreen<DeviceMenu> {
         g.fill(x+10,y+37,x+282,y+38,0xffdfbea0);
         for(int i=0;i<Stock.values().length;i++){
             int px=x+11+i*91;
-            g.fill(px,y+43,px+88,y+155,0xff9d4a20);
-            g.fill(px+2,y+45,px+86,y+153,0xffef8b2c);
+            g.fill(px,y+43,px+88,y+155,i==selectedProduct?0xff287d46:0xff9d4a20);
+            g.fill(px+2,y+45,px+86,y+153,i==selectedProduct?0xff49b767:0xffef8b2c);
             g.fill(px+5,y+48,px+83,y+150,0xfffff6e6);
             ResourceLocation image=new ResourceLocation(BurgerMod.ID,"textures/gui/"+ART[i]+".png");
             g.blit(image,px+20,y+52,0,0,48,48,48,48);
@@ -66,7 +71,10 @@ public final class DeviceScreen extends AbstractContainerScreen<DeviceMenu> {
             g.drawString(font,menu.hasCard()?"Баланс: "+menu.balance():"Возьмите карту в руку",143,54,0xffe1f2df,false);
             int amount=selectedAmount==1?1:selectedAmount==2?5:10;
             g.drawString(font,(direction==1?"Внести: ":"Снять: ")+amount+" изумрудов",12,151,0xffd7e9e2,false);
-        } else g.drawCenteredString(font,Component.literal("МЕНЮ РЕСТОРАНА"),imageWidth/2,19,0xff57321f);
+        } else {
+            g.drawCenteredString(font,Component.literal("МЕНЮ РЕСТОРАНА"),imageWidth/2,14,0xff57321f);
+            g.drawCenteredString(font,Component.literal("Выберите товар, карта в руке"),imageWidth/2,27,0xff784c31);
+        }
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){renderBackground(g);super.render(g,mx,my,partial);renderTooltip(g,mx,my);}
 }

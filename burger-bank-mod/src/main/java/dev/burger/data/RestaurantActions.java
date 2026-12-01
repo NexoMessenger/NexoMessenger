@@ -56,6 +56,17 @@ public final class RestaurantActions {
         if(order==null){tell(player,"Недостаточно денег или очередь заказов заполнена.");return false;}
         pending.remove(player.getUUID());tell(player,"Оплачено! Номер заказа: №"+order.number()+". Готовится.");return true;
     }
+    /** Pay directly from a validated kiosk menu, without creating a pending selection. */
+    public static boolean orderAtKiosk(ServerPlayer player,BlockPos kiosk,int product){
+        ServerLevel level=player.serverLevel();
+        if(Stock.byIndex(product)==null || !level.hasChunkAt(kiosk) || !level.getBlockState(kiosk).is(BurgerMod.KIOSK.get())
+                || player.distanceToSqr(kiosk.getX()+.5,kiosk.getY()+1,kiosk.getZ()+.5)>64) return false;
+        if(!BankCard.valid(player)){tell(player,"Возьмите свою карту в руку.");return false;}
+        RestaurantData.Order order=RestaurantData.get(level).createOrder(player.getUUID(),product,now(level));
+        if(order==null){tell(player,"Недостаточно денег или очередь заказов заполнена.");return false;}
+        Map<UUID,Pending> pending=PENDING.get(level.getServer());if(pending!=null)pending.remove(player.getUUID());
+        tell(player,"Оплачено! Номер заказа: №"+order.number()+". Готовится.");return true;
+    }
     public static boolean pickup(ServerPlayer player){
         ServerLevel level=player.serverLevel();RestaurantData data=RestaurantData.get(level);RestaurantData.Order order=data.readyFor(player.getUUID(),now(level));
         if(order==null){tell(player,"Готовых заказов пока нет.");return false;}

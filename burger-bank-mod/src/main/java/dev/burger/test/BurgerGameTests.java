@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.burger.BankCard;
 import dev.burger.BurgerMod;
 import dev.burger.block.DeviceBlock;
+import dev.burger.block.OrderBoardEntity;
 import dev.burger.data.RestaurantActions;
 import dev.burger.data.RestaurantData;
 import dev.burger.menu.DeviceMenu;
@@ -70,6 +71,28 @@ public final class BurgerGameTests {
         s.getBlock().use(s,h.getLevel(),pos,p,net.minecraft.world.InteractionHand.MAIN_HAND,hit);
         if(RestaurantData.get(h.getLevel()).balance(p.getUUID())!=1)throw new IllegalStateException("built-in reader charged twice");
         h.succeed();
+    }
+    @GameTest(template="test_room",timeoutTicks=300) public static void menuPaymentAndBoard(GameTestHelper h){
+        ServerPlayer p=player(h);RestaurantActions.issue(p,h.getLevel());
+        BlockPos kiosk=h.absolutePos(new BlockPos(2,1,2));var state=BurgerMod.KIOSK.get().defaultBlockState();
+        h.getLevel().setBlock(kiosk,state,Block.UPDATE_ALL);h.getLevel().setBlock(kiosk.above(),state.setValue(DeviceBlock.HALF,DoubleBlockHalf.UPPER),Block.UPDATE_ALL);
+        p.setPos(kiosk.getX()+.5,kiosk.getY(),kiosk.getZ()+1.5);
+        if(RestaurantActions.orderAtKiosk(p,kiosk,0))throw new IllegalStateException("allowed without funds");
+        p.getInventory().items.set(1,new ItemStack(Items.EMERALD,5));RestaurantActions.transact(p,h.getLevel(),5,true);
+        if(RestaurantActions.orderAtKiosk(p,kiosk,99))throw new IllegalStateException("invalid product accepted");
+        p.setPos(kiosk.getX()+50,kiosk.getY(),kiosk.getZ());if(RestaurantActions.orderAtKiosk(p,kiosk,0))throw new IllegalStateException("remote payment accepted");
+        p.setPos(kiosk.getX()+.5,kiosk.getY(),kiosk.getZ()+1.5);
+        if(!RestaurantActions.orderAtKiosk(p,kiosk,0)||RestaurantData.get(h.getLevel()).balance(p.getUUID())!=1)throw new IllegalStateException("direct payment failed");
+        var order=RestaurantData.get(h.getLevel()).orders().stream().filter(o->o.owner().equals(p.getUUID())).findFirst().orElseThrow();
+        BlockPos boardPos=h.absolutePos(new BlockPos(3,1,2));h.getLevel().setBlock(boardPos,BurgerMod.BOARD.get().defaultBlockState(),Block.UPDATE_ALL);
+        h.runAtTickTime(30,()->{
+            if(!(h.getLevel().getBlockEntity(boardPos) instanceof OrderBoardEntity board)||!board.cooking().contains("№"+order.number()))throw new IllegalStateException("board missing cooking order");
+        });
+        h.runAtTickTime(230,()->{
+            if(!(h.getLevel().getBlockEntity(boardPos) instanceof OrderBoardEntity board)||!board.ready().contains("№"+order.number()))throw new IllegalStateException("board missing ready order");
+            if(!board.getUpdateTag().getString("Ready").contains("№"+order.number()))throw new IllegalStateException("board update missing ready order");
+            h.succeed();
+        });
     }
     @GameTest(template="test_room",timeoutTicks=300) public static void paidOrderAndPickup(GameTestHelper h){
         ServerPlayer p=player(h);RestaurantActions.issue(p,h.getLevel());p.getInventory().items.set(1,new ItemStack(Items.EMERALD,10));RestaurantActions.transact(p,h.getLevel(),10,true);
