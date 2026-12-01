@@ -1,5 +1,6 @@
 package dev.burger.block;
 
+import dev.burger.BankCard;
 import dev.burger.data.RestaurantActions;
 import dev.burger.menu.DeviceMenu;
 import net.minecraft.core.BlockPos;
@@ -48,6 +49,9 @@ public final class DeviceBlock extends HorizontalDirectionalBlock {
         if(!(player instanceof ServerPlayer p)||player.isSpectator())return InteractionResult.CONSUME;
         BlockPos origin=base(pos,s);
         if(kind==Kind.PAYMENT)RestaurantActions.pay(p,origin);
+        // The reader is on the lower half. The upper screen always opens the menu,
+        // even while a card is held. The existing separate payment block still works.
+        else if(kind==Kind.KIOSK && s.getValue(HALF)==DoubleBlockHalf.LOWER && BankCard.valid(p))RestaurantActions.pay(p,origin);
         else if(kind==Kind.PICKUP)RestaurantActions.pickup(p);
         else NetworkHooks.openScreen(p,new SimpleMenuProvider((id,inv,who)->new DeviceMenu(id,inv,origin,kind),Component.translatable("menu.burger_bank."+(kind==Kind.ATM?"atm":"kiosk"))),buf->{buf.writeBlockPos(origin);buf.writeVarInt(kind.ordinal());});
         return InteractionResult.CONSUME;

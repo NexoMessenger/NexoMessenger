@@ -1,5 +1,6 @@
 package dev.burger.client;
 
+import dev.burger.BurgerMod;
 import dev.burger.block.DeviceBlock;
 import dev.burger.data.Stock;
 import dev.burger.menu.DeviceMenu;
@@ -8,13 +9,16 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ItemStack;
 
 public final class DeviceScreen extends AbstractContainerScreen<DeviceMenu> {
+    private static final String[] ART={"burger","fries","drink"};
     private int selectedAmount=1;
     private int direction=1;
-    public DeviceScreen(DeviceMenu menu,Inventory inventory,Component title){super(menu,inventory,title);imageWidth=292;imageHeight=190;}
+    public DeviceScreen(DeviceMenu menu,Inventory inventory,Component title){
+        super(menu,inventory,title);imageWidth=292;imageHeight=menu.kind()==DeviceBlock.Kind.ATM?190:210;
+    }
     private void send(int action){Channel.NETWORK.sendToServer(new Channel.Action(menu.containerId,action));}
     private Button button(String text,int x,int y,int width,Runnable action){return Button.builder(Component.literal(text),b->action.run()).bounds(leftPos+x,topPos+y,width,20).build();}
     @Override protected void init(){super.init();
@@ -27,26 +31,42 @@ public final class DeviceScreen extends AbstractContainerScreen<DeviceMenu> {
             addRenderableWidget(button("10",108,120,42,()->selectedAmount=3));
             addRenderableWidget(button("Подтвердить",160,120,120,()->send(direction+selectedAmount-1)));
         } else {
-            for(int i=0;i<Stock.values().length;i++){final int index=i;addRenderableWidget(button("Выбрать",210,48+i*33,70,()->send(10+index)));}
+            for(int i=0;i<Stock.values().length;i++){
+                final int index=i;
+                addRenderableWidget(button("Выбрать",14+i*91,158,82,()->send(10+index)));
+            }
+            addRenderableWidget(button("Отмена",106,184,80,this::onClose));
         }
     }
     @Override protected void renderBg(GuiGraphics g,float partial,int mx,int my){
-        int x=leftPos,y=topPos;g.fill(x,y,x+imageWidth,y+imageHeight,0xff17212a);g.fill(x+4,y+4,x+imageWidth-4,y+imageHeight-4,0xff29363a);
-        g.fill(x+9,y+9,x+imageWidth-9,y+39,menu.kind()==DeviceBlock.Kind.ATM?0xff186d4d:0xffc2641a);
-        if(menu.kind()!=DeviceBlock.Kind.ATM){
-            for(int i=0;i<Stock.values().length;i++){
-                Stock s=Stock.values()[i];int ry=y+48+i*33;g.fill(x+11,ry,x+205,ry+24,0xff1b272c);g.renderItem(new ItemStack(s.item()),x+16,ry+4);
-                g.drawString(font,s.item().getDescription(),x+35,ry+7,0xfff1f1e9,false);g.drawString(font,s.price()+" из.",x+170,ry+7,0xffb6f1bd,false);
-            }
+        int x=leftPos,y=topPos;
+        if(menu.kind()==DeviceBlock.Kind.ATM){
+            g.fill(x,y,x+imageWidth,y+imageHeight,0xff17212a);g.fill(x+4,y+4,x+imageWidth-4,y+imageHeight-4,0xff29363a);
+            g.fill(x+9,y+9,x+imageWidth-9,y+39,0xff186d4d);return;
+        }
+        g.fill(x,y,x+imageWidth,y+imageHeight,0xff563321);
+        g.fill(x+3,y+3,x+imageWidth-3,y+imageHeight-3,0xffd96a22);
+        g.fill(x+7,y+7,x+imageWidth-7,y+imageHeight-7,0xffffedd4);
+        g.fill(x+10,y+37,x+282,y+38,0xffdfbea0);
+        for(int i=0;i<Stock.values().length;i++){
+            int px=x+11+i*91;
+            g.fill(px,y+43,px+88,y+155,0xff9d4a20);
+            g.fill(px+2,y+45,px+86,y+153,0xffef8b2c);
+            g.fill(px+5,y+48,px+83,y+150,0xfffff6e6);
+            ResourceLocation image=new ResourceLocation(BurgerMod.ID,"textures/gui/"+ART[i]+".png");
+            g.blit(image,px+20,y+52,0,0,48,48,48,48);
+            Stock s=Stock.values()[i];
+            g.drawCenteredString(font,s.item().getDescription(),px+44,y+105,0xff4d2c20);
+            g.drawCenteredString(font,s.price()+" изумр.",px+44,y+126,0xff267044);
         }
     }
     @Override protected void renderLabels(GuiGraphics g,int mx,int my){
-        g.drawString(font,title,16,19,0xffffffff,false);
         if(menu.kind()==DeviceBlock.Kind.ATM){
+            g.drawString(font,title,16,19,0xffffffff,false);
             g.drawString(font,menu.hasCard()?"Баланс: "+menu.balance():"Возьмите карту в руку",143,54,0xffe1f2df,false);
             int amount=selectedAmount==1?1:selectedAmount==2?5:10;
             g.drawString(font,(direction==1?"Внести: ":"Снять: ")+amount+" изумрудов",12,151,0xffd7e9e2,false);
-        }else g.drawString(font,"Выберите товар, затем оплатите картой",12,160,0xffd8e8de,false);
+        } else g.drawCenteredString(font,Component.literal("МЕНЮ РЕСТОРАНА"),imageWidth/2,19,0xff57321f);
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){renderBackground(g);super.render(g,mx,my,partial);renderTooltip(g,mx,my);}
 }

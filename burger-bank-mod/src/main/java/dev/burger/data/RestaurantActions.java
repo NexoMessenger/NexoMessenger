@@ -45,7 +45,7 @@ public final class RestaurantActions {
         Stock stock=Stock.byIndex(product);if(stock==null)return false;
         ServerLevel level=player.serverLevel();
         PENDING.computeIfAbsent(level.getServer(),k->new HashMap<>()).put(player.getUUID(),new Pending(level.dimension(),kiosk.immutable(),product,now(level)+1200));
-        tell(player,"Выбрано: "+stock.item().getDescription().getString()+". Возьмите карту и нажмите на платёжный терминал рядом.");return true;
+        tell(player,"Выбрано: "+stock.item().getDescription().getString()+". С картой нажмите на нижнюю часть терминала или на платёжное устройство рядом.");return true;
     }
     public static boolean pay(ServerPlayer player,BlockPos payment){
         ServerLevel level=player.serverLevel();Map<UUID,Pending> pending=PENDING.get(level.getServer());Pending p=pending==null?null:pending.get(player.getUUID());

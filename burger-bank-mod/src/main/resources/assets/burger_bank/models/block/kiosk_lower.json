@@ -3,19 +3,20 @@
     "front": "burger_bank:block/kiosk_front",
     "side": "burger_bank:block/kiosk_side",
     "top": "burger_bank:block/kiosk_side",
-    "particle": "burger_bank:block/kiosk_side"
+    "particle": "burger_bank:block/kiosk_side",
+    "reader": "burger_bank:block/kiosk_reader"
   },
   "elements": [
     {
       "from": [
+        1,
         0,
-        0,
-        0
+        3
       ],
       "to": [
+        15,
         16,
-        16,
-        16
+        13
       ],
       "faces": {
         "north": {
@@ -59,6 +60,38 @@
         },
         "down": {
           "texture": "#top"
+        }
+      }
+    },
+    {
+      "from": [
+        9,
+        2,
+        1
+      ],
+      "to": [
+        14,
+        6,
+        3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#reader"
+        },
+        "south": {
+          "texture": "#reader"
+        },
+        "east": {
+          "texture": "#reader"
+        },
+        "west": {
+          "texture": "#reader"
+        },
+        "up": {
+          "texture": "#reader"
+        },
+        "down": {
+          "texture": "#reader"
         }
       }
     }

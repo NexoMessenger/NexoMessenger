@@ -58,6 +58,19 @@ public final class BurgerGameTests {
         h.getLevel().setBlock(pos.above(),Blocks.AIR.defaultBlockState(),Block.UPDATE_ALL);p.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);
         if(m.stillValid(p))throw new IllegalStateException("broken device accepted");h.succeed();
     }
+    @GameTest(template="test_room") public static void kioskBuiltInReader(GameTestHelper h){
+        ServerPlayer p=player(h);RestaurantActions.issue(p,h.getLevel());p.getInventory().items.set(1,new ItemStack(Items.EMERALD,5));
+        if(!RestaurantActions.transact(p,h.getLevel(),5,true))throw new IllegalStateException("deposit failed");
+        BlockPos pos=h.absolutePos(new BlockPos(2,1,2));var s=BurgerMod.KIOSK.get().defaultBlockState();
+        h.getLevel().setBlock(pos,s,Block.UPDATE_ALL);h.getLevel().setBlock(pos.above(),s.setValue(DeviceBlock.HALF,DoubleBlockHalf.UPPER),Block.UPDATE_ALL);
+        if(!RestaurantActions.select(p,pos,0))throw new IllegalStateException("selection failed");
+        var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),net.minecraft.core.Direction.NORTH,pos,false);
+        s.getBlock().use(s,h.getLevel(),pos,p,net.minecraft.world.InteractionHand.MAIN_HAND,hit);
+        if(RestaurantData.get(h.getLevel()).balance(p.getUUID())!=1)throw new IllegalStateException("built-in reader did not charge");
+        s.getBlock().use(s,h.getLevel(),pos,p,net.minecraft.world.InteractionHand.MAIN_HAND,hit);
+        if(RestaurantData.get(h.getLevel()).balance(p.getUUID())!=1)throw new IllegalStateException("built-in reader charged twice");
+        h.succeed();
+    }
     @GameTest(template="test_room",timeoutTicks=300) public static void paidOrderAndPickup(GameTestHelper h){
         ServerPlayer p=player(h);RestaurantActions.issue(p,h.getLevel());p.getInventory().items.set(1,new ItemStack(Items.EMERALD,10));RestaurantActions.transact(p,h.getLevel(),10,true);
         BlockPos kiosk=h.absolutePos(new BlockPos(2,1,2));var s=BurgerMod.KIOSK.get().defaultBlockState();
