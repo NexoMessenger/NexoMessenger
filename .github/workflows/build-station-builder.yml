@@ -40,7 +40,15 @@ jobs:
             tail -n 80 /tmp/station-builder-gametest.log
             grep -Eiq 'All 1 required tests passed' /tmp/station-builder-gametest.log
           else
-            tail -n 140 /tmp/station-builder-gametest.log; exit 1
+            tail -n 140 /tmp/station-builder-gametest.log
+            python3 - <<'PYLOG'
+          import re
+          text=open('/tmp/station-builder-gametest.log',errors='replace').read().splitlines()
+          errors=[line for line in text if re.search(r'(failed|error|exception|missing|blocked|tests passed|no tests)',line,re.I)]
+          msg='\n'.join(errors[-25:] or text[-30:])[-12000:]
+          print('::error::'+msg.replace('%','%25').replace('\r','%0D').replace('\n','%0A'))
+          PYLOG
+            exit 1
           fi
       - name: Check jar
         run: |
