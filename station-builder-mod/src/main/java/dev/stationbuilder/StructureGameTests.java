@@ -17,6 +17,12 @@ public final class StructureGameTests {
         var plan=StructurePlan.create(anchor,0,StructurePlan.GREEN);
         // GameTest's tiny template is only an origin; load all chunks occupied by the actual building.
         for(BlockPos p : plan.keySet()) level.getChunkAt(p);
+        // The GameTest world can contain terrain outside the tiny test template. Prepare a
+        // clean disposable site; the real builder does not clear or destroy user blocks.
+        for(int x=0;x<29;x++) for(int z=0;z<25;z++) for(int y=0;y<=64;y++) {
+            BlockPos p=anchor.offset(x,y,z);
+            if(!level.getBlockState(p).isAir()) level.setBlock(p,Blocks.AIR.defaultBlockState(),3);
+        }
         for(var e : plan.entrySet()) level.setBlock(e.getKey(),StructurePlan.state(e.getValue(),StructurePlan.GREEN,0),3);
         h.runAtTickTime(10,()->{
             for(int floor=0;floor<16;floor++) {
