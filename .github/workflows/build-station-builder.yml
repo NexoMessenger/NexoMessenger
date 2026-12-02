@@ -30,11 +30,23 @@ jobs:
       - name: Build and unit tests
         working-directory: station-builder-mod
         run: ./gradlew build --no-daemon --stacktrace
+      - name: Server GameTest
+        working-directory: station-builder-mod
+        shell: bash
+        run: |
+          mkdir -p run-gametest
+          echo 'eula=true' > run-gametest/eula.txt
+          if timeout 600 ./gradlew runGameTestServer --no-daemon --stacktrace > /tmp/station-builder-gametest.log 2>&1; then
+            tail -n 80 /tmp/station-builder-gametest.log
+            grep -Eiq 'All 1 required tests passed' /tmp/station-builder-gametest.log
+          else
+            tail -n 140 /tmp/station-builder-gametest.log; exit 1
+          fi
       - name: Check jar
         run: |
           python3 - <<'PY'
           import zipfile
-          with zipfile.ZipFile('station-builder-mod/build/libs/station_builder-0.1.0.jar') as z:
+          with zipfile.ZipFile('station-builder-mod/build/libs/station_builder-0.2.0.jar') as z:
               for name in ['META-INF/mods.toml','dev/stationbuilder/StationBuilder.class','dev/stationbuilder/ClientState.class','assets/station_builder/textures/gui/classic.png','assets/station_builder/textures/gui/modern.png']:
                   assert name in z.namelist(), name
               assert z.testzip() is None
@@ -42,15 +54,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: station-builder-experimental
-          path: station-builder-mod/build/libs/station_builder-0.1.0.jar
+          path: station-builder-mod/build/libs/station_builder-0.2.0.jar
           if-no-files-found: error
       - name: Publish jar on this branch
         run: |
           mkdir -p station-builder-mod/experimental-jar
-          cp station-builder-mod/build/libs/station_builder-0.1.0.jar station-builder-mod/experimental-jar/
+          cp station-builder-mod/build/libs/station_builder-0.2.0.jar station-builder-mod/experimental-jar/
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add station-builder-mod/experimental-jar/station_builder-0.1.0.jar
+          git add station-builder-mod/experimental-jar/station_builder-0.2.0.jar
           if ! git diff --cached --quiet; then
             git commit -m 'build: publish experimental station builder'
             git push origin arena/3ee5823d-nexomessenger

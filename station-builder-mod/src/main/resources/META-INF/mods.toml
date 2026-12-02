@@ -3,7 +3,7 @@ loaderVersion="[47,)"
 license="MIT"
 [[mods]]
 modId="station_builder"
-version="0.1.0"
+version="0.2.0"
 displayName="Station Builder"
 description='''Experimental station construction tool.'''
 [[dependencies.station_builder]]
