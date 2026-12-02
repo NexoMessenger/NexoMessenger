@@ -1,0 +1,57 @@
+name: Build station builder
+on:
+  push:
+    branches: [arena/3ee5823d-nexomessenger]
+    paths:
+      - 'station-builder-mod/src/**'
+      - 'station-builder-mod/gradle/**'
+      - 'station-builder-mod/build.gradle'
+      - 'station-builder-mod/settings.gradle'
+      - 'station-builder-mod/gradle.properties'
+      - '.github/workflows/build-station-builder.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: station-builder-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: station-builder-mod/build.gradle
+      - name: Build and unit tests
+        working-directory: station-builder-mod
+        run: ./gradlew build --no-daemon --stacktrace
+      - name: Check jar
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('station-builder-mod/build/libs/station_builder-0.1.0.jar') as z:
+              for name in ['META-INF/mods.toml','dev/stationbuilder/StationBuilder.class','dev/stationbuilder/ClientState.class','assets/station_builder/textures/gui/classic.png','assets/station_builder/textures/gui/modern.png']:
+                  assert name in z.namelist(), name
+              assert z.testzip() is None
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: station-builder-experimental
+          path: station-builder-mod/build/libs/station_builder-0.1.0.jar
+          if-no-files-found: error
+      - name: Publish jar on this branch
+        run: |
+          mkdir -p station-builder-mod/experimental-jar
+          cp station-builder-mod/build/libs/station_builder-0.1.0.jar station-builder-mod/experimental-jar/
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add station-builder-mod/experimental-jar/station_builder-0.1.0.jar
+          if ! git diff --cached --quiet; then
+            git commit -m 'build: publish experimental station builder'
+            git push origin arena/3ee5823d-nexomessenger
+          fi
