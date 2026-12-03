@@ -1,0 +1,13 @@
+{
+  "lathe_work": {
+    "subtitle": "subtitles.samosbor_locksmith.lathe_work",
+    "sounds": [
+      {
+        "name": "samosbor_locksmith:lathe_work",
+        "stream": false,
+        "volume": 0.85,
+        "pitch": 1.0
+      }
+    ]
+  }
+}

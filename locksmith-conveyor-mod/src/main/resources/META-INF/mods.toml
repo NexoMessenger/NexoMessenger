@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="samosbor_locksmith"
+version="${file.jarVersion}"
+displayName="Работа слесаря (Самосбор)"
+authors="Custom Singleplayer Mod"
+description='''
+Отдельный мод на работу слесаря в духе Гигахрущёвки для одиночного мира Minecraft 1.20.1 (Forge).
+Включает объёмный цеховой терминал с зелёным меню в чате, слесарный токарный станок с 7-секундной обработкой и звуком работы, бесконечные заказы и выплату 1 изумруда за сданное изделие.
+'''
+
+[[dependencies.samosbor_locksmith]]
+    modId="forge"
+    mandatory=true
+    versionRange="[47,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.samosbor_locksmith]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.20.1,1.21)"
+    ordering="NONE"
+    side="BOTH"

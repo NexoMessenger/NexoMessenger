@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=south": {
+      "model": "samosbor_locksmith:block/conveyor"
+    },
+    "facing=west": {
+      "model": "samosbor_locksmith:block/conveyor",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "samosbor_locksmith:block/conveyor",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "samosbor_locksmith:block/conveyor",
+      "y": 270
+    }
+  }
+}
