@@ -1,0 +1,17 @@
+plugins { id 'eclipse'; id 'idea'; id 'net.minecraftforge.gradle' version '[6.0,6.2)' }
+version = '0.1.0'
+group = 'dev.airportbaggage'
+base { archivesName = 'airport_baggage' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    runs { gameTestServer {
+        workingDirectory project.file('run-gametest')
+        property 'forge.enabledGameTestNamespaces', 'airport_baggage'
+        mods { airport_baggage { source sourceSets.main } }
+    } }
+}
+repositories { mavenCentral() }
+dependencies { minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}" }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.named('jar', Jar).configure { finalizedBy 'reobfJar' }

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=south": {
+      "model": "airport_baggage:block/slope"
+    },
+    "facing=west": {
+      "model": "airport_baggage:block/slope",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "airport_baggage:block/slope",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "airport_baggage:block/slope",
+      "y": 270
+    }
+  }
+}

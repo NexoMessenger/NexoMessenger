@@ -1,0 +1,7 @@
+{
+  "itemGroup.airport_baggage": "Airport Baggage",
+  "item.airport_baggage.suitcase": "Suitcase",
+  "block.airport_baggage.belt": "Baggage belt",
+  "block.airport_baggage.slope": "Downward baggage belt",
+  "block.airport_baggage.curtain_belt": "Curtained baggage belt"
+}

@@ -1,0 +1,52 @@
+name: Test airport baggage prototype
+on:
+  push:
+    branches: [arena/3ee5823d-nexomessenger]
+    paths:
+      - 'airport-baggage-mod/**'
+      - '.github/workflows/build-airport-baggage.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: airport-baggage-mod/build.gradle
+      - name: Build
+        working-directory: airport-baggage-mod
+        run: ./gradlew build --no-daemon --stacktrace
+      - name: Server GameTests
+        working-directory: airport-baggage-mod
+        shell: bash
+        run: |
+          mkdir -p run-gametest
+          echo 'eula=true' > run-gametest/eula.txt
+          if timeout 600 ./gradlew runGameTestServer --no-daemon --stacktrace > /tmp/airport-baggage-tests.log 2>&1; then
+            tail -n 100 /tmp/airport-baggage-tests.log
+            grep -Eiq 'All 5 required tests passed' /tmp/airport-baggage-tests.log
+          else
+            tail -n 150 /tmp/airport-baggage-tests.log
+            exit 1
+          fi
+      - name: Check archive
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('airport-baggage-mod/build/libs/airport_baggage-0.1.0.jar') as z:
+              for n in ('META-INF/mods.toml','dev/airportbaggage/BaggageEntity.class','dev/airportbaggage/client/BaggageRenderer.class','assets/airport_baggage/models/block/slope.json'):
+                  assert n in z.namelist(), n
+              assert z.testzip() is None
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: airport-baggage-prototype
+          path: airport-baggage-mod/build/libs/airport_baggage-0.1.0.jar
+          if-no-files-found: error
