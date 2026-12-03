@@ -31,3 +31,6 @@ def render(blocks,path,title):
 out=Path('design-previews/airport');out.mkdir(parents=True,exist_ok=True)
 render({p:m for p,m in plan.items() if p[1]>=0},out/'block-exterior-draft.png','Аэропорт: рабочий блочный черновик')
 render({p:m for p,m in plan.items() if 0<=p[1]<=7 and not(p[2]==0 and p[1]>0) and m!='sign_panel'},out/'block-interior-draft.png','Аэропорт: план зала со снятой крышей')
+# Remove the two near walls to expose the warehouse without pretending to be
+# an in-game screenshot. Belt shapes are schematic full-block markers.
+render({p:m for p,m in plan.items() if p[1]<0 and not (p[1]>-7 and (p[2]==18 or p[0]==105))},out/'block-basement-draft.png','Аэропорт: разрез подземного багажного склада')
