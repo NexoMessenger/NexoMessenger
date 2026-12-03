@@ -15,7 +15,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: airport-builder-${{ github.ref }}
+  group: airport-builder-retry-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   build:
@@ -35,7 +35,7 @@ jobs:
         working-directory: station-builder-airport-mod
         shell: bash
         run: |
-          if ./gradlew build --no-daemon --stacktrace > /tmp/station-builder-build.log 2>&1; then
+          if timeout 600 ./gradlew build --no-daemon --stacktrace > /tmp/station-builder-build.log 2>&1; then
             tail -n 45 /tmp/station-builder-build.log
           else
             python3 - <<'PYLOG'
