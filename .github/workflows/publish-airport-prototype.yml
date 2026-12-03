@@ -16,19 +16,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for run in 47038678275 47038678278; do
+          for run in 47042098791 47038678278; do
             gh run view "$run" --json headSha,conclusion > "/tmp/airport-run-$run.json"
           done
           python3 - <<'PY'
           import json
-          for run in (47038678275,47038678278):
+          runs={47042098791:'9f47aa08253fb33457bbc7f4867a32af9bb1c15c',47038678278:'fba711410d05bf58be05d6d0b21967769aca76c9'}
+          for run,sha in runs.items():
               j=json.load(open(f'/tmp/airport-run-{run}.json'))
-              assert j['conclusion']=='success' and j['headSha']=='fba711410d05bf58be05d6d0b21967769aca76c9', j
+              assert j['conclusion']=='success' and j['headSha']==sha, j
           PY
       - uses: actions/download-artifact@v4
         with:
           name: airport-builder-prototype
-          run-id: 47038678275
+          run-id: 47042098791
           github-token: ${{ github.token }}
           path: experimental-releases/airport
       - uses: actions/download-artifact@v4
@@ -42,7 +43,7 @@ jobs:
           python3 - <<'PY'
           import zipfile, pathlib
           folder=pathlib.Path('experimental-releases/airport')
-          expected={'station_builder-0.4.0.jar':'assets/station_builder/blueprints/airport.json','airport_baggage-0.1.0.jar':'dev/airportbaggage/BaggageEntity.class'}
+          expected={'station_builder-0.5.0.jar':'assets/station_builder/blueprints/airport.json','airport_baggage-0.1.0.jar':'dev/airportbaggage/BaggageEntity.class'}
           for name,required in expected.items():
               with zipfile.ZipFile(folder/name) as z:
                   assert required in z.namelist() and z.testzip() is None
@@ -50,7 +51,7 @@ jobs:
           sha256sum experimental-releases/airport/*.jar
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add experimental-releases/airport/station_builder-0.4.0.jar experimental-releases/airport/airport_baggage-0.1.0.jar
+          git add experimental-releases/airport/station_builder-0.5.0.jar experimental-releases/airport/airport_baggage-0.1.0.jar
           if ! git diff --cached --quiet; then
             git commit -m 'build: publish tested airport prototypes'
             git push origin arena/3ee5823d-nexomessenger
