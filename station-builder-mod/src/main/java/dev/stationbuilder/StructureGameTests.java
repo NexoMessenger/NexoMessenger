@@ -13,6 +13,8 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraftforge.common.util.FakePlayerFactory;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
@@ -101,11 +103,40 @@ public final class StructureGameTests {
             int expected=switch(style){case StructurePlan.GREEN->32796; case StructurePlan.TERMINAL->33853; case StructurePlan.MALL->36821; default->17240;};
             for(int rot=0;rot<4;rot++) if(StructurePlan.blocks(BlockPos.ZERO,rot,style).size()!=expected) throw new IllegalStateException("Bad size "+style+"/"+rot);
         }
-        if(BlueprintPlan.factoryModAvailable()) throw new IllegalStateException("Test expects independent constructor without locksmith");
         var factory=StructurePlan.blocks(BlockPos.ZERO,0,StructurePlan.FACTORY);
-        if(!factory.get(new BlockPos(19,1,16)).is(Blocks.BARRIER)) throw new IllegalStateException("Missing mod not marked");
+        if (!BlueprintPlan.factoryModAvailable()) {
+            if(!factory.get(new BlockPos(19,1,16)).is(Blocks.BARRIER)) throw new IllegalStateException("Missing mod not marked");
+        } else {
+            var lathe=ForgeRegistries.BLOCKS.getValue(new ResourceLocation("samosbor_locksmith","lathe"));
+            if(!factory.get(new BlockPos(19,1,16)).is(lathe)) throw new IllegalStateException("Real lathe not resolved");
+        }
         var station=StructurePlan.blocks(BlockPos.ZERO,0,StructurePlan.TERMINAL);
         for(int z=31;z<141;z++) if(station.containsKey(new BlockPos(24,0,z))) throw new IllegalStateException("Track gap occupied");
         h.succeed();
     }
+    @GameTest(template="test_room",timeoutTicks=300)
+    public static void factoryPlacesActualMachineryWhenAvailable(GameTestHelper h) {
+        if (!BlueprintPlan.factoryModAvailable()) { h.succeed(); return; }
+        var level=h.getLevel(); var anchor=placeNewBuilding(h,StructurePlan.FACTORY,2000,1);
+        h.runAtTickTime(10,()->{
+            var lathe=ForgeRegistries.BLOCKS.getValue(new ResourceLocation("samosbor_locksmith","lathe"));
+            var terminal=ForgeRegistries.BLOCKS.getValue(new ResourceLocation("samosbor_locksmith","terminal"));
+            var intake=ForgeRegistries.BLOCKS.getValue(new ResourceLocation("samosbor_locksmith","intake"));
+            var belt=ForgeRegistries.BLOCKS.getValue(new ResourceLocation("samosbor_locksmith","conveyor"));
+            for(int z:new int[]{16,24,32}) for(int x:new int[]{19,25,31,37,46,52,58,64}) {
+                var p=StationPlan.rotate(anchor,x,1,z,1);
+                if(!level.getBlockState(p).is(lathe) || level.getBlockEntity(p)==null) throw new IllegalStateException("Missing working lathe at "+p);
+            }
+            var terminalPos=StationPlan.rotate(anchor,48,1,4,1);
+            var intakePos=StationPlan.rotate(anchor,49,1,4,1);
+            if (!level.getBlockState(terminalPos).is(terminal) || !level.getBlockState(intakePos).is(intake) || level.getBlockEntity(intakePos)==null) throw new IllegalStateException("Connected intake missing");
+            for(int z=5;z<50;z++) {
+                var p=StationPlan.rotate(anchor,49,1,z,1);
+                if(!level.getBlockState(p).is(belt) || level.getBlockEntity(p)==null || level.getBlockState(p).getValue(BlockStateProperties.HORIZONTAL_FACING)!=Direction.WEST) throw new IllegalStateException("Belt missing or misrotated at "+p);
+            }
+            if(!level.getBlockState(StationPlan.rotate(anchor,49,1,50,1)).is(Blocks.CHEST)) throw new IllegalStateException("Warehouse chest missing");
+            h.succeed();
+        });
+    }
+
 }

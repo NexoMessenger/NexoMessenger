@@ -3,12 +3,26 @@ version = '0.3.0'
 group = 'dev.stationbuilder'
 base { archivesName = 'station_builder' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+// Test-only source set; the constructor JAR never includes the locksmith mod.
+sourceSets {
+    locksmithIntegration {
+        java.srcDir '../locksmith-conveyor-mod/src/main/java'
+        resources.srcDir '../locksmith-conveyor-mod/src/main/resources'
+        compileClasspath += sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+}
 minecraft {
     mappings channel: 'official', version: '1.20.1'
     runs { gameTestServer {
         workingDirectory project.file('run-gametest')
         property 'forge.enabledGameTestNamespaces', 'station_builder'
-        mods { station_builder { source sourceSets.main } }
+        mods {
+            station_builder { source sourceSets.main }
+            if (System.getenv('INTEGRATION_WITH_LOCKSMITH') == '1') {
+                samosbor_locksmith { source sourceSets.locksmithIntegration }
+            }
+        }
     } }
 }
 repositories { mavenCentral() }
