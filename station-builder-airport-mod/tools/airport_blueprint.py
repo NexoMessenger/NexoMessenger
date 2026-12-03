@@ -58,6 +58,9 @@ def generate():
         for z in range(8,61):
             for y in range(1,6):
                 if 14<=z<=17 or 54<=z<=56: continue
+                # Walkways around the ends of each check-in island. Keep
+                # the wall cell containing each curtain as an actual opening.
+                if (27<=z<=33 or 47<=z<=53) and y<=3 and not ((x==19 and z==50) or (x==91 and z==30)): continue
                 if (x==19 and z==50 or x==91 and z==30) and y<=2: continue
                 put(x,y,z,'partition')
     # Registration desks, low feeder belts and blank screens.
@@ -97,11 +100,13 @@ def generate():
             for x in range(x0,x0+5): put(x,1,z,'seat')
     for c in (34,46,58,70,82):
         for x in range(c-2,c+3): put(x,5,87,'gate_sign')
-    # Separate arrivals hall: two closed-looking decorative carousels.
+    # Two independently directed closed-loop baggage-claim carousels.  They
+    # are separate from outgoing check-in; bags are loaded by hand for now.
     for z0 in (25,40):
-        for x in range(3,15):
-            for z in range(z0,z0+7):
-                if x in (3,14) or z in (z0,z0+6):put(x,1,z,'claim_belt')
+        for x in range(3,14): put(x,1,z0,'arrival_east')
+        for z in range(z0,z0+6): put(14,1,z,'arrival_south')
+        for x in range(4,15): put(x,1,z0+6,'arrival_west')
+        for z in range(z0+1,z0+7): put(3,1,z,'arrival_north')
     # Arrival hall benches and information stands, kept off the carousels.
     for z in (20,49):
         for x in range(5,11):put(x,1,z,'seat')
@@ -160,6 +165,13 @@ def generate():
         for z in range(-16,-12):put(x,4,z,'canopy')
     for x in (4,14):
         for y in range(1,4):put(x,y,-16,'lamp_post')
+    # Every carousel has a closed directed ring and no dead end.
+    for z0 in (25,40):
+        pos=(3,1,z0); start=pos; seen=set()
+        delta={'arrival_east':(1,0),'arrival_west':(-1,0),'arrival_north':(0,-1),'arrival_south':(0,1)}
+        while pos not in seen:
+            seen.add(pos);dx,dz=delta[plan[pos]];pos=(pos[0]+dx,pos[1],pos[2]+dz)
+        assert pos==start and len(seen)==34, ('carousel topology',z0,len(seen))
     # Validate each planned belt is present at the intended location.
     for p,node in belts.segments.items():
         assert plan[p]=='baggage_'+node.role, (p,plan.get(p),node)
@@ -172,7 +184,10 @@ def generate():
         x,z=todo.popleft()
         for p in ((x+1,z),(x-1,z),(x,z+1),(x,z-1)):
             if p not in seen and walk(*p):seen.add(p);todo.append(p)
-    for target in [(55,0),(30,62),(34,88),(46,88),(58,88),(70,88),(82,88),(10,14)]:
+    destinations=[(55,0),(30,62),(34,88),(46,88),(58,88),(70,88),(82,88),(10,14),(2,28),(16,28)]
+    destinations += [(x,z-5) for z in (30,50) for x in (27,37,47,57,67,77)]
+    destinations += [(x+6,65) for x in (35,49,63)]
+    for target in destinations:
         assert target in seen, ('blocked pedestrian route',target)
     # Headroom and traversable staircase steps, including the final warehouse floor.
     for z in range(57,69):

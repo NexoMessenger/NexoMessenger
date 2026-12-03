@@ -29,6 +29,8 @@ jobs:
           java-version: '17'
           cache: gradle
           cache-dependency-path: station-builder-airport-mod/build.gradle
+      - name: Check airport route geometry
+        run: python3 -m unittest discover -s station-builder-airport-mod/tools -p 'test_airport_export.py' -v
       - name: Build and unit tests
         working-directory: station-builder-airport-mod
         shell: bash

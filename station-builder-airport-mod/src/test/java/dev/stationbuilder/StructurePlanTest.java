@@ -44,7 +44,7 @@ class StructurePlanTest {
         assertTrue(factory.get("49,1,50").startsWith("minecraft:chest"));
     }
     @Test void airportBlueprintHasLowOpposedBeltsAndTwoWarehouses() throws Exception {
-        var p=load("airport"); assertEquals(34721,p.size());
+        var p=load("airport"); assertEquals(34643,p.size());
         assertEquals("airport_baggage:belt[facing=east]",p.get("40,1,30"));
         assertEquals("airport_baggage:belt[facing=west]",p.get("40,1,50"));
         assertEquals("airport_baggage:belt[facing=south]",p.get("27,1,26"));
@@ -52,6 +52,10 @@ class StructurePlanTest {
         assertEquals("airport_baggage:slope[facing=east]",p.get("92,1,30"));
         assertTrue(p.get("99,-5,30").startsWith("minecraft:chest"));
         assertTrue(p.get("11,-5,50").startsWith("minecraft:chest"));
+        assertEquals("airport_baggage:belt[facing=east]",p.get("3,1,25"));
+        assertEquals("airport_baggage:belt[facing=south]",p.get("14,1,25"));
+        assertEquals("airport_baggage:belt[facing=west]",p.get("14,1,31"));
+        assertEquals("airport_baggage:belt[facing=north]",p.get("3,1,31"));
     }
 
 }

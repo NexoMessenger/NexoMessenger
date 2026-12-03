@@ -92,4 +92,24 @@ public final class BaggageGameTests {
         if(AirportBaggage.BELT.get().defaultBlockState().setValue(BaggageBelt.FACING,Direction.NORTH).rotate(Rotation.CLOCKWISE_90).getValue(BaggageBelt.FACING)!=Direction.EAST) throw new IllegalStateException("Rotation failed");
         h.succeed();
     }
+    @GameTest(template="test_room",timeoutTicks=240)
+    public static void arrivalCarouselCirculatesAndPlayerRetrieves(GameTestHelper h) {
+        var a=put(h,1,2,1,AirportBaggage.BELT.get(),Direction.EAST);
+        var b=put(h,2,2,1,AirportBaggage.BELT.get(),Direction.SOUTH);
+        var c=put(h,2,2,2,AirportBaggage.BELT.get(),Direction.WEST);
+        var d=put(h,1,2,2,AirportBaggage.BELT.get(),Direction.NORTH);
+        if(!a.accept(bag("arrival"))) throw new IllegalStateException("Could not place arriving bag");
+        h.runAtTickTime(160,()->{
+            BaggageEntity occupied=null;int count=0;
+            for(var belt:new BaggageEntity[]{a,b,c,d}) if(!belt.isEmpty()) {count++;occupied=belt;}
+            if(count!=1) throw new IllegalStateException("Carousel lost or duplicated bag: "+count);
+            var player=FakePlayerFactory.get(h.getLevel(),new GameProfile(UUID.randomUUID(),"ArrivalTest"));
+            player.setGameMode(GameType.CREATIVE);player.getInventory().clearContent();player.getInventory().selected=0;
+            var pos=occupied.getBlockPos();var hit=new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false);
+            h.getLevel().getBlockState(pos).use(h.getLevel(),player,InteractionHand.MAIN_HAND,hit);
+            if(!occupied.isEmpty() || !"arrival".equals(player.getInventory().getItem(0).getOrCreateTag().getString("ticket"))) throw new IllegalStateException("Could not retrieve arrival bag");
+            h.succeed();
+        });
+    }
+
 }

@@ -17,8 +17,9 @@ and all planned blocks, loaded chunks and permissions; it refuses any occupied
 space instead of deleting it. The relative coordinates rotate with the building.
 
 The airport uses 12 low feeder belts, two opposing collectors and two separate
-slopes to warehouse chests. Check-in monitors, security scanners, arrivals
-carousels and signs are decorative, not real passenger/arrival operations.
+slopes to warehouse chests. Check-in monitors, security scanners and signs are decorative, not real passenger operations.
+Two arrival carousels are separate closed loops: load bags by hand; they are
+not connected to flights or the outbound storage.
 Requires gameplay and long-route integration testing before distribution.
 The service staircase also needs headroom cleared outside the warehouse:
 relative x=99..101, z=57..68, at least two blocks above each descending step.

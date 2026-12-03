@@ -145,7 +145,7 @@ public final class StructureGameTests {
     @GameTest(template="test_room",timeoutTicks=400)
     public static void airportPlacesRealBeltBlocks(GameTestHelper h) {
         boolean integration="1".equals(System.getenv("INTEGRATION_WITH_LOCKSMITH"));
-        for(int r=0;r<4;r++) if(StructurePlan.blocks(BlockPos.ZERO,r,StructurePlan.AIRPORT).size()!=34721) throw new IllegalStateException("Airport plan changed size after rotation");
+        for(int r=0;r<4;r++) if(StructurePlan.blocks(BlockPos.ZERO,r,StructurePlan.AIRPORT).size()!=34643) throw new IllegalStateException("Airport plan changed size after rotation");
         if(!integration) {
             if(BlueprintPlan.airportModAvailable()) throw new IllegalStateException("Unexpected baggage mod in standalone test");
             if(!StructurePlan.blocks(BlockPos.ZERO,0,StructurePlan.AIRPORT).get(new BlockPos(27,1,26)).is(Blocks.BARRIER)) throw new IllegalStateException("Missing baggage dependency not marked");
@@ -202,11 +202,11 @@ public final class StructureGameTests {
         var suit=ForgeRegistries.ITEMS.getValue(new ResourceLocation("airport_baggage","suitcase"));
         if(suit==null || suit==net.minecraft.world.item.Items.AIR) throw new IllegalStateException("No suitcase item");
         try {
-            for(int row=0;row<2;row++) {
-                var start=StationPlan.rotate(anchor,row==0?27:77,1,row==0?26:46,1);
+            for(int row=0;row<2;row++) for(int index=0;index<6;index++) {
+                var start=StationPlan.rotate(anchor,27+10*index,1,row==0?26:46,1);
                 var entity=level.getBlockEntity(start);
                 if(entity==null) throw new IllegalStateException("No counter belt");
-                var item=new ItemStack(suit);item.getOrCreateTag().putString("ticket",row==0?"A1":"B6");
+                var item=new ItemStack(suit);item.getOrCreateTag().putString("ticket",(row==0?"A":"B")+(index+1));
                 if(!(Boolean)entity.getClass().getMethod("accept",ItemStack.class).invoke(entity,item)) throw new IllegalStateException("Suitcase rejected");
             }
         } catch(ReflectiveOperationException e) {throw new IllegalStateException(e);}
@@ -215,15 +215,17 @@ public final class StructureGameTests {
                 for(int row=0;row<2;row++) {
                     var pos=StationPlan.rotate(anchor,row==0?99:11,-5,row==0?30:50,1);
                     if(!(level.getBlockEntity(pos) instanceof net.minecraft.world.Container chest)) throw new IllegalStateException("Missing warehouse chest");
-                    int count=0;
+                    int count=0;var ids=new java.util.HashSet<String>();
                     for(int i=0;i<chest.getContainerSize();i++) {
                         var item=chest.getItem(i);
                         if(!item.isEmpty()) {
-                            if(!item.is(suit) || !(row==0?"A1":"B6").equals(item.getOrCreateTag().getString("ticket"))) throw new IllegalStateException("Wrong destination or tag");
-                            count+=item.getCount();
+                            if(!item.is(suit)) throw new IllegalStateException("Wrong warehouse item");
+                            ids.add(item.getOrCreateTag().getString("ticket"));count+=item.getCount();
                         }
                     }
-                    if(count!=1) throw new IllegalStateException("Expected exactly one suitcase in each warehouse: "+count);
+                    var expected=new java.util.HashSet<String>();
+                    for(int i=1;i<=6;i++) expected.add((row==0?"A":"B")+i);
+                    if(count!=6 || !ids.equals(expected)) throw new IllegalStateException("Missing, duplicated or misrouted bags: "+ids);
                 }
                 for(var entry:StructurePlan.blocks(anchor,1,StructurePlan.AIRPORT).entrySet()) {
                     if(entry.getValue().getBlock() instanceof net.minecraft.world.level.block.EntityBlock && level.getBlockEntity(entry.getKey())!=null && level.getBlockEntity(entry.getKey()).getClass().getName().equals("dev.airportbaggage.BaggageEntity")) {

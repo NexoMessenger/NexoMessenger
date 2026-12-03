@@ -10,7 +10,7 @@ colors={'floor':'#e5e6df','basement_floor':'#8f989a','basement_wall':'#a5aeb2','
 'desk':'#e9ede8','monitor':'#263740','sign_panel':'#202f36','scanner':'#b8c8cb','security_belt':'#30393d',
 'detector':'#9caaaa','seat':'#315b81','gate_sign':'#283a43','claim_belt':'#2d363e','light':'#ffffd8',
 'pavement':'#abbabe','service_stair':'#98a4a4','tile_accent':'#b9c3c4','queue_post':'#7b8f94','planter':'#798b8b','plant':'#579064','road':'#545d66','road_mark':'#f5f4ea','canopy':'#ced7d6','letter':'#f8f8f0','trunk':'#806449','leaf':'#609467','lamp_post':'#788a90','warehouse_shelf':'#9dabad','warehouse_crate':'#855f41','baggage_storage':'#795139','baggage_slope':'#2c3135',
-'baggage_curtain':'#303639','baggage_basement':'#292f36','baggage_collector':'#262d35','baggage_feeder':'#303840'}
+'arrival_north':'#2d363e','arrival_south':'#2d363e','arrival_east':'#2d363e','arrival_west':'#2d363e','baggage_curtain':'#303639','baggage_basement':'#292f36','baggage_collector':'#262d35','baggage_feeder':'#303840'}
 font='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 def render(blocks,path,title):
  scale=8; az=math.radians(33); elev=math.radians(28)

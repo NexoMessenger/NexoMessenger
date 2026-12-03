@@ -31,7 +31,7 @@ jobs:
           echo 'eula=true' > run-gametest/eula.txt
           if timeout 600 ./gradlew runGameTestServer --no-daemon --stacktrace > /tmp/airport-baggage-tests.log 2>&1; then
             tail -n 100 /tmp/airport-baggage-tests.log
-            grep -Eiq 'All 5 required tests passed' /tmp/airport-baggage-tests.log
+            grep -Eiq 'All 6 required tests passed' /tmp/airport-baggage-tests.log
           else
             tail -n 150 /tmp/airport-baggage-tests.log
             exit 1

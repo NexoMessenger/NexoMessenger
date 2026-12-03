@@ -21,7 +21,9 @@ material = {
 }
 palette=[]; indices={}; out=[]
 for pos, symbolic in sorted(blocks.items()):
-    if symbolic.startswith('baggage_'):
+    if symbolic.startswith('arrival_'):
+        state='airport_baggage:belt[facing='+symbolic.removeprefix('arrival_')+']'
+    elif symbolic.startswith('baggage_'):
         node=layout.segments[pos]
         if node.role=='storage':
             state='minecraft:chest[facing=north,type=single,waterlogged=false]'

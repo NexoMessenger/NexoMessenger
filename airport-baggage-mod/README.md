@@ -11,7 +11,7 @@ item-handler inventory. A full/blocked/unloaded destination must keep the bag
 on the belt. The curtains and suitcase are renderer prototypes. Creative tab
 contains test blocks and empty suitcase item; it is not a storage container.
 
-Not a finished release: arrival carousel, sorter, full airport, animated/visual
+Not a finished release: automatic flight-to-carousel loading, sorter, full airport, animated/visual
 quality of ramps and curtains, client interaction and full long-route tests
 still need work. Transfers are not claimed to be crash-atomic across chunks.
 Verify game tests and test the graphical client before distribution.
