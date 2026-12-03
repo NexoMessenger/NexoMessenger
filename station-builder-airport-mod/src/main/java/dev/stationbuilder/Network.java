@@ -55,9 +55,23 @@ public final class Network {
                     say(player,"Подземный объём занят или не загружен: " + p.toShortString() + ". Подготовь пустое помещение; блоки не удалены."); return;
                 }
             }
+            // The staircase approaches the basement from outside the main
+            // excavation. Its headroom must also be empty, not buried in soil.
+            for(int x=99;x<=101;x++) for(int z=57;z<=68;z++) {
+                int stepY=-Math.min(6,(68-z)/2);
+                for(int dy=1;dy<=2;dy++) {
+                    BlockPos p=StationPlan.rotate(request.pos,x,stepY+dy,z,request.rotation);
+                    if(level.isOutsideBuildHeight(p) || !level.hasChunkAt(p) || !level.getWorldBorder().isWithinBounds(p) || !level.mayInteract(player,p) || !level.getBlockState(p).isAir()) {
+                        say(player,"Проход к подземному складу занят: " + p.toShortString() + ". Блоки не удалены."); return;
+                    }
+                }
+            }
             BlockPos a=StationPlan.rotate(request.pos,5,-6,18,request.rotation), b=StationPlan.rotate(request.pos,105,-1,58,request.rotation);
             AABB room=new AABB(Math.min(a.getX(),b.getX()),Math.min(a.getY(),b.getY()),Math.min(a.getZ(),b.getZ()),Math.max(a.getX(),b.getX())+1,Math.max(a.getY(),b.getY())+1,Math.max(a.getZ(),b.getZ())+1);
             if(!level.getEntitiesOfClass(LivingEntity.class,room).isEmpty()) { say(player,"В подземном помещении есть игрок или существо. Постройка отменена."); return; }
+            BlockPos sa=StationPlan.rotate(request.pos,99,-6,57,request.rotation), sb=StationPlan.rotate(request.pos,101,2,68,request.rotation);
+            AABB stairs=new AABB(Math.min(sa.getX(),sb.getX()),Math.min(sa.getY(),sb.getY()),Math.min(sa.getZ(),sb.getZ()),Math.max(sa.getX(),sb.getX())+1,Math.max(sa.getY(),sb.getY())+1,Math.max(sa.getZ(),sb.getZ())+1);
+            if(!level.getEntitiesOfClass(LivingEntity.class,stairs).isEmpty()) { say(player,"На подземной лестнице есть игрок или существо. Постройка отменена."); return; }
         }
         Map<BlockPos,net.minecraft.world.level.block.state.BlockState> plan=StructurePlan.blocks(request.pos,request.rotation,request.style);
         int minX=Integer.MAX_VALUE,minY=Integer.MAX_VALUE,minZ=Integer.MAX_VALUE,maxX=Integer.MIN_VALUE,maxY=Integer.MIN_VALUE,maxZ=Integer.MIN_VALUE;

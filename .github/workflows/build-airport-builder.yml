@@ -60,7 +60,7 @@ jobs:
           echo 'eula=true' > run-gametest/eula.txt
           if timeout 600 ./gradlew runGameTestServer --no-daemon --stacktrace > /tmp/station-builder-gametest.log 2>&1; then
             tail -n 80 /tmp/station-builder-gametest.log
-            grep -Eiq 'All 7 required tests passed' /tmp/station-builder-gametest.log
+            grep -Eiq 'All 8 required tests passed' /tmp/station-builder-gametest.log
           else
             tail -n 140 /tmp/station-builder-gametest.log
             python3 - <<'PYLOG'
@@ -80,7 +80,7 @@ jobs:
           echo 'eula=true' > run-gametest-integration/eula.txt
           if INTEGRATION_WITH_LOCKSMITH=1 timeout 600 ./gradlew runGameTestServer --no-daemon --stacktrace > /tmp/station-integration.log 2>&1; then
             tail -n 80 /tmp/station-integration.log
-            grep -Eiq 'All 7 required tests passed' /tmp/station-integration.log
+            grep -Eiq 'All 8 required tests passed' /tmp/station-integration.log
           else
             python3 - <<'PYLOG'
           import re

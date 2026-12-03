@@ -20,3 +20,6 @@ The airport uses 12 low feeder belts, two opposing collectors and two separate
 slopes to warehouse chests. Check-in monitors, security scanners, arrivals
 carousels and signs are decorative, not real passenger/arrival operations.
 Requires gameplay and long-route integration testing before distribution.
+The service staircase also needs headroom cleared outside the warehouse:
+relative x=99..101, z=57..68, at least two blocks above each descending step.
+The plan does not clear that space either.

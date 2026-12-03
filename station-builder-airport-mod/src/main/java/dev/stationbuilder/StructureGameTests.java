@@ -189,4 +189,51 @@ public final class StructureGameTests {
         h.succeed();
     }
 
+    @GameTest(template="test_room",timeoutTicks=1900)
+    public static void airportBagsTravelToBothWarehouses(GameTestHelper h) {
+        boolean integration="1".equals(System.getenv("INTEGRATION_WITH_LOCKSMITH"));
+        if(!integration) {h.succeed();return;}
+        var level=h.getLevel();var anchor=placeNewBuilding(h,StructurePlan.AIRPORT,3900,1);
+        java.util.Set<net.minecraft.world.level.ChunkPos> forced=new java.util.HashSet<>();
+        for(int x=10;x<=100;x++) for(int z:new int[]{26,30,46,50}) {
+            var p=StationPlan.rotate(anchor,x,1,z,1);var chunk=new net.minecraft.world.level.ChunkPos(p);
+            if(forced.add(chunk)) level.setChunkForced(chunk.x,chunk.z,true);
+        }
+        var suit=ForgeRegistries.ITEMS.getValue(new ResourceLocation("airport_baggage","suitcase"));
+        if(suit==null || suit==net.minecraft.world.item.Items.AIR) throw new IllegalStateException("No suitcase item");
+        try {
+            for(int row=0;row<2;row++) {
+                var start=StationPlan.rotate(anchor,row==0?27:77,1,row==0?26:46,1);
+                var entity=level.getBlockEntity(start);
+                if(entity==null) throw new IllegalStateException("No counter belt");
+                var item=new ItemStack(suit);item.getOrCreateTag().putString("ticket",row==0?"A1":"B6");
+                if(!(Boolean)entity.getClass().getMethod("accept",ItemStack.class).invoke(entity,item)) throw new IllegalStateException("Suitcase rejected");
+            }
+        } catch(ReflectiveOperationException e) {throw new IllegalStateException(e);}
+        h.runAtTickTime(1600,()->{
+            try {
+                for(int row=0;row<2;row++) {
+                    var pos=StationPlan.rotate(anchor,row==0?99:11,-5,row==0?30:50,1);
+                    if(!(level.getBlockEntity(pos) instanceof net.minecraft.world.Container chest)) throw new IllegalStateException("Missing warehouse chest");
+                    int count=0;
+                    for(int i=0;i<chest.getContainerSize();i++) {
+                        var item=chest.getItem(i);
+                        if(!item.isEmpty()) {
+                            if(!item.is(suit) || !(row==0?"A1":"B6").equals(item.getOrCreateTag().getString("ticket"))) throw new IllegalStateException("Wrong destination or tag");
+                            count+=item.getCount();
+                        }
+                    }
+                    if(count!=1) throw new IllegalStateException("Expected exactly one suitcase in each warehouse: "+count);
+                }
+                for(var entry:StructurePlan.blocks(anchor,1,StructurePlan.AIRPORT).entrySet()) {
+                    if(entry.getValue().getBlock() instanceof net.minecraft.world.level.block.EntityBlock && level.getBlockEntity(entry.getKey())!=null && level.getBlockEntity(entry.getKey()).getClass().getName().equals("dev.airportbaggage.BaggageEntity")) {
+                        if(!(Boolean)level.getBlockEntity(entry.getKey()).getClass().getMethod("isEmpty").invoke(level.getBlockEntity(entry.getKey()))) throw new IllegalStateException("Bag still on line");
+                    }
+                }
+            } catch(ReflectiveOperationException e) {throw new IllegalStateException(e);}
+            finally {for(var chunk:forced) level.setChunkForced(chunk.x,chunk.z,false);}
+            h.succeed();
+        });
+    }
+
 }
