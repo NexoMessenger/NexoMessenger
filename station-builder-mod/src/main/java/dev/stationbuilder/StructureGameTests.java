@@ -22,7 +22,7 @@ public final class StructureGameTests {
     @GameTest(template="test_room",timeoutTicks=300)
     public static void designedTowerIsActuallyPlaced(GameTestHelper h) {
         var level=h.getLevel();
-        BlockPos anchor=h.absolutePos(new BlockPos(200,160,200));
+        BlockPos anchor=h.absolutePos(new BlockPos(200,300,200));
         var plan=StructurePlan.blocks(anchor,1,StructurePlan.GREEN);
         for(var p:plan.keySet()) level.getChunkAt(p);
         level.setBlock(anchor.below(),Blocks.STONE.defaultBlockState(),3);
@@ -62,7 +62,7 @@ public final class StructureGameTests {
     }
     private static BlockPos placeNewBuilding(GameTestHelper h,int style,int dx,int rotation) {
         var level=h.getLevel();
-        BlockPos anchor=h.absolutePos(new BlockPos(dx,160,200));
+        BlockPos anchor=h.absolutePos(new BlockPos(dx,300,200));
         var plan=StructurePlan.blocks(anchor,rotation,style);
         for(var p:plan.keySet()) level.getChunkAt(p);
         level.setBlock(anchor.below(),Blocks.STONE.defaultBlockState(),3);
