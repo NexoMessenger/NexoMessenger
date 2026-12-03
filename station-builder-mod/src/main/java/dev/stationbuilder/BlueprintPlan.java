@@ -69,7 +69,7 @@ public final class BlueprintPlan {
         int at=encoded.indexOf('['); String id=at<0?encoded:encoded.substring(0,at);
         ResourceLocation location=new ResourceLocation(id);
         Block block=ForgeRegistries.BLOCKS.getValue(location);
-        if(block==null && location.getNamespace().equals("samosbor_locksmith")) return Blocks.BARRIER.defaultBlockState();
+        if ((block==null || block==Blocks.AIR) && location.getNamespace().equals("samosbor_locksmith")) return Blocks.BARRIER.defaultBlockState();
         if(block==null || block==Blocks.AIR) throw new IllegalStateException("Unknown blueprint block: "+id);
         BlockState state=block.defaultBlockState();
         if(at>=0) {
