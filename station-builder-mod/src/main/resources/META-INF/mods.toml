@@ -3,9 +3,9 @@ loaderVersion="[47,)"
 license="MIT"
 [[mods]]
 modId="station_builder"
-version="0.2.0"
+version="0.3.0"
 displayName="Station Builder"
-description='''Experimental station construction tool.'''
+description='''Experimental constructor for stations and buildings.'''
 [[dependencies.station_builder]]
 modId="forge"
 mandatory=true

@@ -25,7 +25,7 @@ public final class ClientState {
     private static int style=-1, rotation=0;
     private static BlockPos cachedPos;
     private static int cachedRotation=-1, cachedStyle=-1;
-    private static Map<BlockPos,StructurePlan.Material> cachedPlan;
+    private static Map<BlockPos,net.minecraft.world.level.block.state.BlockState> cachedPlan;
     private static final KeyMapping ROTATE = new KeyMapping("key.station_builder.rotate", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R, "key.categories.station_builder");
     private static final KeyMapping CANCEL = new KeyMapping("key.station_builder.cancel", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_X, "key.categories.station_builder");
     @Mod.EventBusSubscriber(modid=StationBuilder.ID,value=Dist.CLIENT,bus=Mod.EventBusSubscriber.Bus.MOD)
@@ -49,7 +49,7 @@ public final class ClientState {
         if (!(mc.hitResult instanceof BlockHitResult hit) || hit.getType()!=HitResult.Type.BLOCK) return;
         BlockPos origin=hit.getBlockPos().above();
         if (!origin.equals(cachedPos) || rotation!=cachedRotation || style!=cachedStyle) {
-            cachedPos=origin;cachedRotation=rotation;cachedStyle=style;cachedPlan=StructurePlan.create(origin,rotation,style);
+            cachedPos=origin;cachedRotation=rotation;cachedStyle=style;cachedPlan=StructurePlan.blocks(origin,rotation,style);
         }
         PoseStack pose=event.getPoseStack(); var camera=event.getCamera().getPosition();
         pose.pushPose();pose.translate(-camera.x,-camera.y,-camera.z);

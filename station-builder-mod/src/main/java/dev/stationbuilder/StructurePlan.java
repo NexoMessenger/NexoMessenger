@@ -10,7 +10,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 /** Server and client share this deterministic plan. 0-1 are the original metro stations. */
 public final class StructurePlan {
-    public static final int GREEN=2, BLUE=3, YELLOW=4, LARGE=5, TERMINAL=6;
+    public static final int GREEN=2, BLUE=3, YELLOW=4, LARGE=5, TERMINAL=6, MALL=7, FACTORY=8;
     public enum Material { STATION_FLOOR, STATION_WALL, STATION_ACCENT, STATION_ROOF, STATION_LIGHT, STATION_DETAIL,
         FLOOR, WALL, FRAME, GLASS, ACCENT, LIGHT, LOBBY_FLOOR, LADDER, ROOF, TERMINAL_WALL, TERMINAL_ROOF }
     public static Map<BlockPos,Material> create(BlockPos anchor,int rotation,int style) {
@@ -21,6 +21,13 @@ public final class StructurePlan {
         else if(style==TERMINAL) terminal(out,anchor,rotation);
         else throw new IllegalArgumentException("Unknown structure");
         return out;
+    }
+    /** Final block states used for both ghost and server placement. */
+    public static Map<BlockPos,BlockState> blocks(BlockPos anchor,int rotation,int style) {
+        if(BlueprintPlan.supports(style)) return BlueprintPlan.create(anchor,rotation,style);
+        Map<BlockPos,BlockState> result=new LinkedHashMap<>();
+        create(anchor,rotation,style).forEach((p,m)->result.put(p,state(m,style,rotation)));
+        return result;
     }
     private static void put(Map<BlockPos,Material> out,BlockPos a,int r,int x,int y,int z,Material m) {
         out.put(StationPlan.rotate(a,x,y,z,r),m);

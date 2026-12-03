@@ -14,7 +14,7 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class Network {
-    private static final String VERSION="2";
+    private static final String VERSION="3";
     public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation(StationBuilder.ID,"main"), () -> VERSION, VERSION::equals, VERSION::equals);
     public static void register() { CHANNEL.registerMessage(0, Place.class, Place::encode, Place::decode, Place::handle); }
     public record Place(BlockPos pos, int rotation, int style) {
@@ -25,17 +25,20 @@ public final class Network {
         }
     }
     private static void say(ServerPlayer p,String message) { p.displayClientMessage(Component.literal(message),false); }
-    private static void build(ServerPlayer player, Place request) {
+    static void build(ServerPlayer player, Place request) {
         if (player==null) return;
         if (!player.isCreative() || !(player.getMainHandItem().is(StationBuilder.TOOL.get()) || player.getOffhandItem().is(StationBuilder.TOOL.get()))) {
             say(player,"Строить может только игрок в творческом режиме с предметом в руке."); return;
         }
-        if (request.rotation>3 || request.style>StructurePlan.TERMINAL || request.pos.distToCenterSqr(player.position())>64) { say(player,"Слишком далеко или неверные параметры."); return; }
+        if (request.rotation>3 || request.style>StructurePlan.FACTORY || request.pos.distToCenterSqr(player.position())>64) { say(player,"Слишком далеко или неверные параметры."); return; }
         var level=player.serverLevel();
         // The packet cannot place the anchor in mid-air or outside the player's reach.
         BlockPos below=request.pos.below();
         if (!level.hasChunkAt(below) || level.getBlockState(below).isAir() || !level.mayInteract(player,below)) { say(player,"Наведитесь на существующий блок рядом с вами."); return; }
-        Map<BlockPos,StructurePlan.Material> plan=StructurePlan.create(request.pos,request.rotation,request.style);
+        if (request.style==StructurePlan.FACTORY && !BlueprintPlan.factoryModAvailable()) {
+            say(player,"Для завода нужна версия слесарного мода с конвейером (1.1.0)."); return;
+        }
+        Map<BlockPos,net.minecraft.world.level.block.state.BlockState> plan=StructurePlan.blocks(request.pos,request.rotation,request.style);
         int minX=Integer.MAX_VALUE,minY=Integer.MAX_VALUE,minZ=Integer.MAX_VALUE,maxX=Integer.MIN_VALUE,maxY=Integer.MIN_VALUE,maxZ=Integer.MIN_VALUE;
         for(BlockPos pos : plan.keySet()) {
             minX=Math.min(minX,pos.getX()); minY=Math.min(minY,pos.getY()); minZ=Math.min(minZ,pos.getZ());
@@ -49,7 +52,11 @@ public final class Network {
             AABB cell=new AABB(pos);
             for (LivingEntity entity : living) if (entity.getBoundingBox().intersects(cell)) { say(player,"Игрок или существо находится внутри будущих блоков. Отойди от макета."); return; }
         }
-        for (var entry : plan.entrySet()) level.setBlock(entry.getKey(), StructurePlan.state(entry.getValue(),request.style,request.rotation), 3);
-        say(player, request.style==StructurePlan.TERMINAL || request.style<=1 ? "Постройка готова! Рельсы нужно установить отдельно." : "Дом построен! Лифты пока не установлены.");
+        // First install all states bottom-up without intermediate neighbour physics:
+        // two-block doors and beds cannot be torn apart halfway through placement.
+        var ordered=new java.util.ArrayList<>(plan.entrySet());
+        ordered.sort(java.util.Comparator.comparingInt(e->e.getKey().getY()));
+        for (var entry : ordered) level.setBlock(entry.getKey(), entry.getValue(), 2);
+        say(player, request.style==StructurePlan.TERMINAL || request.style<=1 ? "Постройка готова! Рельсы нужно установить отдельно." : request.style==StructurePlan.GREEN ? "Дом построен! Шахты пустые, лифты не установлены." : "Постройка готова!");
     }
 }
