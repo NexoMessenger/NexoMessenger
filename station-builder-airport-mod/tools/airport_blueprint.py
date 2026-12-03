@@ -22,6 +22,9 @@ def generate():
                 for z in range(z1,z2+1): put(x,y,z,mat)
     # Wide concourse with an underground warehouse; y=0 is the main floor.
     fill(0,110,0,0,0,88,'floor')
+    for x in range(1,110):
+        for z in range(1,88):
+            if x%12==0 or z%12==0: put(x,0,z,'tile_accent')
     fill(5,105,-7,-7,18,58,'basement_floor')
     for y in range(-6,0):
         for x in range(5,106):
@@ -40,7 +43,7 @@ def generate():
     for y in range(1,13):
         for x in range(111):
             for z in (0,88):
-                if z==0 and 51<=x<=59 and y<=4: continue
+                if z==0 and (51<=x<=59 or 12<=x<=15 or 95<=x<=98) and y<=4: continue
                 if z==88 and any(abs(x-c)<=1 for c in (34,46,58,70,82)) and y<=4: continue
                 put(x,y,z,'frame' if x%20 in (0,1) or y in (1,12) else 'glass')
         for z in range(1,88):
@@ -67,6 +70,16 @@ def generate():
         if y<=0: plan.pop((x,0,z),None)
         if y==-5: put(x,-6,z,'basement_floor')
         put(x,y,z,'baggage_'+node.role)
+    # Underground warehouse shelving, pallets and lighting.  None intersects
+    # the conveyors at z=30/50, the chest exits, or the service staircase.
+    for x in (25,45,65,85):
+        for z in (21,54):
+            for dx in range(5):
+                put(x+dx,-6,z,'warehouse_shelf')
+                put(x+dx,-3,z,'warehouse_shelf')
+                if dx%2==0:put(x+dx,-5,z,'warehouse_crate')
+    for x in (12,30,50,70,90,103):
+        for z in (22,38,55):put(x,-1,z,'light')
     # Hanging signs above the two islands; intentionally blank.
     for z in (25,45):
         for x in range(23,83): put(x,7,z,'sign_panel')
@@ -89,12 +102,64 @@ def generate():
         for x in range(3,15):
             for z in range(z0,z0+7):
                 if x in (3,14) or z in (z0,z0+6):put(x,1,z,'claim_belt')
-    # Lights and modest landside street furniture, clear of entrances.
+    # Arrival hall benches and information stands, kept off the carousels.
+    for z in (20,49):
+        for x in range(5,11):put(x,1,z,'seat')
+    for z in (23,38,52):
+        put(16,1,z,'desk');put(16,2,z,'monitor')
+    # Ceiling and small wall lamps.
     for x in (12,32,52,72,92):
         for z in (12,38,60,84): put(x,10,z,'light')
-    fill(0,110,0,0,-10,-1,'pavement')
-    for x in (8,24,76,92):
-        for dx in range(4):put(x+dx,1,-4,'seat')
+    for x in (5,18,92,105):
+        for z in (8,36,63,83): put(x,5,z,'light')
+    # Waiting area furnishings and check-in queue markers: wide circulation
+    # between groups; none is placed on a belt or directly in a doorway.
+    for z in (8,13):
+        for x0 in (26,38,68,80):
+            for x in range(x0,x0+5):put(x,1,z,'seat')
+    for z in (21,41):
+        for x in (24,34,44,54,64,74,84):
+            put(x,1,z,'queue_post');put(x,2,z,'queue_post')
+    for x,z in ((23,18),(87,18),(23,57),(87,57),(9,9),(101,9)):
+        put(x,1,z,'planter');put(x,2,z,'plant')
+    # Low front plaza, access road and marked pedestrian crossing.
+    fill(0,110,0,0,-26,-1,'pavement')
+    fill(0,110,0,0,-26,-18,'road')
+    for x in range(5,106,12):
+        for xx in range(x,x+5):put(xx,0,-23,'road_mark')
+    for z in (-25,-23,-21,-19,-17):
+        for x in range(52,59):put(x,0,z,'road_mark')
+    # A shallow roof at the main entrance and dark name panel.
+    fill(47,63,6,6,-6,-1,'canopy')
+    for x in (47,63):
+        for y in range(1,6):put(x,y,-6,'frame')
+        put(x,6,-6,'light')
+    fill(36,74,7,12,-1,-1,'sign_panel')
+    letters={
+      'А':('010','101','111','101','101'), 'Э':('110','001','011','001','110'),
+      'Р':('110','101','110','100','100'), 'О':('111','101','101','101','111'),
+      'П':('111','101','101','101','101'), 'Т':('111','010','010','010','010')}
+    for i,ch in enumerate('АЭРОПОРТ'):
+        for row,line in enumerate(letters[ch]):
+            for col,digit in enumerate(line):
+                if digit=='1':put(39+i*4+col,11-row,-2,'letter')
+    # Trees, benches, lamps and a simple taxi / bus lay-by along the frontage.
+    for x,z in ((8,-12),(30,-12),(80,-12),(102,-12)):
+        put(x,1,z,'planter')
+        for y in range(2,5):put(x,y,z,'trunk')
+        for dx in (-1,0,1):
+            for dz in (-1,0,1):
+                for y in (5,6):put(x+dx,y,z+dz,'leaf')
+        put(x,7,z,'leaf')
+    for x in (14,32,74,92):
+        for dx in range(4):put(x+dx,1,-5,'seat')
+    for x in (4,24,44,66,86,106):
+        for y in range(1,5):put(x,y,-16,'lamp_post')
+        put(x,5,-16,'light')
+    for x in range(4,15):
+        for z in range(-16,-12):put(x,4,z,'canopy')
+    for x in (4,14):
+        for y in range(1,4):put(x,y,-16,'lamp_post')
     # Validate each planned belt is present at the intended location.
     for p,node in belts.segments.items():
         assert plan[p]=='baggage_'+node.role, (p,plan.get(p),node)
@@ -121,7 +186,7 @@ if __name__=='__main__':
     p,layout=generate()
     out={'status':'draft symbolic only; not an installable mod or Minecraft schematic',
          'description':'Low belts, two registration rows, approximate terminal and basement.',
-         'dimensions':'x=0..110, z=-10..88, y=-7..18',
+         'dimensions':'x=0..110, z=-26..88, y=-7..18',
          'blocks':[[*k,v] for k,v in sorted(p.items())],
          'conveyor_connections':[]}
     # Keep the route graph explicit; this is not a placeable block palette.

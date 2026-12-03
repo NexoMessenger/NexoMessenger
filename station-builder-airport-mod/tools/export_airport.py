@@ -13,6 +13,11 @@ material = {
  'scanner':'light_gray_concrete','security_belt':'black_concrete','detector':'polished_andesite',
  'seat':'blue_concrete','gate_sign':'black_concrete','claim_belt':'black_concrete',
  'light':'sea_lantern','pavement':'smooth_stone','service_stair':'smooth_stone',
+ 'tile_accent':'light_gray_concrete','queue_post':'iron_bars','planter':'stone_bricks',
+ 'plant':'azalea_leaves[persistent=true]','road':'gray_concrete','road_mark':'white_concrete',
+ 'canopy':'light_gray_concrete','letter':'white_concrete','trunk':'oak_log',
+ 'leaf':'oak_leaves[persistent=true]','lamp_post':'stone_brick_wall',
+ 'warehouse_shelf':'iron_block','warehouse_crate':'barrel[facing=up,open=false]',
 }
 palette=[]; indices={}; out=[]
 for pos, symbolic in sorted(blocks.items()):

@@ -145,7 +145,7 @@ public final class StructureGameTests {
     @GameTest(template="test_room",timeoutTicks=400)
     public static void airportPlacesRealBeltBlocks(GameTestHelper h) {
         boolean integration="1".equals(System.getenv("INTEGRATION_WITH_LOCKSMITH"));
-        for(int r=0;r<4;r++) if(StructurePlan.blocks(BlockPos.ZERO,r,StructurePlan.AIRPORT).size()!=32151) throw new IllegalStateException("Airport plan changed size after rotation");
+        for(int r=0;r<4;r++) if(StructurePlan.blocks(BlockPos.ZERO,r,StructurePlan.AIRPORT).size()!=34721) throw new IllegalStateException("Airport plan changed size after rotation");
         if(!integration) {
             if(BlueprintPlan.airportModAvailable()) throw new IllegalStateException("Unexpected baggage mod in standalone test");
             if(!StructurePlan.blocks(BlockPos.ZERO,0,StructurePlan.AIRPORT).get(new BlockPos(27,1,26)).is(Blocks.BARRIER)) throw new IllegalStateException("Missing baggage dependency not marked");
