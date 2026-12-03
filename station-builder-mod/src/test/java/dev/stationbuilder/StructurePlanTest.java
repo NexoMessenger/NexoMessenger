@@ -1,39 +1,46 @@
 package dev.stationbuilder;
 
 import static org.junit.jupiter.api.Assertions.*;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
+/** Pure resource tests; BlockState/Forge registries are tested in GameTestServer. */
 class StructurePlanTest {
-    @Test void designedTowerRotatesStatesAndPreservesRooms() {
-        for(int rotation=0;rotation<4;rotation++) {
-            var p=StructurePlan.blocks(BlockPos.ZERO,rotation,StructurePlan.GREEN);
-            assertEquals(32796,p.size());
-            assertTrue(p.get(StationPlan.rotate(BlockPos.ZERO,2,1,0,rotation)).is(Blocks.BLACK_STAINED_GLASS));
-            var door=p.get(StationPlan.rotate(BlockPos.ZERO,5,5,11,rotation));
-            assertTrue(door.is(Blocks.OAK_DOOR));
-            Direction d=Direction.NORTH;
-            for(int i=0;i<rotation;i++) d=d.getClockWise();
-            assertEquals(d,door.getValue(BlockStateProperties.HORIZONTAL_FACING));
-            assertTrue(p.get(StationPlan.rotate(BlockPos.ZERO,3,5,7,rotation)).is(Blocks.WHITE_BED));
-            assertFalse(p.containsKey(StationPlan.rotate(BlockPos.ZERO,10,5,25,rotation))); // empty lift shaft
+    private static Map<String,String> load(String name) throws Exception {
+        try(var input=StructurePlanTest.class.getResourceAsStream("/assets/station_builder/blueprints/"+name+".json")) {
+            assertNotNull(input); JsonObject obj=JsonParser.parseReader(new InputStreamReader(input,StandardCharsets.UTF_8)).getAsJsonObject();
+            var palette=obj.getAsJsonArray("palette"); var result=new HashMap<String,String>();
+            for(var element:obj.getAsJsonArray("blocks")) {
+                var row=element.getAsJsonArray(); var key=row.get(0).getAsInt()+","+row.get(1).getAsInt()+","+row.get(2).getAsInt();
+                assertNull(result.put(key,palette.get(row.get(3).getAsInt()).getAsString()),"Duplicate position "+key);
+            }
+            return result;
         }
     }
-    @Test void terminalAndOtherPrototypesRetainFootprints() {
-        for(int rot=0;rot<4;rot++) {
-            var p=StructurePlan.blocks(BlockPos.ZERO,rot,StructurePlan.TERMINAL);
-            assertEquals(33853,p.size());
-            for(int z=31;z<141;z++) {
-                assertNotNull(p.get(StationPlan.rotate(BlockPos.ZERO,11,0,z,rot)));
-                assertFalse(p.containsKey(StationPlan.rotate(BlockPos.ZERO,24,0,z,rot)));
-            }
-            assertFalse(p.containsKey(StationPlan.rotate(BlockPos.ZERO,11,0,141,rot)));
-            assertFalse(p.values().stream().anyMatch(v->v.is(Blocks.RAIL)));
-        }
-        assertEquals(36821,StructurePlan.blocks(BlockPos.ZERO,0,StructurePlan.MALL).size());
-        assertEquals(17240,StructurePlan.blocks(BlockPos.ZERO,0,StructurePlan.FACTORY).size());
+    @Test void towerContainsApprovedFloorsAndPairedFurniture() throws Exception {
+        var p=load("green");assertEquals(32796,p.size());
+        assertEquals("minecraft:black_stained_glass",p.get("2,1,0"));
+        assertTrue(p.get("5,5,11").contains("half=lower"));
+        assertTrue(p.get("5,6,11").contains("half=upper"));
+        assertTrue(p.get("3,5,7").contains("part=foot"));
+        assertTrue(p.get("3,5,8").contains("part=head"));
+        assertFalse(p.containsKey("10,5,25"));
+    }
+    @Test void otherPlansHaveCorrectCountsAndPlatformGaps() throws Exception {
+        var p=load("terminal");assertEquals(33853,p.size());
+        for(int z=31;z<141;z++) { assertTrue(p.containsKey("11,0,"+z));assertFalse(p.containsKey("24,0,"+z)); }
+        assertFalse(p.containsKey("11,0,141"));
+        assertFalse(p.values().stream().anyMatch(v->v.contains("rail")));
+        assertEquals(36821,load("mall").size());
+        var factory=load("factory");assertEquals(17240,factory.size());
+        assertTrue(factory.get("48,1,4").startsWith("samosbor_locksmith:terminal"));
+        assertTrue(factory.get("49,1,4").startsWith("samosbor_locksmith:intake"));
+        for(int z=5;z<50;z++) assertTrue(factory.get("49,1,"+z).startsWith("samosbor_locksmith:conveyor"));
+        assertTrue(factory.get("49,1,50").startsWith("minecraft:chest"));
     }
 }
