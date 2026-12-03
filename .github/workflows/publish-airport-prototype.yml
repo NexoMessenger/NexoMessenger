@@ -1,5 +1,8 @@
 name: Publish tested airport prototypes
 on:
+  push:
+    branches: [arena/3ee5823d-nexomessenger]
+    paths: ['.github/workflows/publish-airport-prototype.yml']
   workflow_dispatch:
 permissions:
   contents: write
