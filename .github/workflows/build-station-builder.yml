@@ -74,8 +74,8 @@ jobs:
         working-directory: station-builder-mod
         shell: bash
         run: |
-          mkdir -p run-gametest
-          echo 'eula=true' > run-gametest/eula.txt
+          mkdir -p run-gametest-integration
+          echo 'eula=true' > run-gametest-integration/eula.txt
           if INTEGRATION_WITH_LOCKSMITH=1 timeout 600 ./gradlew runGameTestServer --no-daemon --stacktrace > /tmp/station-integration.log 2>&1; then
             tail -n 80 /tmp/station-integration.log
             grep -Eiq 'All 5 required tests passed' /tmp/station-integration.log

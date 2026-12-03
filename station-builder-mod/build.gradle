@@ -15,7 +15,7 @@ sourceSets {
 minecraft {
     mappings channel: 'official', version: '1.20.1'
     runs { gameTestServer {
-        workingDirectory project.file('run-gametest')
+        workingDirectory project.file(System.getenv('INTEGRATION_WITH_LOCKSMITH') == '1' ? 'run-gametest-integration' : 'run-gametest')
         property 'forge.enabledGameTestNamespaces', 'station_builder'
         mods {
             station_builder { source sourceSets.main }
