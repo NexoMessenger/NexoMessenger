@@ -65,6 +65,7 @@ def generate():
     # Remove the floor only under the downward route so it can pass below it.
     for (x,y,z),node in belts.segments.items():
         if y<=0: plan.pop((x,0,z),None)
+        if y==-5: put(x,-6,z,'basement_floor')
         put(x,y,z,'baggage_'+node.role)
     # Hanging signs above the two islands; intentionally blank.
     for z in (25,45):

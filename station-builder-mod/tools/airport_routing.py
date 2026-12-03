@@ -41,14 +41,15 @@ def design() -> Layout:
         last = collector[-1][0]
         # A room boundary is crossed at each edge, followed by a 6-block drop.
         curtain = (last + direction, 1, z)
-        descent = [(last + direction * (i + 1), 1 - i, z) for i in range(1, 7)]
-        destination = (last + direction * 8, -5, z)
-        path = collector + [curtain] + descent + [destination]
+        descent = [(last + direction * (i + 1), 2 - i, z) for i in range(1, 7)]
+        basement = (last + direction * 8, -5, z)
+        destination = (last + direction * 9, -5, z)
+        path = collector + [curtain] + descent + [basement, destination]
         assert len(path) == len(set(path))
         curtains[row] = curtain; stores[row] = destination
         for i, pos in enumerate(path):
             assert pos not in seg
-            role = 'collector' if i < len(collector) else ('curtain' if pos == curtain else 'storage' if pos == destination else 'slope')
+            role = 'collector' if i < len(collector) else ('curtain' if pos == curtain else 'storage' if pos == destination else 'basement' if pos == basement else 'slope')
             seg[pos] = Segment(path[i+1] if i+1 < len(path) else None, role, row)
         for j, x in enumerate((27, 37, 47, 57, 67, 77), 1):
             feeder = [(x, 1, zz) for zz in range(z-4, z)]

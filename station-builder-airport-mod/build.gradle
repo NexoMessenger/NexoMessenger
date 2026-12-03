@@ -1,0 +1,43 @@
+plugins { id 'eclipse'; id 'idea'; id 'net.minecraftforge.gradle' version '[6.0,6.2)' }
+version = '0.4.0'
+group = 'dev.stationbuilder'
+base { archivesName = 'station_builder' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+// Test-only source set; the constructor JAR never includes the locksmith mod.
+sourceSets {
+    airportIntegration {
+        java.srcDir '../airport-baggage-mod/src/main/java'
+        resources.srcDir '../airport-baggage-mod/src/main/resources'
+        compileClasspath += sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+    locksmithIntegration {
+        java.srcDir '../locksmith-conveyor-mod/src/main/java'
+        resources.srcDir '../locksmith-conveyor-mod/src/main/resources'
+        compileClasspath += sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+}
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    runs { gameTestServer {
+        workingDirectory project.file(System.getenv('INTEGRATION_WITH_LOCKSMITH') == '1' ? 'run-gametest-integration' : 'run-gametest')
+        property 'forge.enabledGameTestNamespaces', 'station_builder'
+        mods {
+            station_builder { source sourceSets.main }
+            if (System.getenv('INTEGRATION_WITH_LOCKSMITH') == '1') {
+                samosbor_locksmith { source sourceSets.locksmithIntegration }
+                airport_baggage { source sourceSets.airportIntegration }
+            }
+        }
+    } }
+}
+repositories { mavenCentral() }
+dependencies {
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.named('test', Test).configure { useJUnitPlatform() }
+tasks.named('jar', Jar).configure { finalizedBy 'reobfJar' }
