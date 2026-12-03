@@ -116,7 +116,10 @@ public final class StructureGameTests {
     }
     @GameTest(template="test_room",timeoutTicks=300)
     public static void factoryPlacesActualMachineryWhenAvailable(GameTestHelper h) {
-        if (!BlueprintPlan.factoryModAvailable()) { h.succeed(); return; }
+        boolean integration = "1".equals(System.getenv("INTEGRATION_WITH_LOCKSMITH"));
+        if (integration && !BlueprintPlan.factoryModAvailable()) throw new IllegalStateException("Integration test did not load the locksmith mod");
+        if (!integration && BlueprintPlan.factoryModAvailable()) throw new IllegalStateException("Standalone test unexpectedly loaded locksmith");
+        if (!integration) { h.succeed(); return; }
         var level=h.getLevel(); var anchor=placeNewBuilding(h,StructurePlan.FACTORY,2000,1);
         h.runAtTickTime(10,()->{
             var lathe=ForgeRegistries.BLOCKS.getValue(new ResourceLocation("samosbor_locksmith","lathe"));
