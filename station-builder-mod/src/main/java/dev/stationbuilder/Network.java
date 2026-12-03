@@ -24,7 +24,11 @@ public final class Network {
             var ctx=supplier.get(); ctx.enqueueWork(() -> build(ctx.getSender(), p)); ctx.setPacketHandled(true);
         }
     }
-    private static void say(ServerPlayer p,String message) { p.displayClientMessage(Component.literal(message),false); }
+    private static void say(ServerPlayer p,String message) {
+        p.displayClientMessage(Component.literal(message),false);
+        if (!(message.startsWith("Постройка готова") || message.startsWith("Дом построен")))
+            com.mojang.logging.LogUtils.getLogger().warn("Builder preflight blocked: {}",message);
+    }
     static void build(ServerPlayer player, Place request) {
         if (player==null) return;
         if (!player.isCreative() || !(player.getMainHandItem().is(StationBuilder.TOOL.get()) || player.getOffhandItem().is(StationBuilder.TOOL.get()))) {

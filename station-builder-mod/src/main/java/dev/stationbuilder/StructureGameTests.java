@@ -39,7 +39,20 @@ public final class StructureGameTests {
             BlockPos glass=StationPlan.rotate(anchor,2,1,0,1);
             BlockPos dl=StationPlan.rotate(anchor,5,5,11,1),du=dl.above();
             BlockPos bed=StationPlan.rotate(anchor,3,5,7,1);
-            if (!level.getBlockState(glass).is(Blocks.BLACK_STAINED_GLASS)) throw new IllegalStateException("Blueprint was not placed");
+            if (!level.getBlockState(glass).is(Blocks.BLACK_STAINED_GLASS)) {
+                String reason="unknown";
+                if (!player.isCreative()) reason="player not creative";
+                else if (!player.getMainHandItem().is(StationBuilder.TOOL.get())) reason="tool not held";
+                else if (anchor.distToCenterSqr(player.position())>64) reason="player too far";
+                else {
+                    for(var entry:plan.entrySet()) {
+                        var p=entry.getKey();
+                        if(level.isOutsideBuildHeight(p) || !level.getWorldBorder().isWithinBounds(p) || !level.hasChunkAt(p)) {reason="not loaded/outside: "+p;break;}
+                        if(!level.mayInteract(player,p) || !level.getBlockState(p).isAir()) {reason="blocked at "+p+": "+level.getBlockState(p);break;}
+                    }
+                }
+                throw new IllegalStateException("Blueprint was not placed: "+reason);
+            }
             if (!level.getBlockState(dl).is(Blocks.OAK_DOOR) || level.getBlockState(dl).getValue(BlockStateProperties.DOUBLE_BLOCK_HALF)!=DoubleBlockHalf.LOWER || !level.getBlockState(du).is(Blocks.OAK_DOOR)) throw new IllegalStateException("Door pair broke");
             if (level.getBlockState(dl).getValue(BlockStateProperties.HORIZONTAL_FACING)!=Direction.EAST) throw new IllegalStateException("Door rotation wrong");
             if (!level.getBlockState(bed).is(Blocks.WHITE_BED) || level.getBlockState(bed).getValue(BlockStateProperties.BED_PART)!=BedPart.FOOT) throw new IllegalStateException("Bed lost");
