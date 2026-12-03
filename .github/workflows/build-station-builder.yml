@@ -29,7 +29,27 @@ jobs:
           cache-dependency-path: station-builder-mod/build.gradle
       - name: Build and unit tests
         working-directory: station-builder-mod
-        run: ./gradlew build --no-daemon --stacktrace
+        shell: bash
+        run: |
+          if ./gradlew build --no-daemon --stacktrace > /tmp/station-builder-build.log 2>&1; then
+            tail -n 45 /tmp/station-builder-build.log
+          else
+            python3 - <<'PYLOG'
+          import re,glob,xml.etree.ElementTree as ET
+          lines=open('/tmp/station-builder-build.log',errors='replace').read().splitlines()
+          indices=[i for i,x in enumerate(lines) if re.search(r'(error:|FAILED|Exception|Caused by:)',x,re.I)]
+          excerpts=[]
+          for i in indices[:25]: excerpts.extend(lines[max(0,i-1):min(len(lines),i+4)])
+          for f in glob.glob('build/test-results/test/*.xml'):
+              try:
+                  root=ET.parse(f).getroot()
+                  for fail in root.iter('failure'): excerpts.append((fail.get('message','')+' '+(fail.text or ''))[:3000])
+              except Exception: pass
+          text='\n'.join(excerpts or lines[-40:])[:16000]
+          print('::error::'+text.replace('%','%25').replace('\r','%0D').replace('\n','%0A'))
+          PYLOG
+            exit 1
+          fi
       - name: Server GameTest
         working-directory: station-builder-mod
         shell: bash
