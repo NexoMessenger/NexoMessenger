@@ -67,6 +67,11 @@ def generate():
     for name,p in belts.counters.items():
         x,y,z=p
         put(x-1,1,z,'desk');put(x-1,2,z,'desk');put(x-1,3,z,'monitor')
+        # A substantial white customer counter beside each low feeder belt.
+        for zz in range(z-1,z+2):
+            put(x-2,1,zz,'desk')
+        put(x-2,2,z,'desk')
+        put(x-1,1,z+1,'desk_trim')
     # Install symbolic conveyor segments; no actual items/transport here.
     # Remove the floor only under the downward route so it can pass below it.
     for (x,y,z),node in belts.segments.items():
@@ -86,14 +91,25 @@ def generate():
     # Hanging signs above the two islands; intentionally blank.
     for z in (25,45):
         for x in range(23,83): put(x,7,z,'sign_panel')
-    # Security area: three separate inspection belts and passenger arches.
+    # Security partition with six open passages, one scanner and one
+    # passenger arch per lane. It is architecture, not working inspection.
+    for x in range(20,91):
+        for y in range(1,6):
+            is_passage=any(a<=x<=b for a,b in ((34,36),(40,42),(48,50),(54,56),(62,64),(68,70)))
+            if is_passage and y<=3: continue
+            put(x,y,60,'security_glass' if y in (2,3,4) else 'frame')
     for x in (35,49,63):
         for z in range(62,68): put(x,1,z,'security_belt')
-        for y in (1,2,3):
-            put(x-1,y,65,'scanner');put(x+1,y,65,'scanner')
-        put(x,3,65,'scanner')
+        for z in (64,65,66):
+            for y in (1,2,3):
+                put(x-1,y,z,'scanner');put(x+1,y,z,'scanner')
+            put(x,3,z,'scanner')
+        # Hanging strips are decorative. They are above, not across, the belt.
+        put(x,2,64,'security_curtain');put(x,2,66,'security_curtain')
         for y in (1,2,3):put(x+5,y,65,'detector')
         put(x+6,3,65,'detector');put(x+7,3,65,'detector')
+        for z in (61,62,63,64,66,67,68):
+            put(x+9,1,z,'queue_post')
     # Waiting area and five gate openings along the far glass wall.
     for z in (73,79):
         for x0 in (26,40,54,68,82):
@@ -107,11 +123,57 @@ def generate():
         for z in range(z0,z0+6): put(14,1,z,'arrival_south')
         for x in range(4,15): put(x,1,z0+6,'arrival_west')
         for z in range(z0+1,z0+7): put(3,1,z,'arrival_north')
+    # Covered gate corridors extend from the five real wall openings, out to
+    # a paved apron. These are walkable exits, not aircraft or teleporters.
+    fill(0,110,0,0,89,115,'apron')
+    for c in (34,46,58,70,82):
+        for z in range(89,107):
+            for x in range(c-2,c+3): put(x,0,z,'gate_floor')
+            for x in (c-2,c+2):
+                for y in range(1,6): put(x,y,z,'frame' if z%5==0 or y==5 else 'security_glass')
+            for x in range(c-2,c+3):put(x,6,z,'canopy')
+        for x in range(c-2,c+3):
+            for y in range(1,6):
+                if c-1<=x<=c+1 and y<=3:continue
+                put(x,y,107,'frame')
+            put(x,6,107,'canopy')
+        for x in range(c-2,c+3):put(x,8,99,'gate_sign')
+    for c in (34,46,58,70,82):
+        for z in (110,112,114):
+            for x in range(c-1,c+2):put(x,0,z,'apron_mark')
+    for x in (11,23,93,105):
+        for y in range(1,6):put(x,y,110,'lamp_post')
+        put(x,6,110,'light')
     # Arrival hall benches and information stands, kept off the carousels.
     for z in (20,49):
         for x in range(5,11):put(x,1,z,'seat')
     for z in (23,38,52):
         put(16,1,z,'desk');put(16,2,z,'monitor')
+    # Small food counter and seating, in the landside side hall. All signs,
+    # food and tills are architectural, not trading interfaces.
+    for z in range(8,24):
+        for y in range(1,5):
+            if 14<=z<=17 and y<=3:continue
+            put(94,y,z,'frame' if z in (8,23) else 'security_glass')
+    for x in range(95,108):
+        put(x,1,20,'desk_trim');put(x,2,20,'desk')
+    for x in (97,101,105):
+        put(x,1,12,'cafe_table')
+        put(x,1,10,'seat');put(x,1,14,'seat')
+    for x in range(96,107):put(x,5,20,'sign_panel')
+    # Two simple washroom cubicles with a common entrance from the side hall.
+    for z in range(35,50):
+        for y in range(1,5):
+            if 39<=z<=41 and y<=3:continue
+            put(94,y,z,'frame')
+            put(108,y,z,'frame')
+    for x in range(94,109):
+        for y in range(1,5):
+            put(x,y,35,'frame');put(x,y,49,'frame')
+    for z in range(43,49):
+        for y in range(1,4):put(101,y,z,'partition')
+    for x in (97,104):
+        put(x,1,47,'desk');put(x,2,47,'light')
     # Ceiling and small wall lamps.
     for x in (12,32,52,72,92):
         for z in (12,38,60,84): put(x,10,z,'light')
@@ -134,6 +196,22 @@ def generate():
         for xx in range(x,x+5):put(xx,0,-23,'road_mark')
     for z in (-25,-23,-21,-19,-17):
         for x in range(52,59):put(x,0,z,'road_mark')
+    # Side entrance canopies, facade bands and a projecting main canopy.
+    for x in range(1,110):
+        for y in (6,11):put(x,y,0,'facade_band')
+    for xa,xb in ((9,18),(92,101)):
+        for x in range(xa,xb+1):
+            for z in range(-4,0):put(x,5,z,'canopy')
+        for x in (xa,xb):
+            for y in range(1,5):put(x,y,-4,'frame')
+            put(x,5,-4,'light')
+    # Sweeping dark arches over the large front glass bays, echoing the
+    # reference terminal's curved facade. The middle name panel remains clear.
+    for centre in (10,30,50,70,90):
+        for x in range(centre-10,centre+11):
+            if not 0<=x<=110 or 36<=x<=74:continue
+            y=6+round(4*math.sqrt(max(0,1-((x-centre)/10)**2)))
+            put(x,y,-1,'facade_dark');put(x,y+1,-1,'facade_dark')
     # A shallow roof at the main entrance and dark name panel.
     fill(47,63,6,6,-6,-1,'canopy')
     for x in (47,63):
@@ -148,6 +226,15 @@ def generate():
         for row,line in enumerate(letters[ch]):
             for col,digit in enumerate(line):
                 if digit=='1':put(39+i*4+col,11-row,-2,'letter')
+    # Free-standing place name on the roofline, made of ordinary blocks;
+    # this is not the airport's trademark graphic or copied texture.
+    roofletters={'Д':('011','101','101','111','101'), 'О':('111','101','101','101','111'),
+                 'М':('101','111','111','101','101'), 'Е':('111','100','110','100','111'),
+                 'В':('110','101','110','101','110')}
+    for i,ch in enumerate('ДОМОДЕДОВО'):
+        for row,line in enumerate(roofletters[ch]):
+            for col,digit in enumerate(line):
+                if digit=='1':put(35+i*4+col,17-row,0,'airport_name')
     # Trees, benches, lamps and a simple taxi / bus lay-by along the frontage.
     for x,z in ((8,-12),(30,-12),(80,-12),(102,-12)):
         put(x,1,z,'planter')
@@ -187,6 +274,8 @@ def generate():
     destinations=[(55,0),(30,62),(34,88),(46,88),(58,88),(70,88),(82,88),(10,14),(2,28),(16,28)]
     destinations += [(x,z-5) for z in (30,50) for x in (27,37,47,57,67,77)]
     destinations += [(x+6,65) for x in (35,49,63)]
+    destinations += [(x,110) for x in (34,46,58,70,82)]
+    destinations += [(95,15),(95,40)]
     for target in destinations:
         assert target in seen, ('blocked pedestrian route',target)
     # Headroom and traversable staircase steps, including the final warehouse floor.
@@ -201,7 +290,7 @@ if __name__=='__main__':
     p,layout=generate()
     out={'status':'draft symbolic only; not an installable mod or Minecraft schematic',
          'description':'Low belts, two registration rows, approximate terminal and basement.',
-         'dimensions':'x=0..110, z=-26..88, y=-7..18',
+         'dimensions':'x=0..110, z=-26..115, y=-7..18',
          'blocks':[[*k,v] for k,v in sorted(p.items())],
          'conveyor_connections':[]}
     # Keep the route graph explicit; this is not a placeable block palette.

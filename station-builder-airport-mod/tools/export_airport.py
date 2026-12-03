@@ -18,6 +18,10 @@ material = {
  'canopy':'light_gray_concrete','letter':'white_concrete','trunk':'oak_log',
  'leaf':'oak_leaves[persistent=true]','lamp_post':'stone_brick_wall',
  'warehouse_shelf':'iron_block','warehouse_crate':'barrel[facing=up,open=false]',
+ 'desk_trim':'light_gray_concrete','security_glass':'light_blue_stained_glass',
+ 'security_curtain':'black_stained_glass','apron':'gray_concrete','gate_floor':'smooth_quartz',
+ 'apron_mark':'white_concrete','cafe_table':'spruce_planks','facade_band':'cyan_concrete',
+ 'facade_dark':'black_concrete','airport_name':'blue_concrete',
 }
 palette=[]; indices={}; out=[]
 for pos, symbolic in sorted(blocks.items()):

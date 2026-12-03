@@ -97,7 +97,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import zipfile
-          with zipfile.ZipFile('station-builder-airport-mod/build/libs/station_builder-0.4.0.jar') as z:
+          with zipfile.ZipFile('station-builder-airport-mod/build/libs/station_builder-0.5.0.jar') as z:
               for name in ['META-INF/mods.toml','dev/stationbuilder/StationBuilder.class','dev/stationbuilder/ClientState.class','assets/station_builder/textures/gui/classic.png','assets/station_builder/textures/gui/modern.png','assets/station_builder/blueprints/green.json','assets/station_builder/blueprints/terminal.json','assets/station_builder/blueprints/mall.json','assets/station_builder/blueprints/factory.json','assets/station_builder/blueprints/airport.json']:
                   assert name in z.namelist(), name
               assert z.testzip() is None
@@ -105,5 +105,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: airport-builder-prototype
-          path: station-builder-airport-mod/build/libs/station_builder-0.4.0.jar
+          path: station-builder-airport-mod/build/libs/station_builder-0.5.0.jar
           if-no-files-found: error

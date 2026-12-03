@@ -145,7 +145,7 @@ public final class StructureGameTests {
     @GameTest(template="test_room",timeoutTicks=400)
     public static void airportPlacesRealBeltBlocks(GameTestHelper h) {
         boolean integration="1".equals(System.getenv("INTEGRATION_WITH_LOCKSMITH"));
-        for(int r=0;r<4;r++) if(StructurePlan.blocks(BlockPos.ZERO,r,StructurePlan.AIRPORT).size()!=34643) throw new IllegalStateException("Airport plan changed size after rotation");
+        for(int r=0;r<4;r++) if(StructurePlan.blocks(BlockPos.ZERO,r,StructurePlan.AIRPORT).size()!=40233) throw new IllegalStateException("Airport plan changed size after rotation");
         if(!integration) {
             if(BlueprintPlan.airportModAvailable()) throw new IllegalStateException("Unexpected baggage mod in standalone test");
             if(!StructurePlan.blocks(BlockPos.ZERO,0,StructurePlan.AIRPORT).get(new BlockPos(27,1,26)).is(Blocks.BARRIER)) throw new IllegalStateException("Missing baggage dependency not marked");
@@ -167,6 +167,13 @@ public final class StructureGameTests {
             if(!level.getBlockState(c).is(curtain) || level.getBlockEntity(c)==null) throw new IllegalStateException("Missing curtain");
             if(!level.getBlockState(r).is(ramp) || level.getBlockEntity(r)==null) throw new IllegalStateException("Missing slope");
             if(!level.getBlockState(storage).is(Blocks.CHEST) || level.getBlockEntity(storage)==null) throw new IllegalStateException("Missing basement storage");
+            for(int gate:new int[]{34,46,58,70,82}) {
+                var entry=StationPlan.rotate(anchor,gate,1,88,1);
+                var exit=StationPlan.rotate(anchor,gate,1,107,1);
+                var roof=StationPlan.rotate(anchor,gate,6,99,1);
+                var floor=StationPlan.rotate(anchor,gate,0,110,1);
+                if(!level.getBlockState(entry).isAir() || !level.getBlockState(exit).isAir() || level.getBlockState(roof).isAir() || level.getBlockState(floor).isAir()) throw new IllegalStateException("Gate corridor missing or blocked at "+gate);
+            }
             h.succeed();
         });
     }

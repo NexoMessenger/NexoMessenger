@@ -32,7 +32,7 @@ class BlueprintTest(unittest.TestCase):
             self.assertEqual(end,start);self.assertEqual(len(seen),34)
     def test_generated_layout_and_export_match_count(self):
         blocks,layout=generate()
-        self.assertEqual(len(blocks),34643)
+        self.assertEqual(len(blocks),40233)
         self.assertEqual(len(layout.counters),12)
 
 if __name__=='__main__':unittest.main()

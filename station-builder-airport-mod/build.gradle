@@ -1,5 +1,5 @@
 plugins { id 'eclipse'; id 'idea'; id 'net.minecraftforge.gradle' version '[6.0,6.2)' }
-version = '0.4.0'
+version = '0.5.0'
 group = 'dev.stationbuilder'
 base { archivesName = 'station_builder' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
