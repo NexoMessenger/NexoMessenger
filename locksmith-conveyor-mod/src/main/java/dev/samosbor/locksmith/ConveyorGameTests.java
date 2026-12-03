@@ -3,6 +3,12 @@ package dev.samosbor.locksmith;
 import dev.samosbor.locksmith.block.ConveyorBlock;
 import dev.samosbor.locksmith.blockentity.ConveyorBlockEntity;
 import dev.samosbor.locksmith.registry.ModBlocks;
+import dev.samosbor.locksmith.order.TerminalChatService;
+import dev.samosbor.locksmith.order.LocksmithSavedData;
+import net.minecraftforge.common.util.FakePlayerFactory;
+import com.mojang.authlib.GameProfile;
+import java.util.Random;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -70,4 +76,32 @@ public final class ConveyorGameTests {
         if (!belt(h,0).accept(new ItemStack(Items.DIAMOND))) throw new IllegalStateException("Could not enqueue");
         h.runAtTickTime(70,()->{ if (belt(h,0).isEmpty() || !belt(h,1).isEmpty()) throw new IllegalStateException("Wrong-way belt accepted payload"); h.succeed(); });
     }
+    @GameTest(template="test_room",timeoutTicks=160)
+    public static void terminalCommandSubmitsExactlyOnce(GameTestHelper h) {
+        prepare(h);
+        var level=h.getLevel();
+        BlockPos terminalPos=pos(h,0).relative(Direction.NORTH);
+        level.setBlock(terminalPos,ModBlocks.TERMINAL.get().defaultBlockState(),3);
+        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"ConveyorTest"));
+        player.setPos(terminalPos.getX()+.5,terminalPos.getY(),terminalPos.getZ()+.5);
+        var saved=LocksmithSavedData.get(level.getServer());
+        var state=saved.getOrCreatePlayer(player.getUUID());
+        var order=state.ensureAndGetOffers(new Random(44)).get(0);
+        long ticket=saved.issueNextTicketId();
+        if (!state.takeOrder(order,ticket,new Random(44))) throw new IllegalStateException("Failed to create order");
+        player.getInventory().setItem(0,order.createCraftedStack(ticket));
+        TerminalChatService.bindTerminal(player,terminalPos);
+        // The same server command executed by the clickable chat button.
+        level.getServer().getCommands().performPrefixedCommand(player.createCommandSourceStack(),"locksmith_terminal submit");
+        if (state.hasActiveOrder() || belt(h,0).isEmpty()) throw new IllegalStateException("Terminal did not queue order");
+        if (!order.matchesTicketStack(belt(h,0).getPayload(),ticket)) throw new IllegalStateException("Ticket data lost");
+        if (!player.getInventory().contains(new ItemStack(Items.EMERALD))) throw new IllegalStateException("Reward missing");
+        level.getServer().getCommands().performPrefixedCommand(player.createCommandSourceStack(),"locksmith_terminal submit");
+        if (state.getCompletedCount()!=1 || belt(h,0).getPayload().getCount()!=1) throw new IllegalStateException("Double submit");
+        h.runAtTickTime(100,()->{
+            if (!order.matchesTicketStack(chest(h).getItem(0),ticket)) throw new IllegalStateException("Submitted order did not reach storage");
+            h.succeed();
+        });
+    }
+
 }
