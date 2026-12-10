@@ -1,9 +1,13 @@
 // Интерфейс: HUD, инвентарь (удержание → зелёный круг → перенос; перетаскивание),
 // крафт, панель строительства, меню, тосты.
 
+import * as THREE from 'three';
 import { ITEMS, RECIPES, HOTBAR_SIZE } from '../shared/items.js';
 import { countItem } from '../shared/inventory.js';
 import { BUILD_GRADES, buildGradeIndex, FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT } from '../shared/build.js';
+import { createPlayerModel } from './remote.js';
+
+const QUICK_CRAFT_RECIPES = ['r_hatchet', 'r_pickaxe', 'r_spear', 'r_bow', 'r_arrow', 'r_build_plan'];
 
 const HOLD_MS = window.__HOLD_MS || 550; // длительность зелёного круга (тестовый хук)
 const RING_C = 2 * Math.PI * 19; // длина окружности кольца действия
@@ -69,11 +73,18 @@ export class UI {
     this.radialCenterEl = this.$('radial-center');
     this.selSlot = 0;
     this._flashTimer = 0;
+    this.avatarScene = null;
+    this.avatarCamera = null;
+    this.avatarRenderer = null;
+    this.avatarModel = null;
+    this.avatarYaw = 0;
+    this.avatarDrag = null;
 
     this._bindMenu();
     this._bindHudButtons();
     this._bindBuildWheel();
     this._bindTabs();
+    this._bindAvatarPreview();
     this.$('btn-respawn').addEventListener('click', () => this.api.respawn());
   }
 
@@ -88,6 +99,12 @@ export class UI {
     this.$('food-fill').style.width = food + '%';
     this.$('food-num').textContent = food;
     this.$('food-fill').style.opacity = food <= 25 ? '.55' : '1';
+    const invHpFill = this.$('inv-hp-fill');
+    const invFoodFill = this.$('inv-food-fill');
+    if (invHpFill) invHpFill.style.width = hp + '%';
+    if (invFoodFill) invFoodFill.style.width = food + '%';
+    if (this.$('inv-hp-num')) this.$('inv-hp-num').textContent = hp;
+    if (this.$('inv-food-num')) this.$('inv-food-num').textContent = food;
   }
 
   damageFlash() {
@@ -139,6 +156,7 @@ export class UI {
   setSel(slot) {
     this.selSlot = slot | 0;
     this.renderHotbar();
+    if (this.isInvOpen()) this.renderInv();
   }
 
   // ================= МЕНЮ =================
@@ -437,24 +455,132 @@ export class UI {
   }
 
   // ================= ИНВЕНТАРЬ =================
+  _bindAvatarPreview() {
+    const canvas = this.$('inventory-avatar-canvas');
+    if (!canvas) return;
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.avatarDrag = { x: e.clientX, yaw: this.avatarYaw, pointerId: e.pointerId };
+      canvas.setPointerCapture?.(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!this.avatarDrag || this.avatarDrag.pointerId !== e.pointerId) return;
+      this.avatarYaw = this.avatarDrag.yaw + (e.clientX - this.avatarDrag.x) * 0.012;
+      if (this.avatarModel) this.avatarModel.rotation.y = this.avatarYaw;
+      this._renderAvatarPreview();
+    });
+    const stopDrag = (e) => {
+      if (this.avatarDrag?.pointerId === e.pointerId) this.avatarDrag = null;
+    };
+    canvas.addEventListener('pointerup', stopDrag);
+    canvas.addEventListener('pointercancel', stopDrag);
+    window.addEventListener('resize', () => {
+      if (this.isInvOpen() && !this.$('inv-section').classList.contains('hidden')) this._renderAvatarPreview();
+    });
+  }
+
+  _ensureAvatarPreview() {
+    if (this.avatarRenderer) return true;
+    const canvas = this.$('inventory-avatar-canvas');
+    if (!canvas) return false;
+    try {
+      const renderer = new THREE.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        powerPreference: 'low-power',
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setClearColor(0x000000, 0);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+
+      const scene = new THREE.Scene();
+      scene.add(new THREE.HemisphereLight(0xe8eff0, 0x49443e, 2.1));
+      const key = new THREE.DirectionalLight(0xffedda, 2.2);
+      key.position.set(-2.5, 4, -3.5);
+      scene.add(key);
+      const fill = new THREE.DirectionalLight(0xa8c4ce, 0.9);
+      fill.position.set(2.5, 2.5, 2.5);
+      scene.add(fill);
+
+      const model = createPlayerModel('local-player');
+      const bounds = new THREE.Box3().setFromObject(model);
+      const center = bounds.getCenter(new THREE.Vector3());
+      model.position.set(-center.x, -bounds.min.y, -center.z);
+      model.rotation.y = this.avatarYaw;
+      scene.add(model);
+
+      const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 20);
+      camera.position.set(0, 1.02, -4.2);
+      camera.lookAt(0, 0.62, 0);
+
+      this.avatarRenderer = renderer;
+      this.avatarScene = scene;
+      this.avatarCamera = camera;
+      this.avatarModel = model;
+      return true;
+    } catch (error) {
+      console.warn('Не удалось создать 3D-превью персонажа в инвентаре', error);
+      this.$('inv-avatar-stage')?.classList.add('avatar-unavailable');
+      return false;
+    }
+  }
+
+  _renderAvatarPreview() {
+    if (!this.isInvOpen() || this.$('inv-section').classList.contains('hidden')) return;
+    const canvas = this.$('inventory-avatar-canvas');
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2 || !this._ensureAvatarPreview()) return;
+    this.avatarRenderer.setSize(rect.width, rect.height, false);
+    this.avatarCamera.aspect = Math.max(rect.width / rect.height, 0.3);
+    this.avatarCamera.updateProjectionMatrix();
+    this.avatarRenderer.render(this.avatarScene, this.avatarCamera);
+  }
+
+  _updateInventoryPlayerName() {
+    const label = this.$('inv-player-name');
+    if (!label) return;
+    let name = 'Выживший';
+    try { name = localStorage.getItem('kust_name') || name; } catch {}
+    label.textContent = name.slice(0, 16);
+  }
+
   _bindTabs() {
-    this.invOverlay.querySelectorAll('.tab').forEach(t => {
+    this.invOverlay.querySelectorAll('[data-tab]').forEach(t => {
       t.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
         e.stopPropagation();
-        this.invOverlay.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
-        t.classList.add('active');
         const craft = t.dataset.tab === 'craft';
+        this.invOverlay.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', (x.dataset.tab === 'craft') === craft));
+        this.$('quick-craft-more').classList.toggle('active', craft && t.id === 'quick-craft-more');
         this.$('craft-section').classList.toggle('hidden', !craft);
         this.$('inv-section').classList.toggle('hidden', craft);
+        this.$('inv-panel').classList.toggle('crafting', craft);
         if (craft) this.renderCraft();
+        else {
+          this.renderQuickCraft();
+          this._renderAvatarPreview();
+        }
       });
     });
   }
 
   toggleInv() { if (this.invOverlay.classList.contains('hidden')) this.openInv(); else this.closeInv(); }
-  openInv() { this.closeBuildWheel(); this.invOverlay.classList.remove('hidden'); this.renderInv(); this.renderCraft(); }
+  openInv() {
+    this.closeBuildWheel();
+    this.invOverlay.classList.remove('hidden');
+    document.body.classList.add('inventory-open');
+    this._updateInventoryPlayerName();
+    this.renderInv();
+    this.renderQuickCraft();
+    this.renderCraft();
+    requestAnimationFrame(() => this._renderAvatarPreview());
+  }
   closeInv() {
     this.invOverlay.classList.add('hidden');
+    document.body.classList.remove('inventory-open');
     this.cancelAllHolds();
     document.getElementById('inv-panel').classList.remove('with-box');
     if (this.boxId) {
@@ -468,7 +594,10 @@ export class UI {
   setInv(slots) {
     this.inv = slots;
     this.renderHotbar();
-    if (this.isInvOpen()) this.renderInv();
+    if (this.isInvOpen()) {
+      this.renderInv();
+      this.renderQuickCraft();
+    }
     this.renderBuildBar();
     if (!this.$('craft-section').classList.contains('hidden')) this.renderCraft();
   }
@@ -496,7 +625,19 @@ export class UI {
   renderInv() {
     const g = this.$('inv-grid');
     g.innerHTML = '';
-    this.inv.forEach((s, i) => g.appendChild(this._slotEl(s, 'inv', i)));
+    const hotbarSize = Math.min(HOTBAR_SIZE, this.inv.length);
+    const order = [
+      ...Array.from({ length: this.inv.length - hotbarSize }, (_, i) => i + hotbarSize),
+      ...Array.from({ length: hotbarSize }, (_, i) => i),
+    ];
+    for (const i of order) {
+      const el = this._slotEl(this.inv[i], 'inv', i);
+      if (i < hotbarSize) el.classList.add('hotbar-slot');
+      if (i === this.selSlot) el.classList.add('selected-inventory');
+      g.appendChild(el);
+    }
+    const occupied = this.inv.reduce((n, slot) => n + (slot ? 1 : 0), 0);
+    this.$('inv-slot-count').textContent = `${occupied} / ${this.inv.length}`;
     this.renderBox();
     this._bindSlotEvents(this.$('inv-grid'));
     this._bindSlotEvents(this.$('box-grid'));
@@ -687,6 +828,34 @@ export class UI {
   cancelAllHolds() {
     this.queue = [];
     this._updateQueueBadges();
+  }
+
+  renderQuickCraft() {
+    const grid = this.$('quick-craft-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    for (const id of QUICK_CRAFT_RECIPES) {
+      const recipe = RECIPES.find(r => r.id === id);
+      if (!recipe) continue;
+      const output = ITEMS[recipe.out.id];
+      if (!output) continue;
+      const canCraft = recipe.cost.every(c => countItem(this.inv, c.id) >= c.count);
+      const costLabel = recipe.cost.map(c => `${c.count} ${ITEMS[c.id]?.name || c.id}`).join(' · ');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'quick-craft-item' + (canCraft ? '' : ' unavailable');
+      button.dataset.recipe = recipe.id;
+      button.disabled = !canCraft;
+      button.title = `${output.name}${recipe.out.count > 1 ? ` ×${recipe.out.count}` : ''} · ${costLabel}`;
+      button.setAttribute('aria-label', `${canCraft ? 'Создать' : 'Не хватает ресурсов'}: ${button.title}`);
+      button.innerHTML = `${iconFor(recipe.out.id)}${recipe.out.count > 1 ? `<span class="quick-craft-count">×${recipe.out.count}</span>` : ''}`;
+      button.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!button.disabled) this.api.craft(recipe.id);
+      });
+      grid.appendChild(button);
+    }
   }
 
   // ================= КРАФТ =================

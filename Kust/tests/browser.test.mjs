@@ -281,6 +281,23 @@ async function offlineSuite() {
     await sleep(300);
     const invOpen = await page.$eval('#inv-overlay', el => !el.classList.contains('hidden'));
     check(invOpen, 'инвентарь открывается (KeyI)');
+    const inventoryLayout = await page.evaluate(() => {
+      const avatar = document.getElementById('inventory-avatar-canvas');
+      return {
+        avatarVisible: !!avatar && avatar.getBoundingClientRect().width > 0 && avatar.getBoundingClientRect().height > 0,
+        avatarRendered: !!avatar && avatar.width > 0 && avatar.height > 0,
+        inventorySlots: document.querySelectorAll('#inv-grid .slot').length,
+        quickCraftItems: document.querySelectorAll('#quick-craft-grid .quick-craft-item').length,
+      };
+    });
+    check(inventoryLayout.avatarVisible && inventoryLayout.avatarRendered, 'в инвентаре показана 3D-модель игрока');
+    check(inventoryLayout.inventorySlots === 24 && inventoryLayout.quickCraftItems === 6, 'видны 24 слота и шесть быстрых рецептов');
+    const quickCraftReady = await page.$eval('#quick-craft-grid [data-recipe="r_build_plan"]', el => !el.disabled);
+    check(quickCraftReady, 'быстрый крафт активируется при наличии ресурсов');
+    await page.$eval('#quick-craft-grid [data-recipe="r_build_plan"]', el => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    await sleep(400);
+    st = await page.evaluate(() => window.__KUST__.state);
+    check(invCount(st, 'build_plan') >= 1, 'предмет создаётся прямо из панели быстрого крафта');
     await shot(page, '12-inventory.png');
 
     await page.evaluate(() => {
