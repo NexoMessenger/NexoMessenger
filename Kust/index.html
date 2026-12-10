@@ -112,6 +112,7 @@
             <section id="inv-avatar-card" aria-label="Персонаж игрока">
               <div id="inv-avatar-stage">
                 <canvas id="inventory-avatar-canvas" role="img" aria-label="Модель персонажа Kust"></canvas>
+                <button id="inv-wear-button" class="hidden" type="button">НАДЕТЬ</button>
                 <div class="inv-avatar-ground" aria-hidden="true"></div>
               </div>
               <span id="inv-player-name">Выживший</span>
@@ -126,14 +127,14 @@
                   <div class="inv-stat-meter"><span id="inv-food-fill"></span></div>
                   <span class="inv-stat-icon" aria-hidden="true">✣</span>
                 </div>
-                <div class="inv-stat-row comfort" title="Комфорт — визуальный индикатор">
-                  <span class="inv-stat-value">50%</span>
-                  <div class="inv-stat-meter"><span style="width: 50%"></span></div>
+                <div class="inv-stat-row comfort" title="Комфорт костюма">
+                  <span class="inv-stat-value" id="inv-comfort-num">50%</span>
+                  <div class="inv-stat-meter"><span id="inv-comfort-fill" style="width: 50%"></span></div>
                   <span class="inv-stat-icon" aria-hidden="true">❄</span>
                 </div>
-                <div class="inv-stat-row protection" title="Защита — визуальный индикатор">
-                  <span class="inv-stat-value">0%</span>
-                  <div class="inv-stat-meter"><span style="width: 0%"></span></div>
+                <div class="inv-stat-row protection" title="Снижение урона от экипировки">
+                  <span class="inv-stat-value" id="inv-protection-num">0%</span>
+                  <div class="inv-stat-meter"><span id="inv-protection-fill" style="width: 0%"></span></div>
                   <span class="inv-stat-icon" aria-hidden="true">⬡</span>
                 </div>
               </div>

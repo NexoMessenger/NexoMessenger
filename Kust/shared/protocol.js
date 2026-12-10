@@ -7,6 +7,7 @@ export const C = {
   MINE: 'mine',         // { id }  — один удар по объекту
   TRANSFER: 'transfer', // { from, to, fromSlot, toSlot }  from/to: 'inv' | 'box:<id>'
   CRAFT: 'craft',       // { recipe }
+  EQUIP: 'equip',       // { slot } to wear; { unequip:true } to remove a suit
   PLACE: 'place',       // { item, i, j, edge, level, onCell }
   DOOR: 'door',         // { buildId }
   BOX_GET: 'boxGet',    // { buildId }
@@ -24,6 +25,8 @@ export const S = {
   PLAYER_JOIN: 'pjoin', // { pid, name, pos }
   PLAYER_LEAVE: 'pleave',// { pid }
   PLAYER_MOVE: 'pmove', // { pid, p, r }
+  PLAYER_GEAR: 'pgear', // { pid, equipment } appearance change of another player
+  EQUIPMENT: 'equipment', // { equipment } authoritative suit state of this player
   NODE: 'node',         // { id, hp, gone }  (изменение объекта мира)
   INV: 'inv',           // { slots }  — авторитетный инвентарь игрока
   BOX: 'box',           // { id, slots }

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
+import { CHARACTER_APPEARANCES, CHARACTER_MODEL_FILES } from '../src/character-models.js';
 import { createPlayerModel, yawFromDirection } from '../src/remote.js';
 import { ITEM_MODEL_IDS, createItemModel, ViewModel } from '../src/viewmodel.js';
 import { itemIconIds, iconFor } from '../src/item-icons.js';
@@ -18,6 +20,63 @@ function disposeModel(model) {
   for (const geometry of geometries) geometry.dispose();
   for (const material of materials) material.dispose();
 }
+
+function readGlbJson(file) {
+  const data = readFileSync(new URL(`../public/models/${file}`, import.meta.url));
+  assert.equal(data.toString('ascii', 0, 4), 'glTF', `${file} has a GLB magic header`);
+  assert.equal(data.readUInt32LE(4), 2, `${file} uses GLB 2.0`);
+  assert.equal(data.readUInt32LE(8), data.length, `${file} declares its complete byte length`);
+  let offset = 12;
+  while (offset + 8 <= data.length) {
+    const size = data.readUInt32LE(offset);
+    const type = data.toString('ascii', offset + 4, offset + 8);
+    offset += 8;
+    if (type === 'JSON') return JSON.parse(data.toString('utf8', offset, offset + size));
+    offset += size;
+  }
+  throw new Error(`${file} has no JSON chunk`);
+}
+
+test('all supplied GLBs are valid and the animated outfits share a compatible rig', () => {
+  assert.equal(CHARACTER_MODEL_FILES.length, 6);
+  assert.equal(new Set(CHARACTER_MODEL_FILES).size, CHARACTER_MODEL_FILES.length);
+  const rigs = [];
+
+  for (const [appearance, files] of Object.entries(CHARACTER_APPEARANCES)) {
+    assert.ok(files.label, `${appearance} has a visible label`);
+    const preview = readGlbJson(files.preview);
+    assert.equal(preview.meshes?.length, 1, `${appearance} preview contains its mesh`);
+    assert.deepEqual(preview.skins || [], [], `${appearance} preview is the supplied static model`);
+    assert.deepEqual(preview.animations || [], [], `${appearance} preview does not pretend to be animated`);
+
+    const animated = readGlbJson(files.animated);
+    assert.equal(animated.meshes?.length, 1, `${appearance} animated model contains its mesh`);
+    assert.equal(animated.skins?.length, 1, `${appearance} has one skeletal rig`);
+    const skin = animated.skins[0];
+    assert.equal(skin.joints.length, 24, `${appearance} has the checked 24-joint skeleton`);
+    const names = new Map(animated.nodes.map((node, index) => [index, node.name]));
+    const jointNames = new Set(skin.joints.map(index => names.get(index)));
+    const clips = new Set(animated.animations.map(animation => animation.name.toLowerCase()));
+    assert.ok(clips.has('running'), `${appearance} includes a running clip`);
+    assert.ok(clips.has('walking'), `${appearance} includes a walking clip`);
+    for (const animation of animated.animations) {
+      for (const channel of animation.channels) {
+        const target = names.get(channel.target.node);
+        assert.ok(jointNames.has(target), `${appearance}/${animation.name} targets rig joint ${target}`);
+      }
+    }
+
+    const parentByIndex = new Map();
+    animated.nodes.forEach((node, parent) => {
+      for (const child of node.children || []) parentByIndex.set(child, parent);
+    });
+    rigs.push(skin.joints.map(index => [names.get(index), names.get(parentByIndex.get(index)) || null])
+      .sort((a, b) => a[0].localeCompare(b[0])));
+  }
+
+  assert.deepEqual(rigs[1], rigs[0], 'Hazmat rig hierarchy matches Survivor');
+  assert.deepEqual(rigs[2], rigs[0], 'Metal Armor rig hierarchy matches Survivor');
+});
 
 test('player avatar has a complete, correctly proportioned 3D silhouette', () => {
   const avatar = createPlayerModel('avatar-test');

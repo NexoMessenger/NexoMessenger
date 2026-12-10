@@ -155,6 +155,10 @@ const MAT = {
   brass: new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.4, metalness: 0.7, flatShading: true }),
   sulfur: new THREE.MeshStandardMaterial({ color: 0xd9b64a, roughness: 0.85, flatShading: true }),
   iron: new THREE.MeshStandardMaterial({ color: 0xb06a3a, roughness: 0.85, flatShading: true }),
+  hazmat: new THREE.MeshStandardMaterial({ color: 0xd1ae34, roughness: 0.82, flatShading: true }),
+  hazmatBlue: new THREE.MeshStandardMaterial({ color: 0x397a9a, roughness: 0.8, flatShading: true }),
+  armorCloth: new THREE.MeshStandardMaterial({ color: 0x803c35, roughness: 0.94, flatShading: true }),
+  armorPlate: new THREE.MeshStandardMaterial({ color: 0x737e83, roughness: 0.42, metalness: 0.55, flatShading: true }),
   rock: new THREE.MeshStandardMaterial({ color: 0x8d8d88, roughness: 0.9, flatShading: true }),
 };
 
@@ -567,6 +571,42 @@ function hqMetalModel() {
   return addHeldArm(g, [0, -.1, .02]);
 }
 
+function suitItemModel(armor = false) {
+  const g = new THREE.Group();
+  const cloth = armor ? MAT.armorCloth : MAT.hazmat;
+  const legs = armor ? MAT.gunDark : MAT.hazmat;
+  addBox(g, cloth, [.28, .32, .16], [0, .13, 0]);
+  addBox(g, cloth, [.085, .25, .09], [-.19, .12, 0], [0, 0, -.16]);
+  addBox(g, cloth, [.085, .25, .09], [.19, .12, 0], [0, 0, .16]);
+  addBox(g, legs, [.105, .25, .11], [-.07, -.16, .015], [0, 0, -.04]);
+  addBox(g, legs, [.105, .25, .11], [.07, -.16, .015], [0, 0, .04]);
+
+  if (armor) {
+    addBox(g, MAT.armorPlate, [.245, .22, .055], [0, .16, -.103], [-.08, 0, 0]);
+    addBox(g, MAT.armorPlate, [.105, .09, .045], [-.14, .31, -.05], [0, 0, -.2]);
+    addBox(g, MAT.armorPlate, [.105, .09, .045], [.14, .31, -.05], [0, 0, .2]);
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(.105, 9, 7, 0, Math.PI * 2, 0, Math.PI * .58), MAT.gunDark);
+    helmet.position.set(0, .39, .005); g.add(helmet);
+    addBox(g, MAT.steel, [.13, .045, .025], [0, .35, -.085]);
+    for (const x of [-.085, .085]) {
+      const rivet = new THREE.Mesh(new THREE.SphereGeometry(.012, 6, 5), MAT.brass);
+      rivet.position.set(x, .22, -.137); g.add(rivet);
+    }
+  } else {
+    const hood = new THREE.Mesh(new THREE.SphereGeometry(.12, 9, 7), MAT.hazmat);
+    hood.position.set(0, .38, .01); hood.scale.set(1, 1.08, .9); g.add(hood);
+    addBox(g, MAT.gunDark, [.135, .14, .025], [0, .37, -.095]);
+    addBox(g, MAT.steel, [.095, .022, .012], [0, .31, -.114]);
+    addBox(g, MAT.hazmatBlue, [.035, .28, .018], [-.1, .15, -.085]);
+    addBox(g, MAT.hazmatBlue, [.035, .28, .018], [.1, .15, -.085]);
+    const canister = new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, .18, 8), MAT.steelDark);
+    canister.rotation.z = Math.PI / 2; canister.position.set(.2, .17, .015); g.add(canister);
+  }
+  g.rotation.y = -.08;
+  g.scale.setScalar(.82);
+  return addHeldArm(g, [0, -.18, .02]);
+}
+
 function squareFoundationModel() {
   const g = new THREE.Group();
   addBox(g, MAT.plankDark, [.42, .055, .42], [0, .12, 0]);
@@ -818,6 +858,8 @@ const MODELS = {
   build_plan: buildPlanModel,
   metal_fragments: metalFragmentsModel,
   hq_metal: hqMetalModel,
+  hazmat_suit: () => suitItemModel(false),
+  metal_armor: () => suitItemModel(true),
   bolt: boltModel,
   bullet: bulletModel,
   sulfur_ore: () => oreChunk('sulfur'),

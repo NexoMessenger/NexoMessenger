@@ -82,6 +82,7 @@ const state = {
   driver: null,
   playing: false,
   inv: [],
+  equipment: null,
   boxId: null,
   boxKind: 'box',
   target: null,          // во что целится
@@ -254,6 +255,12 @@ const ui = new UI({
   },
   craft(recipeId) {
     if (state.driver) state.driver.send({ t: 'craft', recipe: recipeId });
+  },
+  equip(slot) {
+    if (state.driver) state.driver.send({ t: 'equip', slot });
+  },
+  unequip() {
+    if (state.driver) state.driver.send({ t: 'equip', unequip: true });
   },
 });
 
@@ -501,13 +508,15 @@ function route(msg) {
       remote.clear();
       const peers = Array.isArray(msg.players) ? msg.players : [];
       for (const p of peers) {
-        if (p && p.pid && Array.isArray(p.pos)) remote.add(p.pid, p.name, p.pos, !!p.downed, p.rot);
+        if (p && p.pid && Array.isArray(p.pos)) remote.add(p.pid, p.name, p.pos, !!p.downed, p.rot, p.equipment);
       }
       for (const c of (Array.isArray(msg.corpses) ? msg.corpses : [])) {
-        if (c && c.id && Array.isArray(c.pos)) remote.addCorpse(c.id, c.name, c.pos);
+        if (c && c.id && Array.isArray(c.pos)) remote.addCorpse(c.id, c.name, c.pos, c.appearance);
       }
       if (player) player.setPose(msg.pos, msg.rot);
       state.inv = msg.inv || [];
+      state.equipment = msg.equipment || null;
+      ui.setEquipment(state.equipment);
       state.pid = msg.pid;
       state.dead = !!msg.dead;
       state.downed = !state.dead && !!msg.downed;
@@ -546,6 +555,13 @@ function route(msg) {
       ui.setInv(msg.slots);
       break;
     }
+    case 'equipment':
+      state.equipment = msg.equipment || null;
+      ui.setEquipment(state.equipment);
+      break;
+    case 'pgear':
+      remote.setAppearance(msg.pid, msg.equipment);
+      break;
     case 'box':
       state.boxId = msg.id;
       state.boxKind = msg.container || 'box';
@@ -641,7 +657,7 @@ function route(msg) {
       ui.toast(`${msg.name} погиб`, 'bad');
       break;
     case 'cadd':
-      if (msg.id && Array.isArray(msg.pos)) remote.addCorpse(msg.id, msg.name, msg.pos);
+      if (msg.id && Array.isArray(msg.pos)) remote.addCorpse(msg.id, msg.name, msg.pos, msg.appearance);
       break;
     case 'cremove':
       remote.removeCorpse(msg.id);
@@ -667,6 +683,8 @@ function route(msg) {
       state.downedUntil = 0;
       state.hp = msg.hp;
       state.food = msg.food;
+      state.equipment = msg.equipment || null;
+      ui.setEquipment(state.equipment);
       if (player) { player.setDowned(false); player.setPose(msg.pos, msg.rot); }
       ui.hideDowned();
       ui.hideDeath();
@@ -699,7 +717,7 @@ function route(msg) {
       world.setDoor(msg.id, msg.open);
       break;
     case 'pjoin':
-      remote.add(msg.pid, msg.name, msg.pos, !!msg.downed, msg.rot);
+      remote.add(msg.pid, msg.name, msg.pos, !!msg.downed, msg.rot, msg.equipment);
       ui.setPlayers(remote.map.size + 1);
       ui.toast(`${msg.name} вошёл в игру`, 'good');
       break;
@@ -1209,6 +1227,7 @@ window.__KUST__ = {
       playing: state.playing,
       kind: state.driver ? state.driver.kind : null,
       inv: state.inv,
+      equipment: state.equipment,
       boxId: state.boxId,
       boxKind: state.boxKind,
       builds: world ? world.builds.map(b => ({ id: b.id, type: b.type, i: b.i, j: b.j, edge: b.edge, level: b.level, rotation: b.rotation })) : [],
@@ -1246,6 +1265,8 @@ window.__KUST__ = {
   },
   send(msg) { if (state.driver) state.driver.send(msg); },
   game() { return state.driver && state.driver.kind === 'local' ? state.driver.game : null; },
+  remotePlayers() { return remote; },
+  avatarPreviewAppearance() { return ui.avatarAppearance; },
   wake() {
     state.sleeping = false;
     ui.hideSleep();

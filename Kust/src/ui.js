@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { ITEMS, RECIPES, HOTBAR_SIZE } from '../shared/items.js';
 import { countItem } from '../shared/inventory.js';
 import { BUILD_GRADES, buildGradeIndex, buildGradeOptions, FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT } from '../shared/build.js';
-import { createPlayerModel } from './remote.js';
+import { createPlayerModel, disposeObjectTree } from './remote.js';
+import { loadCharacterPreview, normalizeAppearance } from './character-models.js';
 import { iconFor } from './item-icons.js';
 
 const QUICK_CRAFT_RECIPES = ['r_hatchet', 'r_pickaxe', 'r_spear', 'r_bow', 'r_arrow', 'r_build_plan'];
@@ -84,14 +85,22 @@ export class UI {
     this.avatarCamera = null;
     this.avatarRenderer = null;
     this.avatarModel = null;
+    this.avatarPlaceholder = null;
+    this.avatarAsset = null;
+    this.avatarAppearance = null;
+    this.avatarPreviewRequest = 0;
     this.avatarYaw = 0;
     this.avatarDrag = null;
+    this.selectedInvSlot = null;
+    this.selectedInvItemId = null;
+    this.equipmentId = null;
 
     this._bindMenu();
     this._bindHudButtons();
     this._bindBuildWheel();
     this._bindTabs();
     this._bindAvatarPreview();
+    this._bindEquipmentButton();
     this.$('btn-respawn').addEventListener('click', () => this.api.respawn());
   }
 
@@ -112,6 +121,19 @@ export class UI {
     if (invFoodFill) invFoodFill.style.width = food + '%';
     if (this.$('inv-hp-num')) this.$('inv-hp-num').textContent = `${hp}%`;
     if (this.$('inv-food-num')) this.$('inv-food-num').textContent = `${food}%`;
+  }
+
+  setEquipment(equipmentId) {
+    const wearable = equipmentId && ITEMS[equipmentId]?.wearable;
+    this.equipmentId = wearable ? equipmentId : null;
+    const protection = wearable ? Math.max(0, Math.min(100, Number(wearable.protection) || 0)) : 0;
+    const comfort = wearable ? Math.max(0, Math.min(100, Number(wearable.comfort) || 0)) : 50;
+    if (this.$('inv-protection-num')) this.$('inv-protection-num').textContent = `${protection}%`;
+    if (this.$('inv-protection-fill')) this.$('inv-protection-fill').style.width = `${protection}%`;
+    if (this.$('inv-comfort-num')) this.$('inv-comfort-num').textContent = `${comfort}%`;
+    if (this.$('inv-comfort-fill')) this.$('inv-comfort-fill').style.width = `${comfort}%`;
+    this._updateWearButton();
+    if (this.avatarRenderer) this._loadAvatarPreview();
   }
 
   damageFlash() {
@@ -577,6 +599,30 @@ export class UI {
   }
 
   // ================= ИНВЕНТАРЬ =================
+  _bindEquipmentButton() {
+    const button = this.$('inv-wear-button');
+    if (!button) return;
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const selected = this.selectedInvSlot === null ? null : this.inv[this.selectedInvSlot];
+      if (selected && ITEMS[selected.id]?.wearable) this.api.equip(this.selectedInvSlot);
+      else if (this.equipmentId) this.api.unequip();
+    });
+  }
+
+  _updateWearButton() {
+    const button = this.$('inv-wear-button');
+    if (!button) return;
+    const selected = this.selectedInvSlot === null ? null : this.inv[this.selectedInvSlot];
+    const canWear = !!(selected && ITEMS[selected.id]?.wearable);
+    const canUnequip = !!this.equipmentId;
+    button.classList.toggle('hidden', !canWear && !canUnequip);
+    button.textContent = canWear ? 'НАДЕТЬ' : 'СНЯТЬ';
+    button.title = canWear ? 'Надеть выбранный костюм' : 'Снять надетый костюм';
+    button.setAttribute('aria-label', button.title);
+  }
+
   _bindAvatarPreview() {
     const canvas = this.$('inventory-avatar-canvas');
     if (!canvas) return;
@@ -598,6 +644,33 @@ export class UI {
     canvas.addEventListener('pointercancel', stopDrag);
     window.addEventListener('resize', () => {
       if (this.isInvOpen() && !this.$('inv-section').classList.contains('hidden')) this._renderAvatarPreview();
+    });
+  }
+
+  _loadAvatarPreview() {
+    if (!this.avatarModel || !this.avatarScene) return;
+    const request = ++this.avatarPreviewRequest;
+    const appearance = normalizeAppearance(ITEMS[this.equipmentId]?.wearable?.appearance || 'survivor');
+    loadCharacterPreview(appearance).then(({ model }) => {
+      if (request !== this.avatarPreviewRequest || !this.avatarModel) {
+        disposeObjectTree(model);
+        return;
+      }
+      if (this.avatarPlaceholder) {
+        this.avatarModel.remove(this.avatarPlaceholder);
+        disposeObjectTree(this.avatarPlaceholder);
+        this.avatarPlaceholder = null;
+      }
+      if (this.avatarAsset) {
+        this.avatarModel.remove(this.avatarAsset);
+        disposeObjectTree(this.avatarAsset);
+      }
+      this.avatarAsset = model;
+      this.avatarAppearance = appearance;
+      this.avatarModel.add(model);
+      this._renderAvatarPreview();
+    }).catch((error) => {
+      console.warn(`Не удалось загрузить превью персонажа ${appearance}`, error);
     });
   }
 
@@ -627,11 +700,13 @@ export class UI {
       fill.position.set(2.5, 2.5, 2.5);
       scene.add(fill);
 
-      const model = createPlayerModel('local-player');
-      const bounds = new THREE.Box3().setFromObject(model);
+      const model = new THREE.Group();
+      const placeholder = createPlayerModel('local-player');
+      const bounds = new THREE.Box3().setFromObject(placeholder);
       const center = bounds.getCenter(new THREE.Vector3());
       model.position.set(-center.x, -bounds.min.y, -center.z);
       model.rotation.y = this.avatarYaw;
+      model.add(placeholder);
       scene.add(model);
 
       const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 20);
@@ -642,6 +717,8 @@ export class UI {
       this.avatarScene = scene;
       this.avatarCamera = camera;
       this.avatarModel = model;
+      this.avatarPlaceholder = placeholder;
+      this._loadAvatarPreview();
       return true;
     } catch (error) {
       console.warn('Не удалось создать 3D-превью персонажа в инвентаре', error);
@@ -725,6 +802,13 @@ export class UI {
 
   setInv(slots) {
     this.inv = slots;
+    if (this.selectedInvSlot !== null) {
+      const selected = this.inv[this.selectedInvSlot];
+      if (!selected || selected.id !== this.selectedInvItemId) {
+        this.selectedInvSlot = null;
+        this.selectedInvItemId = null;
+      }
+    }
     this.renderHotbar();
     if (this.isInvOpen()) {
       this.renderInv();
@@ -766,6 +850,7 @@ export class UI {
       const el = this._slotEl(this.inv[i], 'inv', i);
       if (i < hotbarSize) el.classList.add('hotbar-slot');
       if (i === this.selSlot) el.classList.add('selected-inventory');
+      if (i === this.selectedInvSlot) el.classList.add('selected-item');
       g.appendChild(el);
     }
     const occupied = this.inv.reduce((n, slot) => n + (slot ? 1 : 0), 0);
@@ -773,6 +858,7 @@ export class UI {
     this.renderBox();
     this._bindSlotEvents(this.$('inv-grid'));
     this._bindSlotEvents(this.$('box-grid'));
+    this._updateWearButton();
   }
 
   // ---------- события слотов: удержание + перетаскивание ----------
@@ -867,7 +953,12 @@ export class UI {
     const onUp = (ev) => {
       if (ev.pointerId !== pid) return;
       if (!dragging && !holdStarted) {
-        // короткое нажатие без удержания — просто подсветка имени
+        // Короткое нажатие на предмет в рюкзаке выбирает его для действий с костюмом.
+        if (ref === 'inv') {
+          this.selectedInvSlot = idx;
+          this.selectedInvItemId = this.inv[idx]?.id || null;
+          this.renderInv();
+        }
         el.classList.add('show-name');
         setTimeout(() => el.classList.remove('show-name'), 900);
       }
