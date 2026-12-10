@@ -207,6 +207,7 @@ export class Game {
         case 'mine': return this.onMine(pid, msg);
         case 'transfer': return this.onTransfer(pid, msg);
         case 'craft': return this.onCraft(pid, msg);
+        case 'equip': return this.onEquip(pid, msg);
         case 'place': return this.onPlace(pid, msg);
         case 'upgrade': return this.onUpgrade(pid, msg);
         case 'demolish': return this.onDemolish(pid, msg);
@@ -255,6 +256,7 @@ export class Game {
       pos: saved && Array.isArray(saved.pos) ? saved.pos.slice() : [spawn.x, spawn.y + 1.2, spawn.z],
       rot: saved && Array.isArray(saved.rot) ? saved.rot.slice() : [0, 0],
       inv,
+      equipment: saved && ITEMS[saved.equipment]?.wearable ? saved.equipment : null,
       starterKit,
       hp: saved && typeof saved.hp === 'number' ? saved.hp : 100,
       food: saved && typeof saved.food === 'number' ? saved.food : 100,
@@ -346,7 +348,14 @@ export class Game {
 
   _makeCorpse(p) {
     const id = `c${this.nextCorpseId++}`;
-    const corpse = { id, name: p.name, pos: p.pos.slice(), slots: cloneSlots(p.inv), expiresAt: this.now() + CORPSE_MS };
+    const slots = cloneSlots(p.inv);
+    const wornItem = p.equipment && ITEMS[p.equipment]?.wearable ? p.equipment : null;
+    if (wornItem && addItem(slots, wornItem, 1) > 0) slots.push({ id: wornItem, count: 1 });
+    const corpse = {
+      id, name: p.name, pos: p.pos.slice(), slots,
+      appearance: wornItem ? ITEMS[wornItem].wearable.appearance : 'survivor',
+      expiresAt: this.now() + CORPSE_MS,
+    };
     this.corpses.set(id, corpse);
     return corpse;
   }
@@ -362,6 +371,7 @@ export class Game {
     p.openContainer = null;
     const corpse = this._makeCorpse(p);
     p.inv = makeSlots(INV_SIZE);
+    p.equipment = null;
     for (const [helperPid, action] of this.reviveActions) {
       if (helperPid === pid || action.targetPid === pid) {
         this.reviveActions.delete(helperPid);
@@ -370,8 +380,9 @@ export class Game {
     }
     this.dirty();
     this.sendTo(pid, { t: 'inv', slots: p.inv });
+    this.sendTo(pid, { t: 'equipment', equipment: null });
     this.sendTo(pid, { t: 'dead', reason: reason || 'Вы погибли', corpseId: corpse.id });
-    this.broadcast({ t: 'cadd', id: corpse.id, name: corpse.name, pos: corpse.pos, expiresAt: corpse.expiresAt });
+    this.broadcast({ t: 'cadd', id: corpse.id, name: corpse.name, pos: corpse.pos, appearance: corpse.appearance, expiresAt: corpse.expiresAt });
     this.broadcast({ t: 'pdead', pid, name: p.name }, pid);
   }
 
@@ -401,7 +412,7 @@ export class Game {
     }
     if (!this.savedPlayers) this.savedPlayers = {};
     this.savedPlayers[p.name] = {
-      inv: cloneSlots(p.inv), pos: p.pos.slice(), rot: p.rot.slice(),
+      inv: cloneSlots(p.inv), equipment: p.equipment || null, pos: p.pos.slice(), rot: p.rot.slice(),
       hp: p.hp, food: p.food, starterKit: !!p.starterKit,
       dead: !!p.dead, downed: !!p.downed, downedUntil: p.downedUntil || 0,
       downReason: p.downReason || null,
@@ -562,6 +573,42 @@ export class Game {
         this.sendTo(pid, { t: 'box', id: corpseId, container: 'corpse', title: `${corpse.name} — труп`, slots: corpse.slots });
       }
     }
+  }
+
+  // ---------- экипировка ----------
+  onEquip(pid, msg) {
+    const p = this.playerByPid(pid);
+    if (!p || p.dead || p.downed) return;
+
+    const slots = cloneSlots(p.inv);
+    let nextEquipment = p.equipment || null;
+    if (msg.unequip === true || msg.slot === undefined || msg.slot === null) {
+      if (!p.equipment) { this.toast(pid, 'На вас нет костюма'); return; }
+      if (addItem(slots, p.equipment, 1) > 0) { this.toast(pid, 'Нет места в инвентаре'); return; }
+      nextEquipment = null;
+    } else {
+      const slot = Number(msg.slot);
+      if (!Number.isInteger(slot) || slot < 0 || slot >= p.inv.length) {
+        this.toast(pid, 'Неверный слот костюма'); return;
+      }
+      const selected = slots[slot];
+      const wearable = selected && ITEMS[selected.id]?.wearable;
+      if (!wearable || wearable.slot !== 'suit') { this.toast(pid, 'Этот предмет нельзя надеть'); return; }
+      if (selected.count > 1) selected.count -= 1;
+      else slots[slot] = null;
+      if (p.equipment && addItem(slots, p.equipment, 1) > 0) {
+        this.toast(pid, 'Нет места, чтобы снять текущий костюм'); return;
+      }
+      nextEquipment = selected.id;
+    }
+
+    p.inv.splice(0, p.inv.length, ...slots);
+    p.equipment = nextEquipment;
+    this.dirty();
+    this.sendTo(pid, { t: 'inv', slots: p.inv });
+    this.sendTo(pid, { t: 'equipment', equipment: p.equipment });
+    this.broadcast({ t: 'pgear', pid, equipment: p.equipment }, pid);
+    this.toast(pid, p.equipment ? `Надето: ${ITEMS[p.equipment].name}` : 'Костюм снят');
   }
 
   // ---------- крафт ----------
@@ -1057,9 +1104,11 @@ export class Game {
     let to;
     if (best) {
       const target = this.players.get(best);
-      target.hp = Math.max(0, target.hp - dmg);
+      const protection = Math.max(0, Math.min(80, Number(ITEMS[target.equipment]?.wearable?.protection) || 0)) / 100;
+      const appliedDamage = Math.max(1, Math.round(dmg * (1 - protection)));
+      target.hp = Math.max(0, target.hp - appliedDamage);
       this.dirty();
-      this.broadcast({ t: 'phit', pid: best, hp: Math.round(target.hp), by: pid, dmg });
+      this.broadcast({ t: 'phit', pid: best, hp: Math.round(target.hp), by: pid, dmg: appliedDamage });
       to = [target.pos[0], target.pos[1] + 1.0, target.pos[2]];
       if (target.hp <= 0) {
         if (target.downed) this._die(best, `Вас добил ${p.name}`);
@@ -1100,6 +1149,7 @@ export class Game {
     p.downed = false;
     p.downedUntil = 0;
     p.downReason = null;
+    p.equipment = null;
     p.hp = 100;
     p.food = Math.max(p.food, 70);
     p.pos = [spawn.x, spawn.y + 1.2, spawn.z];
@@ -1107,8 +1157,9 @@ export class Game {
     p.sleeping = true;   // после возрождения — снова экран «Вы спите» (как в Rust)
     this.dirty();
     this.sendTo(pid, { t: 'inv', slots: p.inv });
-    this.sendTo(pid, { t: 'respawned', pos: p.pos, rot: p.rot, hp: Math.round(p.hp), food: Math.round(p.food), sleep: true });
-    this.broadcast({ t: 'pjoin', pid, name: p.name, pos: p.pos, rot: p.rot }, pid);
+    this.sendTo(pid, { t: 'equipment', equipment: null });
+    this.sendTo(pid, { t: 'respawned', pos: p.pos, rot: p.rot, hp: Math.round(p.hp), food: Math.round(p.food), sleep: true, equipment: null });
+    this.broadcast({ t: 'pjoin', pid, name: p.name, pos: p.pos, rot: p.rot, equipment: null }, pid);
   }
 
   onReviveStart(pid, msg) {
@@ -1148,7 +1199,7 @@ export class Game {
     const playersByName = {};
     for (const [, p] of this.players) {
       playersByName[p.name] = {
-        inv: p.inv, pos: p.pos, rot: p.rot, hp: p.hp, food: p.food,
+        inv: p.inv, equipment: p.equipment || null, pos: p.pos, rot: p.rot, hp: p.hp, food: p.food,
         starterKit: !!p.starterKit,
         dead: !!p.dead, downed: !!p.downed, downedUntil: p.downedUntil || 0,
         downReason: p.downReason || null,

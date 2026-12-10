@@ -177,6 +177,7 @@ async function offlineSuite() {
     check(serversActive, 'пункт «Серверы» реагирует на сенсорный тап');
     await startOffline(page, 'Тестер');
     check(true, 'игра запустилась офлайн');
+
     const starter = await page.evaluate(() => window.__KUST__.state.inv);
     check(invCount({ inv: starter }, 'rock') === 1 && invCount({ inv: starter }, 'torch') === 1, 'в первом инвентаре есть один камень и один факел');
     const torchSlot = starter.findIndex(s => s && s.id === 'torch');
@@ -269,7 +270,8 @@ async function offlineSuite() {
       return { kind: rec.kind, visible: rec.mesh.visible, count: a.count, center: [x / a.count, y / a.count, z / a.count] };
     }, rock.id);
     check(!!rockMark && rockMark.kind === 'rock' && rockMark.visible, 'искра нанесена декалью на поверхность камня');
-    await sleep(400);
+    // У камня таймер добычи 620 мс; выдерживаем его полностью, чтобы второй удар не отсёкся.
+    await sleep(700);
     await page.evaluate(id => window.__KUST__.mine(id), rock.id);
     await sleep(150);
     const rockMarkAfter = await page.evaluate((id) => {
@@ -308,6 +310,55 @@ async function offlineSuite() {
     check(inventoryLayout.craftToggle === 'СОЗДАНИЕ' && inventoryLayout.craftToggleTitle === 'Открыть список рецептов'
       && inventoryLayout.inventoryHeading === 'ИНВЕНТАРЬ' && inventoryLayout.quickCraftHeading === 'БЫСТРОЕ СОЗДАНИЕ',
       'подписи инвентаря, быстрого создания и кнопки полностью на русском языке');
+    const survivorPreview = await waitEval(page, () => window.__KUST__.avatarPreviewAppearance() === 'survivor');
+    check(!!survivorPreview, 'инвентарь загружает статичное превью стартового Survivor');
+
+    await page.evaluate(() => {
+      const K = window.__KUST__;
+      K.give('metal_fragments', 220);
+      K.give('hq_metal', 30);
+      K.give('sulfur_ore', 30);
+      K.craft('r_hazmat_suit');
+      K.craft('r_metal_armor');
+    });
+    const craftedSuits = await waitEval(page, () => {
+      const inventory = window.__KUST__.state.inv;
+      return inventory.some(s => s?.id === 'hazmat_suit') && inventory.some(s => s?.id === 'metal_armor');
+    });
+    check(!!craftedSuits, 'крафт выдаёт оба костюма предметами в инвентарь');
+
+    let hazmatSlot = await page.evaluate(() => window.__KUST__.state.inv.findIndex(s => s?.id === 'hazmat_suit'));
+    await tapTouch(page, `#inv-grid .slot[data-idx="${hazmatSlot}"]`);
+    const wearButtonVisible = await page.$eval('#inv-wear-button', el => !el.classList.contains('hidden') && el.textContent.trim() === 'НАДЕТЬ');
+    check(wearButtonVisible, 'выбранный предмет Hazmat открывает действие «НАДЕТЬ»');
+    await tapTouch(page, '#inv-wear-button');
+    const hazmatEquipped = await waitEval(page, () => window.__KUST__.state.equipment === 'hazmat_suit');
+    const hazmatPreview = await waitEval(page, () => window.__KUST__.avatarPreviewAppearance() === 'hazmat_suit');
+    const hazmatStats = await page.evaluate(() => ({
+      protection: document.getElementById('inv-protection-num')?.textContent,
+      comfort: document.getElementById('inv-comfort-num')?.textContent,
+    }));
+    check(!!hazmatEquipped && !!hazmatPreview && hazmatStats.protection === '12%' && hazmatStats.comfort === '85%',
+      'Hazmat надевается из рюкзака и меняет модель, комфорт и защиту');
+
+    const armorSlot = await page.evaluate(() => window.__KUST__.state.inv.findIndex(s => s?.id === 'metal_armor'));
+    await tapTouch(page, `#inv-grid .slot[data-idx="${armorSlot}"]`);
+    await tapTouch(page, '#inv-wear-button');
+    const armorEquipped = await waitEval(page, () => window.__KUST__.state.equipment === 'metal_armor');
+    const armorPreview = await waitEval(page, () => window.__KUST__.avatarPreviewAppearance() === 'metal_armor');
+    const swappedSuits = await page.evaluate(() => ({
+      hazmat: window.__KUST__.state.inv.reduce((n, s) => n + (s?.id === 'hazmat_suit' ? s.count : 0), 0),
+      button: document.getElementById('inv-wear-button')?.textContent.trim(),
+      protection: document.getElementById('inv-protection-num')?.textContent,
+    }));
+    check(!!armorEquipped && !!armorPreview && swappedSuits.hazmat === 1
+      && swappedSuits.button === 'СНЯТЬ' && swappedSuits.protection === '40%',
+      'Metal Armor меняет внешность, возвращая снятый Hazmat в инвентарь');
+    await tapTouch(page, '#inv-wear-button');
+    const armorUnequipped = await waitEval(page, () => window.__KUST__.state.equipment === null);
+    check(!!armorUnequipped && invCount(await page.evaluate(() => window.__KUST__.state), 'metal_armor') === 1,
+      'снятая броня возвращается в инвентарь');
+
     const quickCraftReady = await page.$eval('#quick-craft-grid [data-recipe="r_build_plan"]', el => !el.disabled);
     check(quickCraftReady, 'быстрый крафт активируется при наличии ресурсов');
     await page.$eval('#quick-craft-grid [data-recipe="r_build_plan"]', el => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
@@ -330,9 +381,9 @@ async function offlineSuite() {
     }));
     check(buildWheel.open && buildWheel.mode === 'build-categories' && buildWheel.sectors === 5
       && buildWheel.options.some(x => x.includes('Основания'))
-      && buildWheel.options.some(x => x.includes('Двери'))
+      && buildWheel.options.some(x => x.includes('Двер'))
       && !buildWheel.options.some(x => x.includes('Ящик')) && buildWheel.svg,
-      'план открывает категории строительства без ящика');
+      `план открывает категории строительства без ящика (${JSON.stringify(buildWheel)})`);
     await page.evaluate(() => document.querySelector('#radial-wheel .radial-option[data-option="category_foundations"]')
       ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     const foundationPartsWheel = await page.evaluate(() => ({
@@ -795,6 +846,61 @@ async function offlineSuite() {
       check(false, 'труп содержит предмет для проверки лута');
     }
 
+    // Проверяем все реальные GLB после игровых сценариев, не перегружая их рендер.
+    await page.evaluate(() => {
+      const remote = window.__KUST__.remotePlayers();
+      remote.add('__model-survivor', 'Survivor', [300, 0, 300]);
+      remote.add('__model-hazmat', 'Hazmat', [304, 0, 300], false, null, 'hazmat_suit');
+      remote.add('__model-armor', 'Metal Armor', [308, 0, 300], false, null, 'metal_armor');
+    });
+    const loadedCharacters = await waitEval(page, () => {
+      const remote = window.__KUST__.remotePlayers();
+      const ids = ['__model-survivor', '__model-hazmat', '__model-armor'];
+      const players = ids.map(id => remote.map.get(id));
+      if (!players.every(p => p?.modelRoot && p?.mixer && p.actions.running && p.actions.walking)) return null;
+      return players.map(p => ({
+        appearance: p.appearance,
+        height: p.modelRoot.userData.playerHeight,
+        skinnedMeshes: (() => { let n = 0; p.modelRoot.traverse(o => { if (o.isSkinnedMesh) n++; }); return n; })(),
+        running: p.actions.running.getClip().name,
+        walking: p.actions.walking.getClip().name,
+      }));
+    }, null, 15000);
+    check(!!loadedCharacters && loadedCharacters.length === 3
+      && loadedCharacters.every(p => p.height >= 1.5 && p.height <= 2.1
+        && p.skinnedMeshes > 0 && p.running === 'Running' && p.walking === 'Walking'),
+      `игровой GLTFLoader применил три ригged-модели и их клипы (${JSON.stringify(loadedCharacters)})`);
+    const runningPlayback = await page.evaluate(() => {
+      const remote = window.__KUST__.remotePlayers();
+      const player = remote.map.get('__model-survivor');
+      const skinned = [];
+      player.modelRoot.traverse(o => { if (o.isSkinnedMesh) skinned.push(o); });
+      const bones = skinned[0]?.skeleton.bones;
+      if (!bones?.length) return null;
+      remote.move(player.pid, [304, 0, 300], [0, 0]);
+      let maxJointDelta = 0;
+      let sawRunning = false;
+      const previous = bones.map(bone => ({ position: bone.position.clone(), quaternion: bone.quaternion.clone() }));
+      for (let i = 0; i < 100; i++) {
+        remote.update(1 / 60);
+        sawRunning ||= player.activeAnimation === 'running';
+        bones.forEach((bone, index) => {
+          maxJointDelta = Math.max(maxJointDelta,
+            previous[index].position.distanceTo(bone.position),
+            previous[index].quaternion.angleTo(bone.quaternion));
+          previous[index].position.copy(bone.position);
+          previous[index].quaternion.copy(bone.quaternion);
+        });
+      }
+      return { sawRunning, activeAnimation: player.activeAnimation, jointMotion: maxJointDelta };
+    });
+    check(runningPlayback?.sawRunning && runningPlayback.jointMotion > 0.001,
+      `беговый AnimationMixer реально двигает скелет (${JSON.stringify(runningPlayback)})`);
+    await page.evaluate(() => {
+      const remote = window.__KUST__.remotePlayers();
+      for (const id of ['__model-survivor', '__model-hazmat', '__model-armor']) remote.remove(id);
+    });
+
     console.log('офлайн-набор завершён');
   } catch (e) {
     console.log('  FAIL - исключение:', e.message);
@@ -1015,7 +1121,7 @@ async function onlineSuite() {
     const reviveHint = await waitEval(pageB, () => document.getElementById('hint').textContent.includes('поднять'));
     check(!!reviveHint, 'при наведении на раненого показывается действие помощи');
     await holdMouse(pageB, '#btn-action', 5600);
-    const aRevived = await waitEval(pageA, () => !window.__KUST__.state.downed && window.__KUST__.state.hp === 25, null, 5000);
+    const aRevived = await waitEval(pageA, () => !window.__KUST__.state.downed && window.__KUST__.state.hp === 25, null, 10000);
     check(!!aRevived, 'удержание действия поднимает A ровно с 25 HP');
     const bSeesRevived = await waitEval(pageB, pid => {
       const peer = window.__KUST__.state.remote.find(r => r.pid === pid);

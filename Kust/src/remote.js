@@ -1,7 +1,8 @@
-// Игроки в мире: единая низкополигональная модель, аккуратная ориентация,
-// плавная анимация и безопасное освобождение ресурсов Three.js.
+// Игроки в мире: rigged GLB-внешности с low-poly fallback, плавная сетевая
+// интерполяция и безопасное освобождение ресурсов Three.js.
 
 import * as THREE from 'three';
+import { loadAnimatedCharacter, normalizeAppearance } from './character-models.js';
 
 const PLAYER_HEIGHT = 1.86;
 const OUTFITS = [
@@ -253,11 +254,15 @@ function nameSprite(name) {
   return sprite;
 }
 
-function disposeObjectTree(root) {
+export function disposeObjectTree(root) {
+  if (!root) return;
   const geometries = new Set();
   const materials = new Set();
   const textures = new Set();
+  const skeletons = new Set();
   root.traverse((obj) => {
+    if (obj.skeleton) skeletons.add(obj.skeleton);
+    if (obj.userData?.kustSharedCharacterAsset) return;
     if (obj.geometry) geometries.add(obj.geometry);
     const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
     for (const material of mats) {
@@ -270,6 +275,7 @@ function disposeObjectTree(root) {
   for (const geometry of geometries) geometry.dispose();
   for (const texture of textures) texture.dispose();
   for (const material of materials) material.dispose();
+  for (const skeleton of skeletons) skeleton.dispose?.();
 }
 
 export function yawFromDirection(dx, dz) {
@@ -288,16 +294,154 @@ function lerpAngle(from, to, alpha) {
 export class RemotePlayers {
   constructor(scene) {
     this.scene = scene;
-    this.map = new Map(); // pid -> {group, target, yaw, phase, moving, downed, label}
+    this.map = new Map(); // pid -> состояние, визуальная модель загружается асинхронно
     this.corpses = new Map();
   }
 
-  add(pid, name, pos, downed = false, rot = null) {
+  _baseRecord(group, placeholder, appearance, { pid = null, isCorpse = false } = {}) {
+    return {
+      pid,
+      group,
+      placeholder,
+      parts: placeholder?.userData.parts || null,
+      modelRoot: null,
+      mixer: null,
+      actions: {},
+      activeAction: null,
+      activeAnimation: null,
+      target: null,
+      yaw: 0,
+      phase: Math.random() * Math.PI * 2,
+      moving: 0,
+      downed: isCorpse,
+      label: null,
+      appearance: normalizeAppearance(appearance),
+      modelRequest: 0,
+      isCorpse,
+      modelBaseY: 0,
+    };
+  }
+
+  _loadPlayerModel(player) {
+    const request = ++player.modelRequest;
+    const appearance = player.appearance;
+    loadAnimatedCharacter(appearance).then((asset) => {
+      if (this.map.get(player.pid) !== player || player.modelRequest !== request) {
+        disposeObjectTree(asset.model);
+        return;
+      }
+      this._replaceWithAsset(player, asset);
+    }).catch((error) => {
+      console.warn(`Не удалось загрузить модель ${appearance}`, error);
+    });
+  }
+
+  _loadCorpseModel(corpse) {
+    const request = ++corpse.modelRequest;
+    const appearance = corpse.appearance;
+    loadAnimatedCharacter(appearance).then((asset) => {
+      if (this.corpses.get(corpse.id) !== corpse || corpse.modelRequest !== request) {
+        disposeObjectTree(asset.model);
+        return;
+      }
+      this._replaceWithAsset(corpse, asset);
+    }).catch((error) => {
+      console.warn(`Не удалось загрузить модель трупа ${appearance}`, error);
+    });
+  }
+
+  _releaseModel(record) {
+    if (record.mixer) {
+      record.mixer.stopAllAction();
+      record.mixer.uncacheRoot(record.mixer.getRoot());
+      record.mixer = null;
+    }
+    record.actions = {};
+    record.activeAction = null;
+    record.activeAnimation = null;
+    if (record.modelRoot) {
+      record.group.remove(record.modelRoot);
+      disposeObjectTree(record.modelRoot);
+      record.modelRoot = null;
+    }
+  }
+
+  _replaceWithAsset(record, asset) {
+    this._releaseModel(record);
+    if (record.placeholder) {
+      record.group.remove(record.placeholder);
+      disposeObjectTree(record.placeholder);
+      record.placeholder = null;
+      record.parts = null;
+    }
+    record.modelRoot = asset.model;
+    record.modelBaseY = asset.model.position.y;
+    record.group.add(asset.model);
+    record.mixer = record.isCorpse || !asset.animations.length
+      ? null
+      : new THREE.AnimationMixer(asset.animationRoot);
+    record.actions = {};
+    if (record.mixer) {
+      const running = asset.animations.find((clip) => /^running$/i.test(clip.name))
+        || asset.animations.find((clip) => /^run/i.test(clip.name));
+      const walking = asset.animations.find((clip) => /^walking$/i.test(clip.name))
+        || asset.animations.find((clip) => /walk/i.test(clip.name));
+      if (running) record.actions.running = record.mixer.clipAction(running);
+      if (walking) record.actions.walking = record.mixer.clipAction(walking);
+    }
+    this._applyPose(record);
+  }
+
+  _applyPose(record) {
+    const lyingDown = !!record.downed || !!record.isCorpse;
+    if (record.parts?.rig) {
+      record.parts.rig.rotation.x = lyingDown ? Math.PI / 2 : 0;
+      record.parts.rig.position.y = lyingDown ? 0.22 : 0;
+      if (lyingDown) {
+        for (const key of ['torso', 'head', 'armL', 'armR', 'legL', 'legR']) {
+          record.parts[key]?.rotation.set(0, 0, 0);
+        }
+      }
+    }
+    if (record.modelRoot) {
+      record.modelRoot.rotation.x = lyingDown ? Math.PI / 2 : 0;
+      record.modelRoot.position.y = record.modelBaseY + (lyingDown ? 0.12 : 0);
+    }
+    if (lyingDown && record.mixer) {
+      record.mixer.stopAllAction();
+      record.activeAction = null;
+      record.activeAnimation = null;
+    }
+  }
+
+  _setMovementAnimation(player) {
+    if (!player.mixer || player.downed) return;
+    const wanted = player.moving > 0.08
+      ? (player.moving > 0.58 && player.actions.running ? 'running' : 'walking')
+      : null;
+    if (wanted === player.activeAnimation) return;
+    if (player.activeAction) player.activeAction.fadeOut(0.14);
+    player.activeAction = null;
+    player.activeAnimation = wanted;
+    const action = wanted && player.actions[wanted];
+    if (action) {
+      action.reset();
+      action.enabled = true;
+      action.setEffectiveTimeScale(1);
+      action.setEffectiveWeight(1);
+      action.fadeIn(0.14).play();
+      player.activeAction = action;
+    }
+  }
+
+  add(pid, name, pos, downed = false, rot = null, equipment = null) {
     if (this.map.has(pid)) return;
-    const p = [numberOr(pos[0]), numberOr(pos[1]), numberOr(pos[2])];
+    const p = Array.isArray(pos) ? [numberOr(pos[0]), numberOr(pos[1]), numberOr(pos[2])] : [0, 0, 0];
     const yaw = Array.isArray(rot) ? numberOr(rot[0]) : 0;
-    const group = createPlayerModel(pid);
-    const parts = group.userData.parts;
+    const group = new THREE.Group();
+    group.name = `player-${String(pid)}`;
+    const placeholder = createPlayerModel(pid);
+    group.add(placeholder);
     const label = nameSprite(name || 'Игрок');
     label.position.y = PLAYER_HEIGHT + 0.32;
     label.visible = !downed;
@@ -305,19 +449,16 @@ export class RemotePlayers {
     group.position.set(p[0], p[1], p[2]);
     group.rotation.y = yaw;
     group.userData.pid = pid;
-    parts.rig.rotation.x = downed ? Math.PI / 2 : 0;
-    parts.rig.position.y = downed ? 0.22 : 0;
+
+    const player = this._baseRecord(group, placeholder, equipment, { pid });
+    player.target = new THREE.Vector3(p[0], p[1], p[2]);
+    player.yaw = yaw;
+    player.downed = !!downed;
+    player.label = label;
+    this._applyPose(player);
     this.scene.add(group);
-    this.map.set(pid, {
-      group,
-      parts,
-      target: new THREE.Vector3(p[0], p[1], p[2]),
-      yaw,
-      phase: Math.random() * Math.PI * 2,
-      moving: 0,
-      downed: !!downed,
-      label,
-    });
+    this.map.set(pid, player);
+    this._loadPlayerModel(player);
   }
 
   move(pid, pos, rot = null) {
@@ -331,42 +472,59 @@ export class RemotePlayers {
     const player = this.map.get(pid);
     if (!player) return;
     player.downed = !!value;
-    player.label.visible = !player.downed;
+    if (player.label) player.label.visible = !player.downed;
     if (Array.isArray(rot)) player.yaw = numberOr(rot[0], player.yaw);
     if (Array.isArray(pos)) player.target.set(numberOr(pos[0]), numberOr(pos[1]), numberOr(pos[2]));
-    player.parts.rig.rotation.x = player.downed ? Math.PI / 2 : 0;
-    player.parts.rig.position.y = player.downed ? 0.22 : 0;
+    this._applyPose(player);
+  }
+
+  setAppearance(pid, equipment) {
+    const player = this.map.get(pid);
+    if (!player) return;
+    const appearance = normalizeAppearance(equipment);
+    if (player.appearance === appearance) return;
+    player.appearance = appearance;
+    this._loadPlayerModel(player);
   }
 
   isDowned(pid) { return !!this.map.get(pid)?.downed; }
 
-  addCorpse(id, name, pos) {
+  addCorpse(id, name, pos, appearance = 'survivor') {
     this.removeCorpse(id);
-    const p = [numberOr(pos[0]), numberOr(pos[1]), numberOr(pos[2])];
-    const group = createPlayerModel(`corpse-${id}`);
+    const p = Array.isArray(pos) ? [numberOr(pos[0]), numberOr(pos[1]), numberOr(pos[2])] : [0, 0, 0];
+    const group = new THREE.Group();
+    group.name = `corpse-${String(id)}`;
+    const placeholder = createPlayerModel(`corpse-${id}`);
+    group.add(placeholder);
     group.userData.corpseId = id;
     group.userData.corpseName = name || 'Труп';
-    group.userData.parts.rig.rotation.x = Math.PI / 2;
-    group.userData.parts.rig.position.y = 0.22;
     group.position.set(p[0], p[1], p[2]);
     group.rotation.y = Math.random() * Math.PI * 2;
+    const corpse = this._baseRecord(group, placeholder, appearance, { isCorpse: true });
+    corpse.id = id;
+    this._applyPose(corpse);
     this.scene.add(group);
-    this.corpses.set(id, group);
+    this.corpses.set(id, corpse);
+    this._loadCorpseModel(corpse);
   }
 
   removeCorpse(id) {
-    const group = this.corpses.get(id);
-    if (!group) return;
-    this.scene.remove(group);
-    disposeObjectTree(group);
+    const corpse = this.corpses.get(id);
+    if (!corpse) return;
+    corpse.modelRequest++;
+    this._releaseModel(corpse);
+    this.scene.remove(corpse.group);
+    disposeObjectTree(corpse.group);
     this.corpses.delete(id);
   }
 
-  corpseObjects() { return [...this.corpses.values()]; }
+  corpseObjects() { return [...this.corpses.values()].map((corpse) => corpse.group); }
 
   remove(pid) {
     const player = this.map.get(pid);
     if (!player) return;
+    player.modelRequest++;
+    this._releaseModel(player);
     this.scene.remove(player.group);
     disposeObjectTree(player.group);
     this.map.delete(pid);
@@ -387,6 +545,7 @@ export class RemotePlayers {
       y: +player.group.position.y.toFixed(2),
       z: +player.group.position.z.toFixed(2),
       downed: player.downed,
+      equipment: player.appearance === 'survivor' ? null : player.appearance,
     }));
   }
 
@@ -417,41 +576,37 @@ export class RemotePlayers {
         if (Math.abs(angleDelta(player.yaw, player.targetYaw)) < 0.012) player.targetYaw = undefined;
       }
       group.rotation.y = player.yaw;
-
-      const parts = player.parts;
       player.phase = (player.phase + step * (5.5 + player.moving * 4.5)) % (Math.PI * 2);
-      const stride = Math.sin(player.phase) * player.moving;
-      const lift = Math.max(0, Math.cos(player.phase));
 
       if (player.downed) {
-        parts.rig.rotation.x = Math.PI / 2;
-        parts.rig.position.y = 0.12;
-        parts.torso.rotation.set(0, 0, 0);
-        parts.head.rotation.set(0, 0, 0);
-        parts.armL.rotation.set(0, 0, 0);
-        parts.armR.rotation.set(0, 0, 0);
-        parts.legL.rotation.set(0, 0, 0);
-        parts.legR.rotation.set(0, 0, 0);
+        this._applyPose(player);
         group.position.y += (player.target.y + 0.015 - group.position.y) * follow;
         continue;
       }
 
-      parts.rig.rotation.x = 0;
-      parts.rig.position.y = 0;
-      parts.torso.rotation.x = -0.012 + Math.sin(player.phase * 0.5) * 0.012;
-      parts.torso.rotation.z = Math.sin(player.phase) * 0.018 * player.moving;
-      parts.head.rotation.y = Math.sin(player.phase * 0.38) * 0.035 * (0.35 + player.moving);
-      parts.head.rotation.x = Math.sin(player.phase * 0.72) * 0.012 * player.moving;
+      const parts = player.parts;
+      if (parts) {
+        const stride = Math.sin(player.phase) * player.moving;
+        const lift = Math.max(0, Math.cos(player.phase));
+        parts.rig.rotation.x = 0;
+        parts.rig.position.y = 0;
+        parts.torso.rotation.x = -0.012 + Math.sin(player.phase * 0.5) * 0.012;
+        parts.torso.rotation.z = Math.sin(player.phase) * 0.018 * player.moving;
+        parts.head.rotation.y = Math.sin(player.phase * 0.38) * 0.035 * (0.35 + player.moving);
+        parts.head.rotation.x = Math.sin(player.phase * 0.72) * 0.012 * player.moving;
+        parts.legL.rotation.x = stride * 0.62;
+        parts.legR.rotation.x = -stride * 0.62;
+        parts.kneeL.rotation.x = lift * 0.48 * player.moving;
+        parts.kneeR.rotation.x = Math.max(0, -Math.cos(player.phase)) * 0.48 * player.moving;
+        parts.armL.rotation.x = -stride * 0.50;
+        parts.armR.rotation.x = stride * 0.50;
+        parts.elbowL.rotation.x = 0.12 + Math.max(0, -stride) * 0.28;
+        parts.elbowR.rotation.x = 0.12 + Math.max(0, stride) * 0.28;
+        group.position.y += Math.abs(Math.sin(player.phase * 2)) * 0.018 * player.moving;
+      }
 
-      parts.legL.rotation.x = stride * 0.62;
-      parts.legR.rotation.x = -stride * 0.62;
-      parts.kneeL.rotation.x = lift * 0.48 * player.moving;
-      parts.kneeR.rotation.x = Math.max(0, -Math.cos(player.phase)) * 0.48 * player.moving;
-      parts.armL.rotation.x = -stride * 0.50;
-      parts.armR.rotation.x = stride * 0.50;
-      parts.elbowL.rotation.x = 0.12 + Math.max(0, -stride) * 0.28;
-      parts.elbowR.rotation.x = 0.12 + Math.max(0, stride) * 0.28;
-      group.position.y += Math.abs(Math.sin(player.phase * 2)) * 0.018 * player.moving;
+      this._setMovementAnimation(player);
+      player.mixer?.update(step);
     }
   }
 }

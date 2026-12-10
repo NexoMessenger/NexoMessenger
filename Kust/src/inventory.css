@@ -133,6 +133,27 @@ body.inventory-open #hud {
   pointer-events: auto;
 }
 #inventory-avatar-canvas:active { cursor: grabbing; }
+#inv-wear-button {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: 8%;
+  transform: translateX(-50%);
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 4px;
+  border: 1px solid rgba(204, 210, 201, .55);
+  border-radius: 2px;
+  background: rgba(18, 22, 20, .84);
+  color: #e8e9df;
+  font: 700 8px/1.1 sans-serif;
+  letter-spacing: .08em;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+}
+#inv-wear-button:hover { border-color: #e2e7d7; background: rgba(55, 64, 54, .94); }
+#inv-wear-button.hidden { display: none; }
 .inv-avatar-ground {
   position: absolute;
   z-index: 0;
@@ -308,6 +329,10 @@ body.inventory-open #hud {
   border-color: rgba(75, 159, 228, .98);
   background: rgba(33, 116, 189, .88);
   box-shadow: none;
+}
+#inv-grid .slot.selected-item:not(.selected-inventory) {
+  border-color: rgba(205, 221, 175, .9);
+  box-shadow: inset 0 0 0 1px rgba(205, 221, 175, .45);
 }
 #inv-grid .slot.drag-over,
 #box-grid .slot.drag-over {

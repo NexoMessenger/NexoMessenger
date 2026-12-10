@@ -40,6 +40,7 @@ const MIME = {
   '.css': 'text/css; charset=utf-8', '.json': 'application/json',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.map': 'application/json',
+  '.glb': 'model/gltf-binary',
   '.webmanifest': 'application/manifest+json',
 };
 function serveStatic(req, res) {
@@ -129,20 +130,20 @@ wss.on('connection', (ws) => {
         const players = [];
         for (const [otherPid, op] of game.players) {
           if (otherPid !== pid && !op.dead) {
-            players.push({ pid: otherPid, name: op.name, pos: op.pos, rot: op.rot, downed: !!op.downed, downedUntil: op.downedUntil || 0 });
+            players.push({ pid: otherPid, name: op.name, pos: op.pos, rot: op.rot, downed: !!op.downed, downedUntil: op.downedUntil || 0, equipment: op.equipment || null });
           }
         }
         const nodes = Object.fromEntries(
           Object.entries(game.nodes).map(([id, n]) => [id, { hp: n.hp, gone: n.gone, mk: n.mk || null }])
         );
         game.sendTo(pid, {
-          t: 'welcome', pid, seed: game.seed, name: p.name, inv: p.inv, pos: p.pos, rot: p.rot,
+          t: 'welcome', pid, seed: game.seed, name: p.name, inv: p.inv, pos: p.pos, rot: p.rot, equipment: p.equipment || null,
           hp: Math.round(p.hp), food: Math.round(p.food), sleep: !!p.sleeping,
           dead: !!p.dead, downed: !!p.downed, downedUntil: p.downedUntil || 0,
           nodes, builds: game.builds, boxes: [...game.boxes.keys()], players,
-          corpses: [...game.corpses.values()].map(c => ({ id: c.id, name: c.name, pos: c.pos, expiresAt: c.expiresAt })),
+          corpses: [...game.corpses.values()].map(c => ({ id: c.id, name: c.name, pos: c.pos, appearance: c.appearance || 'survivor', expiresAt: c.expiresAt })),
         });
-        if (!p.dead) game.broadcast({ t: 'pjoin', pid, name: p.name, pos: p.pos, rot: p.rot, downed: !!p.downed, downedUntil: p.downedUntil || 0 }, pid);
+        if (!p.dead) game.broadcast({ t: 'pjoin', pid, name: p.name, pos: p.pos, rot: p.rot, downed: !!p.downed, downedUntil: p.downedUntil || 0, equipment: p.equipment || null }, pid);
         console.log('[ws] игрок вошёл:', p.name, pid);
       }
       return;

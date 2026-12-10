@@ -166,6 +166,67 @@ test('крафт: хватает — ресурсы списаны, предме
   assert.equal(lastToast('p1'), 'Создано: Фундамент');
 });
 
+test('костюмы крафтятся в инвентарь и надеваются/снимаются без потери предметов', () => {
+  const { game, sent, broadcasts, invOf } = makeGame();
+  const player = game.addPlayer('p1', 'Т');
+  addItem(player.inv, 'metal_fragments', 220);
+  addItem(player.inv, 'hq_metal', 30);
+  addItem(player.inv, 'sulfur_ore', 30);
+
+  game.handle('p1', { t: 'craft', recipe: 'r_hazmat_suit' });
+  game.handle('p1', { t: 'craft', recipe: 'r_metal_armor' });
+  assert.equal(countItem(invOf('p1'), 'hazmat_suit'), 1, 'Hazmat появляется предметом в инвентаре');
+  assert.equal(countItem(invOf('p1'), 'metal_armor'), 1, 'броня появляется предметом в инвентаре');
+  assert.equal(countItem(invOf('p1'), 'metal_fragments'), 0);
+  assert.equal(countItem(invOf('p1'), 'hq_metal'), 0);
+  assert.equal(countItem(invOf('p1'), 'sulfur_ore'), 0);
+
+  const hazmatSlot = player.inv.findIndex(slot => slot?.id === 'hazmat_suit');
+  game.handle('p1', { t: 'equip', slot: hazmatSlot });
+  assert.equal(player.equipment, 'hazmat_suit');
+  assert.equal(countItem(player.inv, 'hazmat_suit'), 0);
+  assert.ok(sent.some(entry => entry.pid === 'p1' && entry.msg.t === 'equipment' && entry.msg.equipment === 'hazmat_suit'));
+  assert.ok(broadcasts.some(entry => entry.msg.t === 'pgear' && entry.msg.pid === 'p1' && entry.msg.equipment === 'hazmat_suit'));
+
+  const armorSlot = player.inv.findIndex(slot => slot?.id === 'metal_armor');
+  game.handle('p1', { t: 'equip', slot: armorSlot });
+  assert.equal(player.equipment, 'metal_armor', 'новый костюм занимает слот suit');
+  assert.equal(countItem(player.inv, 'hazmat_suit'), 1, 'снятый Hazmat возвращается в инвентарь');
+  assert.equal(countItem(player.inv, 'metal_armor'), 0);
+
+  game.handle('p1', { t: 'equip', unequip: true });
+  assert.equal(player.equipment, null);
+  assert.equal(countItem(player.inv, 'metal_armor'), 1, 'снятая броня возвращается в инвентарь');
+});
+
+test('экипировка сохраняется, защищает от урона и попадает в лут при смерти', () => {
+  const { game, broadcasts } = makeGame();
+  const attacker = game.addPlayer('p1', 'Атакующий');
+  const target = game.addPlayer('p2', 'Защитник');
+  attacker.pos = [0, 1, 0];
+  attacker.rot = [0, 0];
+  target.pos = [0, 1, -2];
+  target.equipment = 'metal_armor';
+  addItem(target.inv, 'hazmat_suit', 1);
+  const saved = game.serialize();
+  const restored = makeGame().game;
+  assert.equal(restored.load(JSON.parse(JSON.stringify(saved))), true);
+  const restoredPlayer = restored.addPlayer('p3', 'Защитник');
+  assert.equal(restoredPlayer.equipment, 'metal_armor');
+
+  attacker.inv[0] = { id: 'rock', count: 1 };
+  attacker.selSlot = 0;
+  game.handle('p1', { t: 'attack' });
+  assert.equal(target.hp, 89, 'броня со значением защиты 40 снижает урон камня с 18 до 11');
+  assert.ok(broadcasts.some(entry => entry.msg.t === 'phit' && entry.msg.pid === 'p2' && entry.msg.dmg === 11));
+
+  game._die('p2', 'Тест смерти');
+  assert.equal(target.equipment, null);
+  const corpse = [...game.corpses.values()][0];
+  assert.equal(corpse.appearance, 'metal_armor');
+  assert.equal(countItem(corpse.slots, 'metal_armor'), 1, 'надетая броня сохраняется в инвентаре трупа');
+});
+
 test('строительство: фундамент → стена → проём → дверь → ящик', () => {
   const { game, invOf, broadcasts } = makeGame();
   game.addPlayer('p1', 'Т');
