@@ -2,6 +2,7 @@
 
 import * as THREE from 'three';
 import './style.css';
+import './inventory.css';
 import { Controls } from './controls.js';
 import { World } from './world3d.js';
 import { Player } from './player.js';

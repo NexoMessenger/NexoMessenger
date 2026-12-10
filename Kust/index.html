@@ -97,20 +97,52 @@
     </div>
 
     <!-- Инвентарь -->
-    <div id="inv-overlay" class="overlay hidden">
+    <div id="inv-overlay" class="overlay inventory-overlay hidden">
       <div id="inv-panel">
+        <header class="inventory-topbar">
+          <span class="inventory-topbar-mark" aria-hidden="true">KUST</span>
+          <nav class="panel-title tabs" aria-label="Inventory sections">
+            <button class="tab active" data-tab="inv" type="button">INVENTORY</button>
+            <button class="tab" data-tab="craft" type="button">CRAFTING</button>
+          </nav>
+          <button id="inv-close" class="x-btn inventory-close" type="button" aria-label="Close inventory" title="Close inventory">↗</button>
+        </header>
         <div id="box-section" class="hidden">
-          <div class="panel-title"><span id="box-title">Ящик</span> <button id="box-close" class="x-btn">×</button></div>
+          <div class="panel-title"><span id="box-title">Ящик</span> <button id="box-close" class="x-btn" type="button" aria-label="Закрыть ящик">×</button></div>
           <div id="box-grid" class="slot-grid"></div>
         </div>
-        <div class="panel-title tabs">
-          <span class="tab active" data-tab="inv">Инвентарь</span>
-          <span class="tab" data-tab="craft">Крафт</span>
-          <button id="inv-close" class="x-btn">×</button>
-        </div>
         <div id="inv-section">
-          <div id="inv-grid" class="slot-grid"></div>
-          <div id="inv-tip">Нажми и удерживай предмет — зелёный круг перенесёт его. Или перетащи пальцем.</div>
+          <div id="inv-layout">
+            <section id="inv-avatar-card" aria-label="Персонаж игрока">
+              <div id="inv-avatar-stage">
+                <canvas id="inventory-avatar-canvas" role="img" aria-label="Модель игрока Kust"></canvas>
+                <div class="inv-avatar-ground" aria-hidden="true"></div>
+              </div>
+              <span id="inv-player-name">Выживший</span>
+              <div id="inv-character-stats" aria-label="Характеристики персонажа">
+                <div class="inv-stat-row health">
+                  <span class="inv-stat-icon" aria-hidden="true">♥</span>
+                  <div class="inv-stat-meter"><span id="inv-hp-fill"></span></div>
+                  <b id="inv-hp-num">100</b>
+                </div>
+                <div class="inv-stat-row food">
+                  <span class="inv-stat-icon" aria-hidden="true">◆</span>
+                  <div class="inv-stat-meter"><span id="inv-food-fill"></span></div>
+                  <b id="inv-food-num">100</b>
+                </div>
+              </div>
+            </section>
+            <section class="inventory-column" aria-label="Inventory items">
+              <div class="inventory-column-heading"><span>INVENTORY</span><small id="inv-slot-count">0 / 24</small></div>
+              <div id="inv-grid" class="slot-grid"></div>
+              <div id="inv-tip">Нажми и удерживай предмет — зелёный круг перенесёт его. Или перетащи пальцем.</div>
+            </section>
+            <section id="quick-craft-section" aria-label="Quick craft">
+              <div class="inventory-column-heading"><span>QUICK CRAFT</span></div>
+              <div id="quick-craft-grid"></div>
+              <button id="quick-craft-more" class="quick-craft-more" type="button" data-tab="craft">ALL RECIPES <span>→</span></button>
+            </section>
+          </div>
         </div>
         <div id="craft-section" class="hidden"></div>
       </div>
