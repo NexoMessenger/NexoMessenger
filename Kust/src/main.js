@@ -15,7 +15,7 @@ import { ViewModel } from './viewmodel.js';
 import { ITEMS } from '../shared/items.js';
 import { countItem } from '../shared/inventory.js';
 import { heightAt, ISLAND_RADIUS } from '../shared/worldgen.js';
-import { cellCenter, triangleFoundationVertices, isFoundationType } from '../shared/build.js';
+import { cellCenter, triangleFoundationVertices, isFoundationType, isDoorType } from '../shared/build.js';
 
 // ---------- рендер ----------
 // Запасные варианты: если WebGL с «железным» ускорением не поднялся —
@@ -983,12 +983,24 @@ function targetLabel(t, pvp) {
   }
   const b = t.build;
   if (b.type === 'box') return 'Открыть ящик';
-  if (b.type === 'door') return b.open ? 'Закрыть дверь' : 'Открыть дверь';
+  if (isDoorType(b.type)) return b.open ? 'Закрыть дверь' : 'Открыть дверь';
+  if (b.type === 'double_doorframe') return 'Двойной дверной проём';
   if (b.type === 'doorframe') return 'Дверной проём';
   if (b.type === 'foundation_triangle') return 'Треугольный фундамент';
   if (b.type === 'foundation') return 'Фундамент';
+  if (b.type === 'foundation_steps') return 'Входные ступени';
+  if (b.type === 'pillar') return 'Опорная колонна';
+  if (b.type === 'stairs_l' || b.type === 'stairs_u') return ITEMS[b.type]?.name || 'Лестница';
+  if (b.type === 'halfwall') return 'Полустена';
+  if (b.type === 'lowwall') return 'Низкая стена';
+  if (b.type === 'wallframe') return 'Настенная рама';
+  if (b.type === 'windowframe') return 'Оконный проём';
+  if (b.type === 'floor_half') return 'Пол на половинной высоте';
+  if (b.type === 'floor_triangle') return 'Треугольный пол';
+  if (b.type === 'floorframe') return 'Напольная рама';
+  if (b.type === 'roof' || b.type === 'roof_triangle') return ITEMS[b.type]?.name || 'Крыша';
   if (b.type === 'wall') return 'Стена';
-  return '';
+  return ITEMS[b.type]?.name || '';
 }
 
 function tryTapInteract() {
@@ -998,7 +1010,7 @@ function tryTapInteract() {
     state.driver.send({ t: 'corpseGet', id: t.id });
   } else if (t.kind === 'build' && t.build.type === 'box') {
     state.driver.send({ t: 'boxGet', buildId: t.build.id });
-  } else if (t.kind === 'build' && t.build.type === 'door') {
+  } else if (t.kind === 'build' && isDoorType(t.build.type)) {
     state.driver.send({ t: 'door', buildId: t.build.id });
   }
 }
@@ -1126,7 +1138,7 @@ function loop() {
         } else {
           ui.setActionRing((now - state.lastMineSend) / mineMs);
         }
-      } else if (held && t && (t.kind === 'corpse' || (t.kind === 'build' && (t.build.type === 'box' || t.build.type === 'door')))) {
+      } else if (held && t && (t.kind === 'corpse' || (t.kind === 'build' && (t.build.type === 'box' || isDoorType(t.build.type))))) {
         ui.setActionRing(Math.min(1, (now - state.actionDownAt) / 260));
       } else if (held && !t && !pvp && sel && ITEMS[sel.id] && ITEMS[sel.id].food && now - state.eatLast >= 900) {
         state.eatLast = now;

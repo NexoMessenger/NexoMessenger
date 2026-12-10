@@ -3,13 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../server/game.js';
 import { makeSlots, addItem, countItem } from '../shared/inventory.js';
-import { INV_SIZE, BOX_SIZE, RECIPES } from '../shared/items.js';
+import { INV_SIZE, BOX_SIZE, RECIPES, ITEMS } from '../shared/items.js';
 import { SEED, findSpawn, heightAt } from '../shared/worldgen.js';
 import {
-  cellCenter, wallKey, wallTransform, buildAABB, normalizeWallPlacement,
+  cellCenter, wallKey, wallTransform, buildAABB, buildAABBs, buildRampSurface, normalizeWallPlacement,
   normalizeFoundationHeights, foundationYAt, foundationHeightRange,
   triangleFoundationVertices, pointInPolygon, resolveTriangleFoundationPlacement,
-  normalizeTriangleFoundationAttachments,
+  normalizeTriangleFoundationAttachments, FLOOR_TYPES, WALL_SUPPORT_TYPES, DOOR_TYPES, stairTreadAt,
 } from '../shared/build.js';
 
 function makeGame() {
@@ -1028,4 +1028,133 @@ test('киянка: крафтится из дерева и бьет в45', () =
   b.pos = [2, 3, 0];
   game.handle('p1', { t: 'attack' });
   assert.equal(b.hp, 55, 'киянка45 урона');
+});
+
+test('расширенные блоки: рецепты, половинная опора, рамы, двери и лестницы', () => {
+  const newParts = [
+    'foundation_steps', 'floor_half', 'floor_triangle', 'roof', 'roof_triangle', 'floorframe',
+    'halfwall', 'lowwall', 'pillar', 'wallframe', 'double_doorframe', 'door_double', 'stairs_l', 'stairs_u',
+  ];
+  for (const id of newParts) {
+    assert.equal(ITEMS[id]?.place, id, `${id} должен быть строительным предметом`);
+    assert.ok(RECIPES.some(recipe => recipe.out.id === id), `${id} должен иметь рецепт`);
+  }
+  assert.ok(FLOOR_TYPES.has('roof_triangle'));
+  assert.ok(WALL_SUPPORT_TYPES.has('halfwall') && WALL_SUPPORT_TYPES.has('lowwall'));
+  assert.ok(DOOR_TYPES.has('door_double'));
+
+  const { game, invOf } = makeGame();
+  const player = game.addPlayer('p1', 'Строитель');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  addItem(invOf('p1'), 'build_plan', 1);
+  player.selSlot = invOf('p1').findIndex(slot => slot?.id === 'build_plan');
+  const place = (item, x, z, options = {}) => {
+    const before = game.builds.length;
+    game.handle('p1', { t: 'place', item, i: x, j: z, ...options, blueprint: true });
+    return game.builds.length > before ? game.builds.at(-1) : null;
+  };
+
+  const f0 = place('foundation', i, j);
+  const f1 = place('foundation', i + 1, j);
+  const f2 = place('foundation', i, j + 1);
+  const f3 = place('foundation', i + 1, j + 1);
+  assert.ok(f0 && f1 && f2 && f3, 'соседние квадратные основания сохраняют совместимую сетку');
+
+  assert.ok(place('halfwall', i, j, { edge: 0, level: 0 }));
+  assert.ok(place('halfwall', i, j, { edge: 1, level: 0 }));
+  const halfFloor = place('floor_half', i, j, { level: 0, halfLevel: 1 });
+  assert.equal(halfFloor?.halfLevel, 1, 'перекрытие поддерживается двумя полувысокими стенами');
+  assert.ok(place('wallframe', i, j, { edge: 2, level: 0 }));
+  const doubleFrame = place('double_doorframe', i, j, { edge: 3, level: 0 });
+  assert.ok(doubleFrame);
+  const doubleDoor = place('door_double', i, j, { edge: 3, level: 0 });
+  assert.ok(doubleDoor && doubleDoor.type === 'door_double', 'двойная дверь входит только в широкий проём');
+  game.handle('p1', { t: 'door', buildId: doubleDoor.id });
+  assert.equal(doubleDoor.open, true, 'двойная дверь открывается общей серверной логикой');
+
+  for (const [foundation, edges] of [[f1, [0, 1]], [f2, [1, 3]], [f3, [0, 1]]]) {
+    for (const edge of edges) assert.ok(place('wall', foundation.i, foundation.j, { edge, level: 0 }));
+  }
+  assert.ok(place('floor', f1.i, f1.j, { level: 1 }));
+  assert.ok(place('roof', f2.i, f2.j, { level: 1, rotation: 0 }));
+  assert.ok(place('floorframe', f3.i, f3.j, { level: 1 }));
+  assert.ok(place('windowframe', f1.i, f1.j, { edge: 1, level: 1 }));
+  const singleFrame = place('doorframe', f1.i, f1.j, { edge: 0, level: 1 });
+  assert.ok(singleFrame);
+  assert.ok(place('door', f1.i, f1.j, { edge: 0, level: 1 }));
+  assert.ok(place('lowwall', f3.i, f3.j, { edge: 2, level: 0 }));
+  assert.ok(place('pillar', f1.i, f1.j, { level: 0 }));
+  assert.ok(place('stairs_l', f2.i, f2.j, { level: 0, rotation: 1 }));
+  assert.ok(place('stairs_u', f3.i, f3.j, { level: 0, rotation: 2 }));
+  assert.ok(place('foundation_steps', f1.i, f1.j, { level: 0, rotation: 0 }));
+
+  const triangle = place('foundation_triangle', i + 2, j, { rotation: 0 });
+  assert.ok(triangle, 'треугольник автоматически защёлкивается на соседнем основании');
+  assert.equal(triangle.anchorId, f1.id);
+  assert.ok(place('wall', triangle.i, triangle.j, { edge: 4, level: 0, rotation: triangle.rotation, foundationId: triangle.id }));
+  assert.ok(place('wall', triangle.i, triangle.j, { edge: 5, level: 0, rotation: triangle.rotation, foundationId: triangle.id }));
+  const triangleFloor = place('floor_triangle', triangle.i, triangle.j, { level: 1, foundationId: triangle.id });
+  assert.ok(triangleFloor, 'треугольное перекрытие совместимо с треугольным фундаментом');
+  assert.equal(triangleFloor.foundationId, triangle.id);
+  for (const edge of [4, 5]) {
+    assert.ok(place('wall', triangle.i, triangle.j, {
+      edge, level: 1, rotation: triangle.rotation, foundationId: triangle.id,
+    }));
+  }
+  const triangleRoof = place('roof_triangle', triangle.i, triangle.j, {
+    level: 2, rotation: 0, foundationId: triangle.id,
+  });
+  assert.ok(triangleRoof, 'треугольная крыша поддерживается верхними стенами');
+  assert.equal(countItem(invOf('p1'), 'build_plan'), 1, 'план не расходуется');
+
+  addItem(invOf('p1'), 'sledge', 1);
+  player.selSlot = invOf('p1').findIndex(slot => slot?.id === 'sledge');
+  game.handle('p1', { t: 'demolish', buildId: f1.id });
+  assert.equal(game.findBuild(triangle.id), null, 'снос опорного квадрата удаляет защёлкнутый треугольник');
+  assert.equal(game.findBuild(triangleFloor.id), null, 'вместе с треугольником удаляются зависимые перекрытия');
+  assert.equal(game.findBuild(triangleRoof.id), null, 'каскадный снос доходит до верхней крыши');
+});
+
+test('общие строительные коллизии: рамы, полувысота и наклонные ступени', () => {
+  const foundation = { id: 'f1', type: 'foundation', i: 2, j: 3, y: 5 };
+  const half = { id: 'h1', type: 'halfwall', i: 2, j: 3, edge: 0, level: 0, foundationId: 'f1' };
+  const halfFloor = { id: 'fh1', type: 'floor_half', i: 2, j: 3, level: 0, halfLevel: 1, foundationId: 'f1' };
+  const floorAABB = buildAABBs(halfFloor, foundation.y, [foundation])[0];
+  assert.ok(Math.abs(floorAABB.y1 - (5 + 0.12 + 1.5)) < 1e-6, 'половинный пол совпадает по высоте с полустеной');
+  assert.equal(wallTransform(2, 3, 0, 0, foundation.y, 0, { type: 'halfwall' }).height, 1.5);
+
+  const triangle = { id: 't1', type: 'foundation_triangle', i: 3, j: 3, rotation: 6, x: 11.8660254038, z: 10.5, angle: Math.PI / 2, y: 5 };
+  const frameBoxes = buildAABBs({ type: 'floorframe', i: 3, j: 3, level: 1, foundationId: 't1' }, 5, [triangle]);
+  assert.equal(frameBoxes.length, 3, 'треугольная напольная рама имеет три независимые коллизионные балки');
+  const doorBoxes = buildAABBs({ type: 'double_doorframe', i: 2, j: 3, edge: 0, level: 0 }, 5);
+  assert.equal(doorBoxes.length, 3, 'широкая рама оставляет проём между стойками и перемычкой');
+  assert.deepEqual(buildAABBs({ type: 'door_double', i: 2, j: 3, edge: 0, level: 0, open: true }, 5), []);
+
+  const steps = buildAABBs({ type: 'foundation_steps', i: 2, j: 3, foundationId: 'f1', rotation: 0, baseY: 4, targetY: 5.12 },
+    foundation.y, [foundation])[0];
+  assert.equal(steps.kind, 'ramp');
+  assert.ok(Math.abs(buildRampSurface(steps, (steps.x0 + steps.x1) / 2, steps.z0) - 4) < 1e-6);
+  assert.ok(buildRampSurface(steps, (steps.x0 + steps.x1) / 2, steps.z1 - 1e-6) > 5.1);
+
+  const roof = buildAABBs({ type: 'roof', i: 2, j: 3, level: 1, rotation: 0 }, foundation.y, [foundation]);
+  assert.equal(roof.length, 2, 'двускатная крыша предоставляет две наклонные поверхности');
+  assert.ok(roof.every(aabb => aabb.kind === 'ramp'), 'скаты крыши входят в общую систему наземных опор');
+  const downhill = buildRampSurface(roof[1], roof[1].centerX, roof[1].centerZ + 1.4);
+  const ridge = buildRampSurface(roof[1], roof[1].centerX, roof[1].centerZ + 0.05);
+  assert.ok(Number.isFinite(downhill) && ridge > downhill, 'поверхность ската поднимается к коньку');
+  assert.equal(buildRampSurface(roof[1], roof[1].centerX, roof[1].centerZ - 0.05), null,
+    'скат не поддерживает игрока под противоположной половиной крыши');
+
+  const stairsL = buildAABBs({ type: 'stairs_l', i: 2, j: 3, level: 0, rotation: 0 }, foundation.y, [foundation])[0];
+  const firstTread = stairTreadAt('stairs_l', 0);
+  const firstTreadTop = buildRampSurface(stairsL, stairsL.centerX + firstTread.x, stairsL.centerZ + firstTread.z);
+  assert.ok(Math.abs(firstTreadTop - (stairsL.y0 + 3 / 8 + 0.015)) < 1e-6,
+    'Г-образная лестница поддерживает игрока на реальной высоте первой ступени');
+  assert.equal(buildRampSurface(stairsL, stairsL.centerX, stairsL.centerZ - 1), null,
+    'между маршами нет невидимого наклонного пола');
+  const stairsTurn = stairTreadAt('stairs_l', 4);
+  assert.ok(buildRampSurface(stairsL, stairsL.centerX + stairsTurn.x, stairsL.centerZ + stairsTurn.z) > firstTreadTop,
+    'ступени в повороте продолжают подъём на второй марш');
 });

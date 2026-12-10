@@ -133,6 +133,7 @@ export class Player {
     }
     // боксы построек
     for (const a of this.world.getAABBs()) {
+      if (a.kind === 'ramp') continue; // по наклонной поверхности можно подниматься
       const footprintHit = x > a.x0 - RADIUS && x < a.x1 + RADIUS && z > a.z0 - RADIUS && z < a.z1 + RADIUS
         && (!a.polygon || pointInPolygon(x, z, a.polygon, RADIUS));
       if (footprintHit) {
