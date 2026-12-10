@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:pages": "VITE_OFFLINE_ONLY=true vite build",
+    "test:pages-menu": "npm run build:pages && node --test tests/pages-menu.test.mjs",
     "start": "node server/index.js",
     "server": "node server/index.js",
     "test:server": "node --test tests/server.test.mjs",
