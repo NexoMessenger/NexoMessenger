@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { ITEMS, RECIPES, HOTBAR_SIZE } from '../shared/items.js';
 import { countItem } from '../shared/inventory.js';
-import { BUILD_GRADES, buildGradeIndex, FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT } from '../shared/build.js';
+import { BUILD_GRADES, buildGradeIndex, buildGradeOptions, FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT } from '../shared/build.js';
 import { createPlayerModel } from './remote.js';
 import { iconFor } from './item-icons.js';
 
@@ -24,6 +24,7 @@ const RADIAL_ICON_PATHS = {
   box: '<path d="m5 10 11-6 11 6v16H5V10Z M5 10l11 6 11-6 M16 16v10 M11 7l11 6"/>',
   upgrade: '<path d="M16 27V6 M9 13l7-7 7 7 M6 27h20"/>',
   demolish: '<path d="m7 23 13-13 M16 7l6 6 M6 25l-2 3 3-2 M19 10l3-3 4 4-3 3"/>',
+  back: '<path d="M25 8 13 16l12 8 M14 16h15"/>',
   wood: '<path d="M5 11h22v10H5z M8 11v10 M24 11v10 M8 11c0-3 4-5 8-5s8 2 8 5 M8 21c0 3 4 5 8 5s8-2 8-5"/>',
   stone: '<path d="m5 23 3-11 8-6 9 4 3 10-8 6-11-1-4-2Z M8 12l9 4 11-2 M17 16l-1 10"/>',
   metal_fragments: '<path d="M7 25V7h18v18H7Z M10 11h12 M10 16h12 M10 21h12"/>',
@@ -399,25 +400,70 @@ export class UI {
   }
 
   openBuildWheel() {
-    const pieces = ['foundation', 'foundation_triangle', 'floor', 'wall', 'doorframe', 'windowframe', 'door'];
-    const descriptions = {
-      foundation: 'Квадратное основание · план строительства',
-      foundation_triangle: 'Треугольное основание · точный стык с квадратом',
-      floor: 'Перекрытие между опорами',
-      wall: 'Глухая стена',
-      doorframe: 'Основа для двери',
-      windowframe: 'Оконный проём',
-      door: 'Установить в проём',
-    };
-    const options = pieces.map(id => ({
-      id,
-      icon: id,
-      label: ITEMS[id]?.name || id,
-      description: descriptions[id],
-      cost: 'План строительства',
-      onSelect: () => { this.closeBuildWheel(); this.api.buildPick(id); },
+    const groups = [
+      { id: 'foundations', label: 'Основания', icon: 'foundation', description: 'Фундаменты и опоры', pieces: ['foundation', 'foundation_triangle', 'foundation_steps', 'pillar'] },
+      { id: 'floors', label: 'Полы и крыши', icon: 'floor', description: 'Перекрытия, рамы и крыши', pieces: ['floor', 'floor_half', 'floor_triangle', 'floorframe', 'roof', 'roof_triangle'] },
+      { id: 'walls', label: 'Стены и рамы', icon: 'wall', description: 'Стены, окна и проёмы', pieces: ['wall', 'halfwall', 'lowwall', 'wallframe', 'windowframe'] },
+      { id: 'doors', label: 'Двери', icon: 'door', description: 'Одинарные и двойные проёмы', pieces: ['doorframe', 'double_doorframe', 'door', 'door_double'] },
+      { id: 'stairs', label: 'Лестницы', icon: 'stairs_l', description: 'Г- и П-образные лестницы', pieces: ['stairs_l', 'stairs_u'] },
+    ];
+    const options = groups.map(group => ({
+      id: `category_${group.id}`, icon: group.icon, label: group.label,
+      description: group.description, shortLabel: group.label,
+      onSelect: () => this.openBuildCategory(group.id),
     }));
-    this._drawRadialWheel('build', 'План строительства', 'Выберите элемент постройки', options);
+    this._drawRadialWheel('build-categories', 'План строительства', 'Выберите категорию', options);
+  }
+
+  openBuildCategory(categoryId) {
+    const categories = {
+      foundations: {
+        title: 'Основания', pieces: ['foundation', 'foundation_triangle', 'foundation_steps', 'pillar'],
+        descriptions: {
+          foundation: 'Квадратное основание', foundation_triangle: 'Треугольник защёлкивается по граням квадратных и треугольных оснований',
+          foundation_steps: 'Входные ступени с грунта на фундамент', pillar: 'Вертикальная опорная колонна',
+        },
+      },
+      floors: {
+        title: 'Полы и крыши', pieces: ['floor', 'floor_half', 'floor_triangle', 'floorframe', 'roof', 'roof_triangle'],
+        descriptions: {
+          floor: 'Квадратное перекрытие', floor_half: 'Перекрытие на половине высоты этажа',
+          floor_triangle: 'Треугольное перекрытие или потолок', floorframe: 'Открытая напольная рама',
+          roof: 'Скатная квадратная крыша', roof_triangle: 'Треугольная крыша',
+        },
+      },
+      walls: {
+        title: 'Стены и рамы', pieces: ['wall', 'halfwall', 'lowwall', 'wallframe', 'windowframe'],
+        descriptions: {
+          wall: 'Полная стена', halfwall: 'Стена высотой в половину этажа', lowwall: 'Низкая ограждающая стена',
+          wallframe: 'Настенная рама с проходом', windowframe: 'Оконный проём',
+        },
+      },
+      doors: {
+        title: 'Двери', pieces: ['doorframe', 'double_doorframe', 'door', 'door_double'],
+        descriptions: {
+          doorframe: 'Одинарный проём под дверь', double_doorframe: 'Широкий проём под двойную дверь',
+          door: 'Одинарная дверь для стандартного проёма', door_double: 'Пара створок для широкого проёма',
+        },
+      },
+      stairs: {
+        title: 'Лестницы', pieces: ['stairs_l', 'stairs_u'],
+        descriptions: { stairs_l: 'Лестница с поворотом на 90 градусов', stairs_u: 'Лестница с разворотом на 180 градусов' },
+      },
+    };
+    const group = categories[categoryId];
+    if (!group) return false;
+    const options = [{
+      id: 'back', icon: 'back', label: 'Назад', description: 'К категориям', shortLabel: 'Назад',
+      onSelect: () => this.openBuildWheel(),
+    }, ...group.pieces.map(id => ({
+      id, icon: id, label: ITEMS[id]?.name || id,
+      shortLabel: ({ floor_half: 'Пол ½', floor_triangle: 'Треугольный пол', double_doorframe: 'Двойной проём', door_double: 'Двойная дверь', stairs_l: 'Лестница Г', stairs_u: 'Лестница П' })[id] || ITEMS[id]?.name || id,
+      description: group.descriptions[id] || 'Элемент строительства', cost: 'План строительства',
+      onSelect: () => { this.closeBuildWheel(); this.api.buildPick(id); },
+    }))];
+    this._drawRadialWheel('build', group.title, 'Выберите элемент постройки', options);
+    return true;
   }
 
   openHammerWheel(build) {
@@ -425,21 +471,23 @@ export class UI {
     this.buildWheelTarget = build.id;
     const currentIndex = buildGradeIndex(build.grade || 'twig');
     const current = BUILD_GRADES[currentIndex];
-    const next = BUILD_GRADES[currentIndex + 1];
+    const targets = buildGradeOptions(build.grade || 'twig');
     const options = [];
     const canUpgrade = build.type !== 'box' && !!ITEMS[build.type]?.place;
     if (canUpgrade) {
-      if (next) {
-        const entries = Object.entries(next.cost || {});
+      for (const target of targets) {
+        const entries = Object.entries(target.cost || {});
         const affordable = entries.every(([id, count]) => countItem(this.inv, id) >= count);
         const cost = entries.map(([id, count]) => `${count} ${ITEMS[id]?.name || id}`).join(' · ');
         options.push({
-          id: next.id, icon: 'upgrade', label: `Улучшить · ${next.short}`,
-          description: affordable ? `До уровня «${next.label}» · ${cost}` : `Не хватает ресурсов · ${cost}`,
+          id: target.id, icon: target.id === 'hqm' ? 'hq_metal' : 'upgrade',
+          label: `Улучшить · ${target.short}`, shortLabel: target.short,
+          description: affordable ? `Сразу до «${target.label}» · ${cost}` : `Не хватает ресурсов · ${cost}`,
           disabled: !affordable,
-          onSelect: () => { this.closeBuildWheel(); this.api.buildUpgrade(build.id, next.id); },
+          onSelect: () => { this.closeBuildWheel(); this.api.buildUpgrade(build.id, target.id); },
         });
-      } else {
+      }
+      if (!targets.length) {
         options.push({ id: current.id, icon: 'hq_metal', label: 'Максимальный уровень', description: current.label, disabled: true, current: true });
       }
     }
@@ -448,7 +496,7 @@ export class UI {
       onSelect: () => { this.closeBuildWheel(); this.api.buildDemolish(build.id); },
     });
     const name = ITEMS[build.type]?.name || 'Постройка';
-    this._drawRadialWheel('hammer', name, `${current.label} · выберите действие`, options);
+    this._drawRadialWheel('hammer', name, `${current.label} · выберите уровень`, options);
     return true;
   }
 

@@ -328,10 +328,22 @@ async function offlineSuite() {
       options: [...document.querySelectorAll('#radial-wheel .radial-option')].map(x => x.textContent.trim()),
       svg: !!document.querySelector('#radial-sectors[viewBox="0 0 1000 1000"]'),
     }));
-    check(buildWheel.open && buildWheel.mode === 'build' && buildWheel.sectors === 7
-      && buildWheel.options.some(x => x.includes('Треугольный'))
+    check(buildWheel.open && buildWheel.mode === 'build-categories' && buildWheel.sectors === 5
+      && buildWheel.options.some(x => x.includes('Основания'))
+      && buildWheel.options.some(x => x.includes('Двери'))
       && !buildWheel.options.some(x => x.includes('Ящик')) && buildWheel.svg,
-      'план открывает 7-позиционное меню без ящика и с отдельным треугольным фундаментом');
+      'план открывает категории строительства без ящика');
+    await page.evaluate(() => document.querySelector('#radial-wheel .radial-option[data-option="category_foundations"]')
+      ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    const foundationPartsWheel = await page.evaluate(() => ({
+      mode: document.getElementById('radial-wheel')?.dataset.mode,
+      sectors: document.querySelectorAll('#radial-sectors .radial-sector').length,
+      options: [...document.querySelectorAll('#radial-wheel .radial-option')].map(x => x.textContent.trim()),
+    }));
+    check(foundationPartsWheel.mode === 'build' && foundationPartsWheel.sectors === 5
+      && foundationPartsWheel.options.some(x => x.includes('Треугольный'))
+      && foundationPartsWheel.options.some(x => x.includes('Ступени')),
+      'категория оснований показывает треугольники, опоры и ступени');
     await page.evaluate(() => {
       document.querySelector('#radial-sectors [data-option="foundation_triangle"]')
         ?.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }));
@@ -468,8 +480,8 @@ async function offlineSuite() {
       mode: document.getElementById('radial-wheel')?.dataset.mode,
       hasBox: [...document.querySelectorAll('#radial-wheel .radial-option')].some(option => option.dataset.option === 'box'),
     }));
-    check(foundationWheel.open && foundationWheel.mode === 'build' && !foundationWheel.hasBox,
-      'с выбранным фундаментом кнопка-крюк открывает план без ящика');
+    check(foundationWheel.open && foundationWheel.mode === 'build-categories' && !foundationWheel.hasBox,
+      'с выбранным фундаментом кнопка-крюк открывает категории плана без ящика');
     await page.evaluate(() => window.__KUST__.closeBuildWheel());
 
     const hammerLoadout = await page.evaluate(id => {
@@ -509,9 +521,10 @@ async function offlineSuite() {
       woodEnabled: !!document.querySelector('#radial-wheel .radial-option[data-option="wood"]')
         && !document.querySelector('#radial-wheel .radial-option[data-option="wood"]').disabled,
     }));
-    check(hammerWheel.open && hammerWheel.mode === 'hammer' && hammerWheel.sectors === 2
-      && hammerWheel.options.some(x => x?.includes('Улучшить')) && hammerWheel.options.some(x => x?.includes('Снести'))
-      && hammerWheel.woodEnabled && !!hammerWheel.selected, 'контекстная кнопка с киянкой открывает улучшение/снос');
+    check(hammerWheel.open && hammerWheel.mode === 'hammer' && hammerWheel.sectors === 5
+      && hammerWheel.options.some(x => x?.includes('Дерево')) && hammerWheel.options.some(x => x?.includes('Камень'))
+      && hammerWheel.options.some(x => x?.includes('Снести')) && hammerWheel.woodEnabled && !!hammerWheel.selected,
+      'контекстная кнопка с киянкой показывает прямые улучшения до доступных грейдов и снос');
     await shot(page, '14a-rust-hammer-wheel.png');
     await page.evaluate(id => document.querySelector('#radial-wheel .radial-option[data-option="wood"]')
       ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), foundationId);
@@ -806,6 +819,8 @@ async function onlineSuite() {
       document.getElementById('inp-name').value = 'Альфа';
       document.getElementById('inp-server').value = 'ws://127.0.0.1:' + location.port;
     });
+    await tapTouch(pageA, '.menu-nav-btn[data-menu-target="servers"]');
+    await waitEval(pageA, () => document.querySelector('.menu-nav-btn[data-menu-target="servers"]')?.classList.contains('active'));
     await tapTouch(pageA, '#btn-online');
     const aOk = await waitEval(pageA, () => {
       const s = window.__KUST__ && window.__KUST__.state;
@@ -832,6 +847,8 @@ async function onlineSuite() {
       document.getElementById('inp-name').value = 'Бета';
       document.getElementById('inp-server').value = 'ws://127.0.0.1:' + location.port;
     });
+    await tapTouch(pageB, '.menu-nav-btn[data-menu-target="servers"]');
+    await waitEval(pageB, () => document.querySelector('.menu-nav-btn[data-menu-target="servers"]')?.classList.contains('active'));
     await tapTouch(pageB, '#btn-online');
     const bOk = await waitEval(pageB, () => {
       const s = window.__KUST__ && window.__KUST__.state;
@@ -1017,6 +1034,8 @@ async function onlineSuite() {
       document.getElementById('inp-name').value = 'Альфа';
       document.getElementById('inp-server').value = 'ws://127.0.0.1:' + location.port;
     });
+    await tapTouch(pageA, '.menu-nav-btn[data-menu-target="servers"]');
+    await waitEval(pageA, () => document.querySelector('.menu-nav-btn[data-menu-target="servers"]')?.classList.contains('active'));
     await tapTouch(pageA, '#btn-online');
     const reOk = await waitEval(pageA, () => {
       const s = window.__KUST__ && window.__KUST__.state;

@@ -560,6 +560,121 @@ function boxItemModel() {
   return addHeldArm(g, [0, -.15, .02]);
 }
 
+function foundationStepsModel() {
+  const g = new THREE.Group();
+  for (let index = 0; index < 4; index++) {
+    addBox(g, MAT.plank, [.34, .045, .12], [0, -.12 + index * .065, -.18 + index * .12]);
+    addBox(g, MAT.woodDark, [.38, .035, .045], [0, -.15 + index * .065, -.18 + index * .12]);
+  }
+  for (const x of [-.17, .17]) addBox(g, MAT.woodDark, [.045, .23, .43], [x, -.025, .02]);
+  return addHeldArm(g, [0, -.12, .02]);
+}
+
+function halfFloorModel() {
+  const g = floorItemModel();
+  addBox(g, MAT.woodDark, [.08, .07, .42], [-.16, .18, 0]);
+  return g;
+}
+
+function triangleFloorModel() {
+  const g = new THREE.Group(), shape = new THREE.Shape();
+  shape.moveTo(0, .22); shape.lineTo(-.22, -.16); shape.lineTo(.22, -.16); shape.closePath();
+  const slab = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: .05, bevelEnabled: false, steps: 1 }), MAT.plank);
+  slab.castShadow = true; slab.receiveShadow = true; g.add(slab);
+  for (const x of [-.12, 0, .12]) addBox(g, MAT.woodDark, [.035, .025, .35], [x, .04, .005]);
+  return addHeldArm(g, [0, -.08, .02]);
+}
+
+function roofModel() {
+  const g = new THREE.Group();
+  for (const sign of [-1, 1]) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(.4, .045, .23), MAT.plank);
+    panel.position.set(0, .055, sign * .105); panel.rotation.x = sign * .45;
+    panel.castShadow = true; panel.receiveShadow = true; g.add(panel);
+  }
+  for (const x of [-.15, 0, .15]) {
+    addBox(g, MAT.woodDark, [.035, .04, .3], [x, -.015, 0]);
+  }
+  return addHeldArm(g, [0, -.08, .02]);
+}
+
+function triangleRoofModel() {
+  const g = triangleFloorModel();
+  addBox(g, MAT.woodDark, [.045, .18, .045], [0, .08, .015]);
+  return g;
+}
+
+function floorFrameModel() {
+  const g = new THREE.Group();
+  for (const x of [-.18, .18]) addBox(g, MAT.woodDark, [.05, .065, .42], [x, .04, 0]);
+  for (const z of [-.18, .18]) addBox(g, MAT.plank, [.42, .065, .05], [0, .04, z]);
+  for (const z of [-.1, .1]) addBox(g, MAT.woodDark, [.39, .04, .025], [0, .005, z]);
+  return addHeldArm(g, [0, -.08, .02]);
+}
+
+function shortWallModel(height = .24) {
+  const g = new THREE.Group();
+  const bottom = -height / 2;
+  for (let y = bottom + .045; y < height / 2; y += .08) addBox(g, MAT.plank, [.38, .07, .07], [0, y, 0]);
+  for (const x of [-.18, .18]) addBox(g, MAT.woodDark, [.055, height, .09], [x, 0, .045]);
+  addBox(g, MAT.woodDark, [.42, .04, .1], [0, height / 2 - .025, .04]);
+  return addHeldArm(g, [0, -.1, .02]);
+}
+
+function pillarModel() {
+  const g = new THREE.Group();
+  addBox(g, MAT.woodDark, [.13, .45, .13], [0, 0, 0]);
+  addBox(g, MAT.plank, [.2, .055, .2], [0, .2, 0]);
+  addBox(g, MAT.plank, [.2, .055, .2], [0, -.2, 0]);
+  for (const x of [-.065, .065]) addBox(g, MAT.woodDark, [.035, .34, .035], [x, 0, .07]);
+  return addHeldArm(g, [0, -.12, .02]);
+}
+
+function wallFrameModel() {
+  const g = new THREE.Group();
+  for (const x of [-.19, .19]) addBox(g, MAT.woodDark, [.055, .42, .08], [x, 0, 0]);
+  for (const y of [-.19, .19]) addBox(g, MAT.plank, [.42, .05, .08], [0, y, 0]);
+  return addHeldArm(g, [0, -.12, .02]);
+}
+
+function doubleDoorframeModel() {
+  const g = new THREE.Group();
+  for (const x of [-.21, .21]) {
+    addBox(g, MAT.woodDark, [.045, .42, .085], [x, 0, 0]);
+    addBox(g, MAT.plank, [.025, .38, .035], [x + (x < 0 ? .025 : -.025), 0, .05]);
+  }
+  addBox(g, MAT.woodDark, [.47, .055, .085], [0, .19, 0]);
+  return addHeldArm(g, [0, -.12, .02]);
+}
+
+function doubleDoorModel() {
+  const g = new THREE.Group();
+  for (const x of [-.09, .09]) {
+    addBox(g, MAT.plank, [.16, .4, .06], [x, 0, 0]);
+    addBox(g, MAT.woodDark, [.17, .045, .075], [x, .17, .035]);
+    addBox(g, MAT.woodDark, [.17, .045, .075], [x, -.17, .035]);
+  }
+  for (const x of [-.015, .015]) {
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(.022, 7, 5), MAT.brass);
+    knob.position.set(x, 0, .045); g.add(knob);
+  }
+  return addHeldArm(g, [0, -.1, .02]);
+}
+
+function stairItemModel(uShape = false) {
+  const g = new THREE.Group();
+  const count = uShape ? 6 : 7;
+  for (let index = 0; index < count; index++) {
+    let x = -.15 + index * .045, z = -.18 + index * .05;
+    if (uShape && index >= 3) { x = .12; z = .12 - (index - 3) * .06; }
+    const y = -.12 + index * .045;
+    addBox(g, MAT.plank, [.13, .045, .12], [x, y, z]);
+    addBox(g, MAT.woodDark, [.14, .025, .035], [x, y - .025, z + .035]);
+  }
+  if (uShape) addBox(g, MAT.woodDark, [.22, .035, .1], [0, .015, .1]);
+  return addHeldArm(g, [0, -.12, .02]);
+}
+
 const MODELS = {
   wood: woodResourceModel,
   stone: stoneResourceModel,
@@ -581,11 +696,25 @@ const MODELS = {
   iron_ore: () => oreChunk('iron'),
   foundation: squareFoundationModel,
   foundation_triangle: triangleFoundationModel,
+  foundation_steps: foundationStepsModel,
   floor: floorItemModel,
+  floor_half: halfFloorModel,
+  floor_triangle: triangleFloorModel,
+  roof: roofModel,
+  roof_triangle: triangleRoofModel,
+  floorframe: floorFrameModel,
   wall: wallItemModel,
+  halfwall: () => shortWallModel(.23),
+  lowwall: () => shortWallModel(.14),
+  pillar: pillarModel,
+  wallframe: wallFrameModel,
   doorframe: doorframeModel,
+  double_doorframe: doubleDoorframeModel,
   windowframe: windowframeModel,
   door: doorItemModel,
+  door_double: doubleDoorModel,
+  stairs_l: () => stairItemModel(false),
+  stairs_u: () => stairItemModel(true),
   box: boxItemModel,
 };
 

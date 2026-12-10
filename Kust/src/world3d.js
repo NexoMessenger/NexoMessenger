@@ -6,9 +6,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 import { SEED, heightAt, slopeAt, generateProps, ISLAND_RADIUS, mulberry32 } from '../shared/worldgen.js';
 import {
-  CELL, FOUNDATION_TOP, FOUNDATION_THICKNESS, FLOOR_THICKNESS, WALL_H, WALL_T, BOX_W, BOX_H, BOX_D,
-  cellCenter, wallTransform, floorTransform, boxTransform, foundationYAt, buildAABB,
-  isFoundationType, triangleFoundationLocalVertices, triangleFoundationPosition, pointInPolygon,
+  CELL, FOUNDATION_TOP, FOUNDATION_THICKNESS, FLOOR_THICKNESS, ROOF_PITCH, ROOF_PANEL_RISE, ROOF_PANEL_THICKNESS,
+  WALL_H, HALF_WALL_H, LOW_WALL_H, WALL_T, BOX_W, BOX_H, BOX_D,
+  cellCenter, wallTransform, floorTransform, boxTransform, buildAABBs, buildRampSurface,
+  isFoundationType, triangleFoundationLocalVertices, triangleFoundationPosition, triangleFoundationVertices,
+  pointInPolygon, FLOOR_TYPES, WALL_SUPPORT_TYPES, DOOR_TYPES, structuralHeight, stairTreadAt,
 } from '../shared/build.js';
 
 // Процедурная деревянная текстура: доски с волокном, сучками и зазорами.
@@ -221,13 +223,25 @@ function wallRegions(type) {
     { x0: 0.72, x1: 1.5, y0: -1.5, y1: 1.5 },
     { x0: -0.72, x1: 0.72, y0: 0.98, y1: 1.5 },
   ];
+  if (type === 'double_doorframe') return [
+    { x0: -1.5, x1: -1.28, y0: -1.5, y1: 1.5 },
+    { x0: 1.28, x1: 1.5, y0: -1.5, y1: 1.5 },
+    { x0: -1.28, x1: 1.28, y0: 0.98, y1: 1.5 },
+  ];
   if (type === 'windowframe') return [
     { x0: -1.5, x1: -0.72, y0: -1.5, y1: 1.5 },
     { x0: 0.72, x1: 1.5, y0: -1.5, y1: 1.5 },
     { x0: -0.72, x1: 0.72, y0: -1.5, y1: -0.42 },
     { x0: -0.72, x1: 0.72, y0: 0.55, y1: 1.5 },
   ];
-  return [{ x0: -1.5, x1: 1.5, y0: -1.5, y1: 1.5 }];
+  if (type === 'wallframe') return [
+    { x0: -1.5, x1: -1.28, y0: -1.5, y1: 1.5 },
+    { x0: 1.28, x1: 1.5, y0: -1.5, y1: 1.5 },
+    { x0: -1.28, x1: 1.28, y0: 1.32, y1: 1.5 },
+    { x0: -1.28, x1: 1.28, y0: -1.5, y1: -1.32 },
+  ];
+  const h = type === 'halfwall' ? HALF_WALL_H : type === 'lowwall' ? LOW_WALL_H : WALL_H;
+  return [{ x0: -1.5, x1: 1.5, y0: -h / 2, y1: h / 2 }];
 }
 
 function addPanelBox(parent, material, x0, x1, y0, y1, z, depth = 0.055) {
@@ -243,9 +257,12 @@ function addGradePanels(parent, type, grade) {
   for (const r of regions) {
     const width = r.x1 - r.x0, height = r.y1 - r.y0;
     if (grade === 'twig') {
-      // Сплошная сердцевина перекрывает просветы между прутьями и по кромкам;
-      // фактуру и каркас оставляем поверх неё для читаемого вида соломы.
-      addPanelBox(parent, MATS.twig, r.x0 - 0.025, r.x1 + 0.025, r.y0 - 0.025, r.y1 + 0.025, 0, 0.18);
+      // Ряды камыша собраны в отдельные секции: узкие просветы остаются
+      // видимыми насквозь, а не закрываются сплошной сердцевиной.
+      const strip = 0.38, gap = 0.075;
+      for (let x = r.x0; x < r.x1 - 0.025; x += strip + gap) {
+        addPanelBox(parent, MATS.twig, x, Math.min(r.x1, x + strip), r.y0, r.y1, 0, 0.12);
+      }
       for (let y = r.y0 + 0.12; y < r.y1 - 0.05; y += 0.2) {
         for (const z of [-0.12, 0.12]) {
           const inset = ((Math.floor((y + 2) * 13) % 3) - 1) * 0.045;
@@ -289,12 +306,18 @@ function addGradePanels(parent, type, grade) {
       }
     }
   }
+  const wallBottom = Math.min(...regions.map(r => r.y0));
+  const wallTop = Math.max(...regions.map(r => r.y1));
   if (grade === 'twig') {
-    for (const x of [-1.43, -0.72, 0.72, 1.43]) {
-      darkRods.push({ ax: x, ay: -1.5, az: -0.14, bx: x, by: 1.5, bz: -0.14, r: x === -1.43 || x === 1.43 ? 0.075 : 0.055 });
-      darkRods.push({ ax: x, ay: -1.5, az: 0.14, bx: x, by: 1.5, bz: 0.14, r: x === -1.43 || x === 1.43 ? 0.075 : 0.055 });
+    const posts = type === 'double_doorframe' || type === 'wallframe'
+      ? [-1.43, -1.27, 1.27, 1.43]
+      : ['doorframe', 'windowframe'].includes(type) ? [-1.43, -0.72, 0.72, 1.43]
+        : [-1.43, 1.43];
+    for (const x of posts) {
+      darkRods.push({ ax: x, ay: wallBottom, az: -0.14, bx: x, by: wallTop, bz: -0.14, r: Math.abs(x) > 1.3 ? 0.075 : 0.055 });
+      darkRods.push({ ax: x, ay: wallBottom, az: 0.14, bx: x, by: wallTop, bz: 0.14, r: Math.abs(x) > 1.3 ? 0.075 : 0.055 });
     }
-    for (const y of [-1.42, -0.48, 0.48, 1.42]) for (const z of [-0.15, 0.15]) {
+    for (const y of [wallBottom + 0.08, (wallBottom + wallTop) / 2, wallTop - 0.08]) for (const z of [-0.15, 0.15]) {
       darkRods.push({ ax: -1.5, ay: y, az: z, bx: 1.5, by: y, bz: z, r: 0.065 });
     }
     if (type === 'wall') {
@@ -318,7 +341,7 @@ function addGradePanels(parent, type, grade) {
     // У деревянных стен оставляем выраженные стойки, у верхних грейдов — силовой каркас.
     const railR = grade === 'wood' ? 0.08 : 0.07;
     for (const x of [-1.42, 1.42]) for (const z of [-0.18, 0.18]) {
-      darkRods.push({ ax: x, ay: -1.5, az: z, bx: x, by: 1.5, bz: z, r: railR });
+      darkRods.push({ ax: x, ay: wallBottom, az: z, bx: x, by: wallTop, bz: z, r: railR });
     }
   }
   const frameMaterial = grade === 'twig' ? MATS.twigDark : grade === 'wood' ? MATS.plankDark : grade === 'stone' ? MATS.stoneMortar : grade === 'metal' ? MATS.metal : MATS.hqm;
@@ -1104,6 +1127,14 @@ export class World {
   // ---------- постройки ----------
   fYOf(b) {
     if (isFoundationType(b.type) && Number.isFinite(b.y)) return b.y;
+    const foundationId = b.foundationId || b.foundationPose?.id;
+    if (foundationId) {
+      const foundation = this.builds.find(item => item.id === foundationId && isFoundationType(item.type));
+      if (Number.isFinite(foundation?.y)) return foundation.y;
+    }
+    const foundation = this.builds.find(item => isFoundationType(item.type)
+      && item.i === b.i && item.j === b.j && item.type === 'foundation');
+    if (Number.isFinite(foundation?.y)) return foundation.y;
     const key = `${b.i},${b.j}`;
     if (this.foundations.has(key)) return this.foundations.get(key);
     const c = cellCenter(b.i, b.j);
@@ -1143,7 +1174,7 @@ export class World {
       boxInstances(g, MATS.hqm, vertices.map(v => ({ x: v.x, y: FOUNDATION_TOP + 0.035, z: v.z, w: 0.11, h: 0.05, d: 0.11 })));
     }
 
-    const pose = triangleFoundationPosition(b.i, b.j, b.rotation || 0);
+    const pose = triangleFoundationPosition(b);
     if (b.id !== 'ghost') {
       const supports = [];
       const c = Math.cos(pose.angle), s = Math.sin(pose.angle);
@@ -1216,17 +1247,110 @@ export class World {
     return g;
   }
 
+  _floorMaterial(grade) {
+    return grade === 'twig' ? MATS.twig : grade === 'wood' ? MATS.plank
+      : grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.rustMetal : MATS.hqm;
+  }
+
   _floorMesh(b, grade) {
     const g = new THREE.Group();
-    const t = floorTransform(b.i, b.j, b.level || 1, this.fYOf(b));
-    const mat = grade === 'twig' ? MATS.twig : grade === 'wood' ? MATS.plank : grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.rustMetal : MATS.hqm;
+    const foundation = this.builds.find(item => item.id === b.foundationId && isFoundationType(item.type))
+      || ((b.type === 'floor_triangle' || b.type === 'roof_triangle')
+        ? this.builds.find(item => item.type === 'foundation_triangle' && item.i === b.i && item.j === b.j) : null);
+    const triangle = b.type === 'floor_triangle' || b.type === 'roof_triangle'
+      || (b.type === 'floorframe' && foundation?.type === 'foundation_triangle');
+    const floorFoundation = foundation || (triangle ? {
+      type: 'foundation_triangle', i: b.i, j: b.j, rotation: b.rotation || 0,
+      ...(Number.isFinite(b.x) ? { x: b.x } : {}), ...(Number.isFinite(b.z) ? { z: b.z } : {}),
+      ...(Number.isFinite(b.angle) ? { angle: b.angle } : {}),
+    } : null);
+    const halfLevel = b.halfLevel || (b.type === 'floor_half' ? 1 : 0);
+    const t = floorTransform(b.i, b.j, b.level || 1, this.fYOf(b), { foundation: floorFoundation, halfLevel });
+    const mat = this._floorMaterial(grade);
+    const frame = b.type === 'floorframe';
+
+    if (triangle && !frame) {
+      const vertices = triangleFoundationLocalVertices();
+      const shape = new THREE.Shape();
+      shape.moveTo(vertices[0].x, vertices[0].z);
+      shape.lineTo(vertices[1].x, vertices[1].z);
+      shape.lineTo(vertices[2].x, vertices[2].z);
+      shape.closePath();
+      const geometry = new THREE.ExtrudeGeometry(shape, { depth: FLOOR_THICKNESS, bevelEnabled: false, steps: 1 });
+      geometry.rotateX(Math.PI / 2);
+      const slab = new THREE.Mesh(geometry, mat);
+      slab.castShadow = true; slab.receiveShadow = true;
+      g.add(slab);
+      if (grade === 'twig' || grade === 'wood') {
+        const beams = vertices.map(v => ({ ax: 0, ay: -0.045, az: 0,
+          bx: v.x, by: -0.045, bz: v.z, r: grade === 'twig' ? 0.055 : 0.09 }));
+        for (let side = 0; side < vertices.length; side++) {
+          const a = vertices[side], c = vertices[(side + 1) % vertices.length];
+          beams.push({ ax: a.x, ay: -0.12, az: a.z, bx: c.x, by: -0.12, bz: c.z, r: grade === 'twig' ? 0.055 : 0.085 });
+        }
+        rodInstances(g, grade === 'twig' ? MATS.twigDark : MATS.plankDark, beams);
+      }
+      g.position.set(t.x, t.top, t.z);
+      g.rotation.y = t.angle || 0;
+      return g;
+    }
+
+    if (frame) {
+      const vertices = triangle
+        ? triangleFoundationLocalVertices()
+        : [{ x: -CELL / 2, z: -CELL / 2 }, { x: CELL / 2, z: -CELL / 2 },
+          { x: CELL / 2, z: CELL / 2 }, { x: -CELL / 2, z: CELL / 2 }];
+      const bars = [];
+      for (let index = 0; index < vertices.length; index++) {
+        const a = vertices[index], c = vertices[(index + 1) % vertices.length];
+        bars.push({ ax: a.x, ay: -FLOOR_THICKNESS / 2, az: a.z,
+          bx: c.x, by: -FLOOR_THICKNESS / 2, bz: c.z, r: grade === 'twig' ? 0.11 : 0.14 });
+      }
+      rodInstances(g, grade === 'twig' ? MATS.twigDark : grade === 'wood' ? MATS.plankDark : mat, bars);
+      if (grade === 'twig' || grade === 'wood') {
+        const joists = [];
+        for (let offset = -1; offset <= 1; offset += 0.5) {
+          if (triangle && Math.abs(offset) > 0.75) continue;
+          joists.push({ ax: offset, ay: -0.12, az: -1.2, bx: offset, by: -0.12, bz: 1.2,
+            r: grade === 'twig' ? 0.045 : 0.075 });
+        }
+        rodInstances(g, grade === 'twig' ? MATS.twig : MATS.plankDark, joists);
+      }
+      g.position.set(t.x, t.centerY, t.z);
+      g.rotation.y = t.angle || 0;
+      return g;
+    }
+
+    if (b.type === 'roof') {
+      // Две панели с небольшим уклоном встречаются по коньку.
+      const halfDepth = CELL / 2 + 0.04;
+      for (const sign of [-1, 1]) {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(CELL + 0.04, ROOF_PANEL_THICKNESS, CELL / 2 + 0.08), mat);
+        panel.position.set(0, ROOF_PANEL_RISE, sign * CELL / 4);
+        panel.rotation.x = sign > 0 ? ROOF_PITCH : -ROOF_PITCH;
+        panel.castShadow = true; panel.receiveShadow = true;
+        g.add(panel);
+      }
+      const rafters = [];
+      for (const x of [-1.2, -0.4, 0.4, 1.2]) {
+        rafters.push({ ax: x, ay: -0.02, az: 0, bx: x, by: -0.48, bz: halfDepth, r: 0.055 });
+        rafters.push({ ax: x, ay: -0.02, az: 0, bx: x, by: -0.48, bz: -halfDepth, r: 0.055 });
+      }
+      rodInstances(g, grade === 'twig' ? MATS.twigDark : MATS.plankDark, rafters);
+      g.position.set(t.x, t.centerY, t.z);
+      g.rotation.y = (b.rotation || 0) * Math.PI / 2;
+      return g;
+    }
+
     const slab = new THREE.Mesh(new THREE.BoxGeometry(CELL, FLOOR_THICKNESS, CELL), mat);
     slab.position.y = -FLOOR_THICKNESS / 2;
     slab.castShadow = true; slab.receiveShadow = true;
     g.add(slab);
     if (grade === 'twig' || grade === 'wood') {
       const beams = [];
-      for (let x = -1.3; x <= 1.3; x += 0.43) beams.push({ x, y: -0.11, z: 0, w: grade === 'twig' ? 0.07 : 0.12, h: 0.1, d: CELL - 0.1 });
+      for (let x = -1.3; x <= 1.3; x += 0.43) {
+        beams.push({ x, y: -0.11, z: 0, w: grade === 'twig' ? 0.07 : 0.12, h: 0.1, d: CELL - 0.1 });
+      }
       boxInstances(g, grade === 'twig' ? MATS.twigDark : MATS.plankDark, beams);
     } else if (grade === 'metal' || grade === 'hqm') {
       const seams = [];
@@ -1237,6 +1361,69 @@ export class World {
     return g;
   }
 
+  _pillarMesh(b, grade) {
+    const g = new THREE.Group();
+    const c = cellCenter(b.i, b.j), base = FOUNDATION_TOP + (b.level || 0) * WALL_H;
+    const material = this._floorMaterial(grade);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.42, WALL_H, 0.42), material);
+    post.position.y = base + WALL_H / 2;
+    post.castShadow = true; post.receiveShadow = true;
+    g.add(post);
+    const trim = [];
+    for (const y of [base + 0.12, base + WALL_H - 0.12]) {
+      trim.push({ x: 0, y, z: 0, w: 0.5, h: 0.09, d: 0.5 });
+    }
+    boxInstances(g, grade === 'twig' ? MATS.twigDark : MATS.plankDark, trim);
+    g.position.set(c.x, this.fYOf(b), c.z);
+    return g;
+  }
+
+  _stairsMesh(b, grade, stepsToFoundation = false) {
+    const g = new THREE.Group();
+    const foundations = this.builds.filter(item => isFoundationType(item.type));
+    const bounds = buildAABBs(b, this.fYOf(b), foundations)[0];
+    if (!bounds) return null;
+    const centerX = (bounds.x0 + bounds.x1) / 2, centerZ = (bounds.z0 + bounds.z1) / 2;
+    const centerY = (bounds.y0 + bounds.y1) / 2;
+    const material = this._floorMaterial(grade);
+    const count = stepsToFoundation ? 7 : 8;
+    const rise = (bounds.y1 - bounds.y0) / count;
+    const rotation = ((b.rotation || 0) % 4 + 4) % 4;
+    const spanX = bounds.x1 - bounds.x0, spanZ = bounds.z1 - bounds.z0;
+    const treadDepth = (rotation % 2 ? spanX : spanZ) / count + 0.025;
+    for (let index = 0; index < count; index++) {
+      const progress = (index + 0.5) / count;
+      let x = centerX, z = centerZ, width, depth;
+      if (stepsToFoundation) {
+        if (rotation === 0) { z = bounds.z0 + progress * spanZ; width = spanX; depth = treadDepth; }
+        else if (rotation === 1) { x = bounds.x1 - progress * spanX; width = treadDepth; depth = spanZ; }
+        else if (rotation === 2) { z = bounds.z1 - progress * spanZ; width = spanX; depth = treadDepth; }
+        else { x = bounds.x0 + progress * spanX; width = treadDepth; depth = spanZ; }
+      } else {
+        const tread = stairTreadAt(b.type, index);
+        x = tread.x; z = tread.z; width = tread.width; depth = tread.depth;
+      }
+      const stepTop = bounds.y0 + (index + 1) * rise;
+      const step = new THREE.Mesh(new THREE.BoxGeometry(width, Math.max(0.1, rise), depth), material);
+      step.position.set(x - centerX, stepTop - rise / 2 - centerY, z - centerZ);
+      step.castShadow = true; step.receiveShadow = true;
+      g.add(step);
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(width, 0.06, depth), grade === 'twig' ? MATS.twigDark : MATS.plankDark);
+      tread.position.set(x - centerX, stepTop - 0.015 - centerY, z - centerZ);
+      tread.castShadow = true; tread.receiveShadow = true;
+      g.add(tread);
+    }
+    if (!stepsToFoundation && b.type === 'stairs_u') {
+      const landing = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.16, 0.7), material);
+      landing.position.set(0, bounds.y0 + 1.5 - centerY, 0.65 - centerZ);
+      landing.castShadow = true; landing.receiveShadow = true;
+      g.add(landing);
+    }
+    g.position.set(centerX, centerY, centerZ);
+    if (!stepsToFoundation) g.rotation.y = rotation * Math.PI / 2;
+    return g;
+  }
+
   makeBuildMesh(b) {
     const grade = ['twig', 'wood', 'stone', 'metal', 'hqm'].includes(b.grade) ? b.grade : 'twig';
     let g;
@@ -1244,34 +1431,65 @@ export class World {
       g = this._foundationMesh(b, grade);
     } else if (b.type === 'foundation_triangle') {
       g = this._foundationTriangleMesh(b, grade);
-    } else if (b.type === 'floor') {
+    } else if (FLOOR_TYPES.has(b.type)) {
       g = this._floorMesh(b, grade);
-    } else if (b.type === 'wall' || b.type === 'doorframe' || b.type === 'windowframe') {
-      const t = wallTransform(b.i, b.j, b.edge, b.level || 0, this.fYOf(b), b.rotation || 0);
+    } else if (WALL_SUPPORT_TYPES.has(b.type)) {
+      const t = wallTransform(b.i, b.j, b.edge, b.level || 0, this.fYOf(b), b.rotation || 0,
+        { type: b.type, halfLevel: b.halfLevel || 0, pose: b.foundationPose });
       if (!t) return null;
       g = new THREE.Group();
       addGradePanels(g, b.type, grade);
       g.position.set(t.x, t.centerY, t.z);
       g.rotation.y = t.rotY;
-    } else if (b.type === 'door') {
-      const t = wallTransform(b.i, b.j, b.edge, b.level || 0, this.fYOf(b), b.rotation || 0);
+    } else if (DOOR_TYPES.has(b.type)) {
+      const t = wallTransform(b.i, b.j, b.edge, b.level || 0, this.fYOf(b), b.rotation || 0,
+        { type: b.type, halfLevel: b.halfLevel || 0, pose: b.foundationPose });
       if (!t) return null;
       g = new THREE.Group();
-      const pivot = new THREE.Group();
-      pivot.position.x = -(CELL / 2 - 0.3);
       const doorMaterial = grade === 'twig' ? MATS.twig : grade === 'wood' ? MATS.door
         : grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.rustMetal : MATS.hqm;
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(CELL - 0.6, WALL_H - 0.5, 0.14), doorMaterial);
-      panel.position.x = (CELL - 0.6) / 2;
-      panel.castShadow = true; panel.receiveShadow = true;
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), MATS.metal);
-      knob.position.set(CELL - 0.9, 0, 0.12);
-      pivot.add(panel, knob);
-      pivot.rotation.y = b.open ? -1.85 : 0;
-      g.add(pivot);
+      const width = b.type === 'door_double' ? 2.5 : 1.25;
+      const height = t.height || 2.25;
+      const pivots = [];
+      const makeLeaf = (hingeX, direction, handleX) => {
+        const pivot = new THREE.Group();
+        pivot.position.x = hingeX;
+        const leafWidth = b.type === 'door_double' ? width / 2 - 0.06 : width - 0.16;
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(leafWidth, height - 0.16, 0.12), doorMaterial);
+        panel.position.set(direction > 0 ? leafWidth / 2 : -leafWidth / 2, 0, 0);
+        panel.castShadow = true; panel.receiveShadow = true;
+        pivot.add(panel);
+        for (const y of [-height * 0.25, 0, height * 0.25]) {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(leafWidth - 0.08, 0.055, 0.035), MATS.plankDark);
+          rail.position.set(panel.position.x, y, 0.075);
+          pivot.add(rail);
+        }
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), MATS.metal);
+        knob.position.set(handleX, 0, 0.11);
+        pivot.add(knob);
+        g.add(pivot);
+        pivots.push(pivot);
+      };
+      if (b.type === 'door_double') {
+        const half = width / 2;
+        makeLeaf(-half, 1, half - 0.18);
+        makeLeaf(half, -1, -half + 0.18);
+      } else {
+        makeLeaf(-width / 2 + 0.08, 1, width - 0.28);
+      }
+      const targets = b.type === 'door_double'
+        ? (b.open ? [1.45, -1.45] : [0, 0])
+        : [b.open ? -1.85 : 0];
+      pivots.forEach((pivot, index) => { pivot.rotation.y = targets[index]; });
       g.position.set(t.x, t.centerY, t.z);
       g.rotation.y = t.rotY;
-      this.doorAnims.set(b.id, { pivot, target: b.open ? -1.85 : 0 });
+      this.doorAnims.set(b.id, { pivots, targets });
+    } else if (b.type === 'pillar') {
+      g = this._pillarMesh(b, grade);
+    } else if (b.type === 'stairs_l' || b.type === 'stairs_u') {
+      g = this._stairsMesh(b, grade);
+    } else if (b.type === 'foundation_steps') {
+      g = this._stairsMesh(b, grade, true);
     } else if (b.type === 'box') {
       const t = boxTransform(b.i, b.j, this.fYOf(b));
       g = new THREE.Group();
@@ -1320,7 +1538,12 @@ export class World {
     this.foundations.clear();
     this.doorAnims.clear();
     this.builds = [];
-    const order = { foundation: 0, foundation_triangle: 0, floor: 1, wall: 2, doorframe: 2, windowframe: 2, door: 3, box: 4 };
+    const order = {
+      foundation: 0, foundation_triangle: 0,
+      pillar: 1, floor: 2, floor_half: 2, floor_triangle: 2, roof: 2, roof_triangle: 2, floorframe: 2,
+      wall: 3, halfwall: 3, lowwall: 3, wallframe: 3, doorframe: 3, double_doorframe: 3, windowframe: 3,
+      door: 4, door_double: 4, stairs_l: 4, stairs_u: 4, foundation_steps: 4, box: 5,
+    };
     const sorted = [...(list || [])].sort((a, b) => (order[a.type] ?? 9) - (order[b.type] ?? 9));
     for (const b of sorted) this.addBuild(b, false);
   }
@@ -1352,7 +1575,8 @@ export class World {
     const b = this.builds.find(x => x.id === id);
     if (b) b.open = open;
     const anim = this.doorAnims.get(id);
-    if (anim) anim.target = open ? -1.85 : 0;
+    if (anim) anim.targets = b?.type === 'door_double'
+      ? (open ? [1.45, -1.45] : [0, 0]) : [open ? -1.85 : 0];
   }
 
   // ---------- рейкасты ----------
@@ -1401,22 +1625,21 @@ export class World {
 
   getAABBs() {
     const out = [];
-    for (const b of this.builds) {
-      const a = buildAABB(b, this.fYOf(b));
-      if (a) out.push(a);
-    }
+    const foundations = this.builds.filter(b => isFoundationType(b.type));
+    for (const b of this.builds) out.push(...buildAABBs(b, this.fYOf(b), foundations));
     return out;
   }
 
-  // высота опоры под точкой (фундамент/стена/ящик)
+  // Высота опоры под точкой. Для лестниц поверхность интерполируется вдоль подъёма.
   groundStructures(x, z) {
     const out = [];
+    const foundations = this.builds.filter(b => isFoundationType(b.type));
     for (const b of this.builds) {
-      const a = buildAABB(b, this.fYOf(b));
-      if (!a) continue;
-      if (x > a.x0 - 0.06 && x < a.x1 + 0.06 && z > a.z0 - 0.06 && z < a.z1 + 0.06
-        && (!a.polygon || pointInPolygon(x, z, a.polygon))) {
-        out.push({ top: a.y1, kind: a.kind });
+      for (const a of buildAABBs(b, this.fYOf(b), foundations)) {
+        if (x < a.x0 - 0.06 || x > a.x1 + 0.06 || z < a.z0 - 0.06 || z > a.z1 + 0.06
+          || (a.polygon && !pointInPolygon(x, z, a.polygon, 0.06))) continue;
+        const top = a.kind === 'ramp' ? buildRampSurface(a, x, z) : a.y1;
+        if (Number.isFinite(top)) out.push({ top, kind: a.kind });
       }
     }
     return out;
@@ -1471,10 +1694,13 @@ export class World {
         this.tracers.splice(i, 1);
       }
     }
-    // двери
-    for (const [, a] of this.doorAnims) {
-      if (Math.abs(a.pivot.rotation.y - a.target) > 0.01) {
-        a.pivot.rotation.y += (a.target - a.pivot.rotation.y) * Math.min(1, dt * 9);
+    // Двери: створки двухстворчатого проёма расходятся в разные стороны.
+    for (const [, animation] of this.doorAnims) {
+      for (let index = 0; index < animation.pivots.length; index++) {
+        const pivot = animation.pivots[index], target = animation.targets[index] || 0;
+        if (Math.abs(pivot.rotation.y - target) > 0.01) {
+          pivot.rotation.y += (target - pivot.rotation.y) * Math.min(1, dt * 9);
+        }
       }
     }
   }
