@@ -1,0 +1,913 @@
+// Тесты авторитетной логики Kust: добыча, крафт, строительство, переносы, сохранение.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Game } from '../server/game.js';
+import { makeSlots, addItem, countItem } from '../shared/inventory.js';
+import { INV_SIZE, BOX_SIZE, RECIPES } from '../shared/items.js';
+import { SEED, findSpawn, heightAt } from '../shared/worldgen.js';
+import {
+  cellCenter, wallKey, wallTransform, buildAABB, normalizeWallPlacement,
+  normalizeFoundationHeights, foundationYAt, foundationHeightRange,
+} from '../shared/build.js';
+
+function makeGame() {
+  let time = 1000000;
+  const sent = [];    // {pid, msg}
+  const broadcasts = [];
+  const game = new Game({
+    seed: SEED,
+    now: () => time,
+    sendTo: (pid, msg) => sent.push({ pid, msg }),
+    broadcast: (msg, except) => broadcasts.push({ msg, except }),
+  });
+  return {
+    game, sent, broadcasts,
+    tick: (ms) => { time += ms; },
+    advance: (ms) => { time += ms; game.tick(); },
+    now: () => time,
+    lastToast(pid) {
+      const list = sent.filter(s => s.pid === pid && s.msg.t === 'toast');
+      return list.length ? list[list.length - 1].msg.msg : null;
+    },
+    invOf(pid) { return game.players.get(pid).inv; },
+  };
+}
+
+// ставит игрока в клетку (i,j) — в центр
+function teleportToCell(game, pid, i, j) {
+  const c = cellCenter(i, j);
+  const y = heightAt(c.x, c.z, SEED);
+  game.players.get(pid).pos = [c.x, y + 1, c.z];
+  return { i, j, x: c.x, z: c.z, y };
+}
+
+test('спавн: игрок получает камень, факел и позицию на острове', () => {
+  const { game } = makeGame();
+  const p = game.addPlayer('p1', 'Тестер');
+  assert.equal(p.inv.length, INV_SIZE);
+  assert.equal(countItem(p.inv, 'rock'), 1);
+  assert.equal(countItem(p.inv, 'torch'), 1);
+  assert.deepEqual(p.inv.slice(0, 2), [{ id: 'rock', count: 1 }, { id: 'torch', count: 1 }]);
+  const spawn = findSpawn(SEED);
+  assert.ok(Math.hypot(p.pos[0] - spawn.x, p.pos[2] - spawn.z) < 1);
+});
+
+test('стартовый набор сохраняется после выхода и не выдается повторно', () => {
+  const a = makeGame();
+  const p = a.game.addPlayer('p1', 'Бродяга');
+  assert.equal(countItem(p.inv, 'rock'), 1);
+  assert.equal(countItem(p.inv, 'torch'), 1);
+  a.game.removePlayer('p1');
+
+  const b = makeGame();
+  assert.ok(b.game.load(JSON.parse(JSON.stringify(a.game.serialize()))));
+  const again = b.game.addPlayer('p2', 'Бродяга');
+  assert.equal(countItem(again.inv, 'rock'), 1);
+  assert.equal(countItem(again.inv, 'torch'), 1);
+  // Игрок сам выбросил оба предмета: повторный вход не дублирует набор.
+  again.inv = again.inv.map(s => s && (s.id === 'rock' || s.id === 'torch') ? null : s);
+  b.game.removePlayer('p2');
+  const c = makeGame();
+  assert.ok(c.game.load(JSON.parse(JSON.stringify(b.game.serialize()))));
+  const third = c.game.addPlayer('p3', 'Бродяга');
+  assert.equal(countItem(third.inv, 'rock'), 0);
+  assert.equal(countItem(third.inv, 'torch'), 0);
+});
+
+test('добыча: удары дают дерево, объект исчезает на нуле', () => {
+  const { game, tick, lastToast, invOf, broadcasts } = makeGame();
+  game.addPlayer('p1', 'Т');
+  const tree = game.props.trees[0];
+  const p = game.players.get('p1');
+  p.pos = [tree.x, tree.y + 1, tree.z];
+
+  game.handle('p1', { t: 'mine', id: tree.id });
+  assert.equal(countItem(invOf('p1'), 'wood'), 2);
+  assert.equal(game.nodes[tree.id].hp, 9);
+
+  // слишком быстро — второй удар должен отсечься
+  game.handle('p1', { t: 'mine', id: tree.id });
+  assert.equal(game.nodes[tree.id].hp, 9, 'слишком частые удары блокируются');
+
+  // добиваем дерево
+  for (let k = 0; k < 12; k++) { tick(400); game.handle('p1', { t: 'mine', id: tree.id }); }
+  assert.equal(game.nodes[tree.id].gone, true);
+  assert.equal(countItem(invOf('p1'), 'wood'), 20);
+  assert.ok(
+    broadcasts.some(b => b.msg.t === 'node' && b.msg.id === tree.id && b.msg.gone === true),
+    'об исчезновении должно узнать всех'
+  );
+  assert.equal(lastToast('p1'), null);
+});
+
+test('добыча: слишком далеко — нет эффекта', () => {
+  const { game, invOf } = makeGame();
+  game.addPlayer('p1', 'Т');
+  const tree = game.props.trees[0];
+  const p = game.players.get('p1');
+  p.pos = [tree.x + 30, tree.y, tree.z + 30];
+  game.handle('p1', { t: 'mine', id: tree.id });
+  assert.equal(countItem(invOf('p1'), 'wood'), 0);
+  assert.equal(game.nodes[tree.id].hp, 10);
+});
+
+test('инвентарь полон — предмет не теряется и удар не засчитывается', () => {
+  const { game, invOf, lastToast } = makeGame();
+  game.addPlayer('p1', 'Т');
+  const tree = game.props.trees[0];
+  const p = game.players.get('p1');
+  p.pos = [tree.x, tree.y + 1, tree.z];
+  // забиваем инвентарь камнем
+  for (let i = 0; i < INV_SIZE; i++) p.inv[i] = { id: 'stone', count: 1000 };
+  game.handle('p1', { t: 'mine', id: tree.id });
+  assert.equal(game.nodes[tree.id].hp, 10, 'при полном инвентаре удар не проходит');
+  assert.equal(lastToast('p1'), 'Инвентарь полон');
+  assert.ok(invOf('p1').every(s => s && s.id === 'stone' && s.count === 1000), 'камень цел');
+});
+
+test('крафт: не хватает ресурсов — ошибка, ничего не списывается', () => {
+  const { game, invOf, lastToast } = makeGame();
+  game.addPlayer('p1', 'Т');
+  addItem(invOf('p1'), 'wood', 10);
+  game.handle('p1', { t: 'craft', recipe: 'r_foundation' });
+  assert.equal(lastToast('p1'), 'Не хватает ресурсов');
+  assert.equal(countItem(invOf('p1'), 'wood'), 10);
+});
+
+test('крафт: хватает — ресурсы списаны, предмет создан', () => {
+  const { game, invOf, lastToast } = makeGame();
+  game.addPlayer('p1', 'Т');
+  addItem(invOf('p1'), 'wood', 50);
+  game.handle('p1', { t: 'craft', recipe: 'r_foundation' });
+  assert.equal(countItem(invOf('p1'), 'wood'), 20);
+  assert.equal(countItem(invOf('p1'), 'foundation'), 1);
+  assert.equal(lastToast('p1'), 'Создано: Фундамент');
+});
+
+test('строительство: фундамент → стена → проём → дверь → ящик', () => {
+  const { game, invOf, broadcasts } = makeGame();
+  game.addPlayer('p1', 'Т');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  addItem(invOf('p1'), 'foundation', 2);
+  addItem(invOf('p1'), 'wall', 3);
+  addItem(invOf('p1'), 'doorframe', 1);
+  addItem(invOf('p1'), 'door', 1);
+  addItem(invOf('p1'), 'box', 1);
+
+  // фундамент
+  game.handle('p1', { t: 'place', item: 'foundation', i, j });
+  assert.equal(game.builds.filter(b => b.type === 'foundation').length, 1);
+  assert.equal(countItem(invOf('p1'), 'foundation'), 1, 'предмет списан');
+
+  // дубль фундамента — нельзя
+  game.handle('p1', { t: 'place', item: 'foundation', i, j });
+  assert.equal(game.builds.filter(b => b.type === 'foundation').length, 1);
+
+  // стена на ребре 0
+  game.handle('p1', { t: 'place', item: 'wall', i, j, edge: 0, level: 0 });
+  assert.equal(game.builds.filter(b => b.type === 'wall').length, 1);
+
+  // та же стена второй раз — нельзя
+  game.handle('p1', { t: 'place', item: 'wall', i, j, edge: 0, level: 0 });
+  assert.equal(game.builds.filter(b => b.type === 'wall').length, 1);
+
+  // стена на том же ребре из соседней клетки — тоже нельзя (ключ линии общий)
+  game.handle('p1', { t: 'place', item: 'wall', i, j: j - 1, edge: 2, level: 0 });
+  assert.equal(game.builds.filter(b => b.type === 'wall').length, 1, 'дубль линии блокируется');
+
+  // стена 2-го уровня без стены ниже — нельзя; со стеной ниже — можно
+  game.handle('p1', { t: 'place', item: 'wall', i, j, edge: 1, level: 1 });
+  assert.ok(!game.builds.some(b => b.edge === 1 && b.level === 1), 'нет стены ниже — нельзя');
+  game.handle('p1', { t: 'place', item: 'wall', i, j, edge: 1, level: 0 });
+  game.handle('p1', { t: 'place', item: 'wall', i, j, edge: 1, level: 1 });
+  assert.ok(game.builds.some(b => b.edge === 1 && b.level === 1), 'постройка выше прошла');
+
+  // дверной проём + дверь
+  game.handle('p1', { t: 'place', item: 'doorframe', i, j, edge: 2, level: 0 });
+  const frame = game.builds.find(b => b.type === 'doorframe');
+  assert.ok(frame, 'проём установлен');
+  game.handle('p1', { t: 'place', item: 'door', i, j, edge: 2, level: 0 });
+  const door = game.builds.find(b => b.type === 'door');
+  assert.ok(door, 'дверь установлена');
+  assert.equal(countItem(invOf('p1'), 'door'), 0);
+
+  // дверь без проёма — нельзя
+  game.handle('p1', { t: 'place', item: 'door', i, j, edge: 3, level: 0 });
+  assert.equal(game.builds.filter(b => b.type === 'door').length, 1);
+
+  // ящик на фундамент
+  game.handle('p1', { t: 'place', item: 'box', i, j });
+  const box = game.builds.find(b => b.type === 'box');
+  assert.ok(box, 'ящик установлен');
+  assert.ok(game.boxes.has(box.id));
+  assert.equal(game.boxes.get(box.id).length, BOX_SIZE);
+
+  // все постройки разосланы всем: фундамент, 3 стены, проём, дверь, ящик
+  assert.equal(broadcasts.filter(b => b.msg.t === 'badd').length, 7);
+});
+
+test('строительство: слишком далеко — отказ', () => {
+  const { game, invOf, lastToast } = makeGame();
+  game.addPlayer('p1', 'Т');
+  addItem(invOf('p1'), 'foundation', 1);
+  game.players.get('p1').pos = [200, 10, 200]; // далеко от клетки (0,0)
+  game.handle('p1', { t: 'place', item: 'foundation', i: 0, j: 0 });
+  assert.equal(game.builds.length, 0);
+  assert.equal(countItem(invOf('p1'), 'foundation'), 1, 'предмет не списан');
+  assert.equal(lastToast('p1'), 'Слишком далеко');
+});
+
+test('план строительства: крафт за 10 дерева, синий план размещает веточный фундамент рядом', () => {
+  const { game, invOf, lastToast, broadcasts } = makeGame();
+  const p = game.addPlayer('p1', 'Строитель');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  addItem(invOf('p1'), 'wood', 10);
+  game.handle('p1', { t: 'craft', recipe: 'r_build_plan' });
+  assert.equal(countItem(invOf('p1'), 'wood'), 0);
+  assert.equal(countItem(invOf('p1'), 'build_plan'), 1);
+  const planSlot = invOf('p1').findIndex(s => s && s.id === 'build_plan');
+  p.selSlot = planSlot;
+
+  game.handle('p1', { t: 'place', item: 'foundation', i, j, lift: 1, blueprint: true });
+  const foundation = game.builds.find(b => b.type === 'foundation');
+  assert.ok(foundation, 'план поставил фундамент без отдельного предмета');
+  assert.equal(foundation.grade, 'twig', 'новое основание получает веточный уровень');
+  assert.ok(Math.abs(foundation.y - foundationYAt(i, j, SEED) - 0.25) < 1e-6, 'фундамент немного поднялся над склоном');
+  assert.equal(countItem(invOf('p1'), 'build_plan'), 1, 'план остаётся в руке');
+  assert.equal(lastToast('p1'), 'Установлено: Фундамент');
+  assert.ok(broadcasts.some(b => b.msg.t === 'badd' && b.msg.b.grade === 'twig'));
+
+  game.handle('p1', { t: 'place', item: 'foundation', i: i + 1, j, blueprint: true });
+  const adjacent = game.builds.find(b => b.type === 'foundation' && b.id !== foundation.id);
+  assert.ok(adjacent, 'соседний фундамент соединяется с основанием');
+  assert.equal(adjacent.y, foundation.y, 'стык не создаёт перепад по высоте');
+
+  p.pos = [200, 10, 200];
+  game.handle('p1', { t: 'place', item: 'foundation', i: i + 20, j: j + 20, blueprint: true });
+  assert.equal(game.builds.length, 2, 'план не позволяет строить с другого конца карты');
+  assert.equal(lastToast('p1'), 'Слишком далеко');
+});
+
+test('стройка: соседние фундаменты выравниваются, стены остаются внутри опорной клетки', () => {
+  const builds = [
+    { id: 'b1', type: 'foundation', i: 2, j: 2, y: 4, builtAt: 1 },
+    { id: 'b2', type: 'foundation', i: 2, j: 3, y: 7, builtAt: 2 },
+  ];
+  const normalized = normalizeFoundationHeights(builds, SEED);
+  assert.equal(builds[1].y, builds[0].y, 'связанная площадка выравнивается по первой');
+  assert.ok(normalized.some(b => b.id === 'b2'));
+  assert.ok(Number.isFinite(foundationYAt(2, 2, SEED)));
+  assert.ok(foundationHeightRange(2, 2, SEED) >= 0);
+
+  const north = normalizeWallPlacement(2, 3, 0, builds);
+  const fromOtherSide = normalizeWallPlacement(2, 2, 2, builds);
+  assert.deepEqual(north, { i: 2, j: 2, edge: 2 });
+  assert.deepEqual(fromOtherSide, north, 'обе стороны выбирают одинаковую стену');
+  const box = buildAABB({ type: 'wall', ...north, level: 0 }, builds[0].y);
+  assert.ok(box.z0 >= 6 - 1e-6 && box.z1 <= 9 + 1e-6, 'стена не торчит за фундамент по глубине');
+  assert.ok(box.x0 >= 6 - 1e-6 && box.x1 <= 9 + 1e-6, 'стена ровно укладывается по длине');
+  assert.ok(Math.abs(wallTransform(2, 2, 2, 0, builds[0].y).z - 8.9) < 1e-6);
+});
+
+test('загрузка старой стройки: стены и дверь нормализуются по границам опор и этажам', () => {
+  const { game } = makeGame();
+  const data = game.serialize();
+  data.builds = [
+    { id: 'f1', type: 'foundation', i: 2, j: 2, y: 4, builtAt: 1, grade: 'twig' },
+    { id: 'f2', type: 'foundation', i: 2, j: 1, y: 4, builtAt: 2, grade: 'twig' },
+    { id: 'frame', type: 'doorframe', i: 2, j: 2, edge: 0, level: 0, grade: 'twig' },
+    { id: 'upper', type: 'wall', i: 2, j: 2, edge: 0, level: 1, grade: 'twig' },
+    { id: 'door', type: 'door', i: 2, j: 2, edge: 0, level: 0, grade: 'wood' },
+  ];
+
+  assert.equal(game.load(data), true);
+  const frame = game.findBuild('frame');
+  const upper = game.findBuild('upper');
+  const door = game.findBuild('door');
+  assert.deepEqual({ i: frame.i, j: frame.j, edge: frame.edge }, { i: 2, j: 1, edge: 2 });
+  assert.deepEqual({ i: upper.i, j: upper.j, edge: upper.edge }, { i: 2, j: 1, edge: 2 }, 'верхний этаж совпадает с опорой снизу');
+  assert.deepEqual({ i: door.i, j: door.j, edge: door.edge, level: door.level }, { i: 2, j: 1, edge: 2, level: 0 });
+});
+
+test('киянка: повышает грейд по очереди за дерево, камень, металл и ВМК', () => {
+  const { game, invOf, broadcasts, lastToast } = makeGame();
+  const p = game.addPlayer('p1', 'Мастер');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  addItem(invOf('p1'), 'build_plan', 1);
+  addItem(invOf('p1'), 'sledge', 1);
+  addItem(invOf('p1'), 'wood', 100);
+  addItem(invOf('p1'), 'stone', 150);
+  addItem(invOf('p1'), 'metal_fragments', 100);
+  addItem(invOf('p1'), 'hq_metal', 20);
+  p.selSlot = invOf('p1').findIndex(s => s && s.id === 'build_plan');
+  game.handle('p1', { t: 'place', item: 'foundation', i, j, blueprint: true });
+  const foundation = game.builds.find(b => b.type === 'foundation');
+  const hammerSlot = invOf('p1').findIndex(s => s && s.id === 'sledge');
+  assert.ok(foundation && hammerSlot >= 0);
+
+  p.selSlot = 0; // без киянки улучшение не проходит
+  game.handle('p1', { t: 'upgrade', buildId: foundation.id, grade: 'wood' });
+  assert.equal(foundation.grade, 'twig');
+  assert.equal(countItem(invOf('p1'), 'wood'), 100);
+  assert.equal(lastToast('p1'), 'Возьмите киянку в руку');
+
+  p.selSlot = hammerSlot;
+  for (const grade of ['wood', 'stone', 'metal', 'hqm']) {
+    game.handle('p1', { t: 'upgrade', buildId: foundation.id, grade });
+    assert.equal(foundation.grade, grade);
+  }
+  assert.equal(countItem(invOf('p1'), 'wood'), 0);
+  assert.equal(countItem(invOf('p1'), 'stone'), 0);
+  assert.equal(countItem(invOf('p1'), 'metal_fragments'), 0);
+  assert.equal(countItem(invOf('p1'), 'hq_metal'), 0);
+  assert.equal(broadcasts.filter(b => b.msg.t === 'bupdate' && b.msg.b.id === foundation.id).length, 4);
+  game.handle('p1', { t: 'upgrade', buildId: foundation.id, grade: 'hqm' });
+  assert.equal(foundation.grade, 'hqm', 'максимальный уровень нельзя улучшить повторно');
+});
+
+test('киянка: снос фундамента удаляет зависимые элементы и ящик', () => {
+  const { game, invOf, broadcasts } = makeGame();
+  const p = game.addPlayer('p1', 'Сносчик');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  addItem(invOf('p1'), 'build_plan', 1);
+  addItem(invOf('p1'), 'sledge', 1);
+  p.selSlot = invOf('p1').findIndex(s => s && s.id === 'build_plan');
+  for (const piece of [
+    { item: 'foundation', i, j },
+    { item: 'wall', i, j, edge: 1, level: 0 },
+    { item: 'doorframe', i, j, edge: 0, level: 0 },
+    { item: 'door', i, j, edge: 0, level: 0 },
+    { item: 'box', i, j },
+  ]) game.handle('p1', { t: 'place', ...piece, blueprint: true });
+  const foundation = game.builds.find(b => b.type === 'foundation');
+  assert.equal(game.builds.length, 5);
+  assert.equal(game.boxes.size, 1);
+
+  p.selSlot = invOf('p1').findIndex(s => s && s.id === 'sledge');
+  game.handle('p1', { t: 'demolish', buildId: foundation.id });
+  assert.equal(game.builds.length, 0);
+  assert.equal(game.boxes.size, 0);
+  assert.equal(broadcasts.filter(b => b.msg.t === 'bremove').length, 5);
+});
+
+test('снос ящика закрывает контейнер всем открывшим его игрокам', () => {
+  const { game, invOf, sent } = makeGame();
+  const owner = game.addPlayer('p1', 'Строитель');
+  const viewer = game.addPlayer('p2', 'Гость');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  teleportToCell(game, 'p2', i, j);
+  addItem(invOf('p1'), 'build_plan', 1);
+  addItem(invOf('p1'), 'sledge', 1);
+  owner.selSlot = invOf('p1').findIndex(s => s && s.id === 'build_plan');
+  game.handle('p1', { t: 'place', item: 'foundation', i, j, blueprint: true });
+  game.handle('p1', { t: 'place', item: 'box', i, j, blueprint: true });
+  const box = game.builds.find(b => b.type === 'box');
+  assert.ok(box);
+
+  game.handle('p2', { t: 'boxGet', buildId: box.id });
+  assert.equal(viewer.openContainer, `box:${box.id}`);
+  owner.selSlot = invOf('p1').findIndex(s => s && s.id === 'sledge');
+  game.handle('p1', { t: 'demolish', buildId: box.id });
+
+  assert.equal(viewer.openContainer, null);
+  assert.equal(viewer.openBox, null);
+  assert.equal(game.boxes.has(box.id), false);
+  assert.ok(sent.some(x => x.pid === 'p2' && x.msg.t === 'containerGone'
+    && x.msg.id === box.id && x.msg.kind === 'box'));
+});
+
+test('перенос: инвентарь → ящик и обратно, оставшееся место, ошибки не теряют предметы', () => {
+  const { game, invOf, lastToast } = makeGame();
+  game.addPlayer('p1', 'Т');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  addItem(invOf('p1'), 'foundation', 1);
+  addItem(invOf('p1'), 'box', 1);
+  game.handle('p1', { t: 'place', item: 'foundation', i, j });
+  game.handle('p1', { t: 'place', item: 'box', i, j });
+  const box = game.builds.find(b => b.type === 'box');
+  const boxRef = 'box:' + box.id;
+
+  // открыть ящик
+  game.handle('p1', { t: 'boxGet', buildId: box.id });
+  assert.ok(game.boxes.has(box.id));
+
+  // положить 30 дерева в ящик (автоперенос)
+  addItem(invOf('p1'), 'wood', 30);
+  game.handle('p1', { t: 'transfer', from: 'inv', to: boxRef, fromSlot: invOf('p1').findIndex(s => s && s.id === 'wood') });
+  const woodSlot = invOf('p1').findIndex(s => s && s.id === 'wood');
+  assert.equal(woodSlot, -1, 'дерево ушло из инвентаря');
+  const boxWood = countItem(game.boxes.get(box.id), 'wood');
+  assert.equal(boxWood, 30, 'дерево в ящике');
+
+  // обратно: ящик → инвентарь
+  const bSlot = game.boxes.get(box.id).findIndex(s => s && s.id === 'wood');
+  game.handle('p1', { t: 'transfer', from: boxRef, to: 'inv', fromSlot: bSlot });
+  assert.equal(countItem(invOf('p1'), 'wood'), 30, 'дерево вернулось');
+  assert.equal(countItem(game.boxes.get(box.id), 'wood'), 0);
+
+  // ящик забит — автоперенос невозможен, предмет остаётся
+  const bs = game.boxes.get(box.id);
+  for (let s = 0; s < bs.length; s++) bs[s] = { id: 'stone', count: 1000 };
+  addItem(invOf('p1'), 'wood', 5);
+  const wSlot = invOf('p1').findIndex(s => s && s.id === 'wood');
+  game.handle('p1', { t: 'transfer', from: 'inv', to: boxRef, fromSlot: wSlot });
+  assert.equal(lastToast('p1'), 'Нет места');
+  assert.equal(countItem(invOf('p1'), 'wood'), 35, 'дерево осталось в инвентаре');
+  assert.equal(countItem(game.boxes.get(box.id), 'wood'), 0, 'ничего не задублировалось');
+});
+
+test('перенос: с несуществующего слота — отказ без изменений', () => {
+  const { game, invOf, lastToast } = makeGame();
+  game.addPlayer('p1', 'Т');
+  addItem(invOf('p1'), 'wood', 10);
+  game.handle('p1', { t: 'transfer', from: 'inv', to: 'inv', fromSlot: 20, toSlot: 5 });
+  assert.match(lastToast('p1'), /Пустой слот|Перенос невозможен/);
+  assert.equal(countItem(invOf('p1'), 'wood'), 10);
+});
+
+test('дверь: открывается/закрывается, состояние транслируется', () => {
+  const { game, invOf, broadcasts } = makeGame();
+  game.addPlayer('p1', 'Т');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  addItem(invOf('p1'), 'foundation', 1);
+  addItem(invOf('p1'), 'doorframe', 1);
+  addItem(invOf('p1'), 'door', 1);
+  game.handle('p1', { t: 'place', item: 'foundation', i, j });
+  game.handle('p1', { t: 'place', item: 'doorframe', i, j, edge: 0, level: 0 });
+  game.handle('p1', { t: 'place', item: 'door', i, j, edge: 0, level: 0 });
+  const door = game.builds.find(b => b.type === 'door');
+  game.handle('p1', { t: 'door', buildId: door.id });
+  assert.equal(door.open, true);
+  game.handle('p1', { t: 'door', buildId: door.id });
+  assert.equal(door.open, false);
+  assert.ok(broadcasts.filter(b => b.msg.t === 'door').length === 2);
+});
+
+test('сохранение: serialize → load восстанавливает постройки, ящики, игроков, узлы', () => {
+  const a = makeGame();
+  a.game.addPlayer('p1', 'Вася');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(a.game, 'p1', i, j);
+  addItem(a.invOf('p1'), 'foundation', 1);
+  addItem(a.invOf('p1'), 'box', 1);
+  a.game.handle('p1', { t: 'place', item: 'foundation', i, j });
+  a.game.handle('p1', { t: 'place', item: 'box', i, j });
+  const box = a.game.builds.find(b => b.type === 'box');
+  addItem(a.game.boxes.get(box.id), 'stone', 77);
+  // иссушить дерево
+  const tree = a.game.props.trees[5];
+  a.game.nodes[tree.id].hp = 0; a.game.nodes[tree.id].gone = true;
+
+  const data = JSON.parse(JSON.stringify(a.game.serialize()));
+
+  const b = makeGame();
+  assert.ok(b.game.load(data), 'загрузка прошла');
+  assert.equal(b.game.builds.length, 2);
+  assert.equal(countItem(b.game.boxes.get(box.id), 'stone'), 77);
+  assert.equal(b.game.nodes[tree.id].gone, true);
+  // игрок с тем же именем получает свои вещи обратно
+  b.game.addPlayer('p9', 'Вася');
+  const p = b.game.players.get('p9');
+  assert.equal(p.inv.length, INV_SIZE);
+  assert.deepEqual(p.pos, a.game.players.get('p1').pos);
+});
+
+// ============ НОВАЯ МЕХАНИКА: еда, инструменты, бой, падение ============
+
+test('еда: ягоды восстанавливают голод, без еды — ошибка', () => {
+  const { game, tick, lastToast, invOf, sent } = makeGame();
+  const p = game.addPlayer('p1', 'Едок');
+  p.food = 40;
+  addItem(p.inv, 'berries', 3);
+
+  game.handle('p1', { t: 'eat' });
+  assert.equal(countItem(invOf('p1'), 'berries'), 2, 'ягода должна списаться');
+  assert.equal(p.food, 55, '40 + 15 еды');
+  tick(2000); // кулдаун еды
+  game.handle('p1', { t: 'eat' });
+  assert.equal(p.food, 70);
+
+  // всю еду съели (3 ягоды: съедены2, осталась1 → ещё одно угощение и голод)
+  tick(2000);
+  game.handle('p1', { t: 'eat' });
+  assert.equal(countItem(invOf('p1'), 'berries'), 0);
+  tick(2000);
+  game.handle('p1', { t: 'eat' });
+  assert.equal(lastToast('p1'), 'Нет еды в инвентаре');
+  assert.ok(sent.some(s => s.pid === 'p1' && s.msg.t === 'stats'), 'статусы отправляются');
+});
+
+test('голодание: тик уменьшает еду, без еды — урон здоровью', () => {
+  const { game } = makeGame();
+  const p = game.addPlayer('p1', 'Голодный');
+  p.food = 0.2;
+  p.hp = 50;
+  game.tick();          // еда: 0.2-0.12 = 0.08 > 0 → лечит? нет: food>60? нет → просто еда
+  assert.ok(p.food < 0.2 && p.food >= 0);
+  p.food = 0;
+  const hpBefore = p.hp;
+  game.tick();          // еда 0 → урон
+  assert.equal(p.hp, hpBefore - 1);
+});
+
+test('инструменты: топор быстрее и даёт больше дерева, кирка — камня', () => {
+  const { game, tick, invOf } = makeGame();
+  const p = game.addPlayer('p1', 'Рубака');
+  const tree = game.props.trees[0];
+  p.pos = [tree.x, tree.y + 1, tree.z];
+
+  addItem(p.inv, 'hatchet', 1);
+  p.selSlot = p.inv.findIndex(s => s && s.id === 'hatchet'); // топор в руке
+  game.handle('p1', { t: 'mine', id: tree.id });
+  assert.equal(countItem(invOf('p1'), 'wood'), 3, 'топор:3 за удар');
+  tick(160); // топор разрешает удары каждые150мс
+  game.handle('p1', { t: 'mine', id: tree.id });
+  assert.equal(countItem(invOf('p1'), 'wood'), 6, 'быстрый повторный удар проходит');
+  tick(100);
+  game.handle('p1', { t: 'mine', id: tree.id });
+  assert.equal(countItem(invOf('p1'), 'wood'), 6, 'слишком часто — блок');
+
+  // кирка по камню (находим слот с киркой — перед этим в инвентаре уже есть дерево)
+  const rock = game.props.rocks[0];
+  p.pos = [rock.x, rock.y + 1, rock.z];
+  addItem(p.inv, 'pickaxe', 1);
+  p.selSlot = invOf('p1').findIndex(s => s && s.id === 'pickaxe');
+  tick(500);
+  game.handle('p1', { t: 'mine', id: rock.id });
+  assert.equal(countItem(invOf('p1'), 'stone'), 3, 'кирка:3 камня за удар');
+});
+
+test('урон от падения: нок, смерть с трупом по таймеру и отдельное возрождение', () => {
+  const { game, sent, broadcasts, advance } = makeGame();
+  const p = game.addPlayer('p1', 'Падальщик');
+  p.hp = 100;
+  game.handle('p1', { t: 'land', vy: -20 });
+  assert.ok(p.hp < 100 && p.hp >= 30, `урон от падения применился (hp=${p.hp})`);
+  assert.ok(sent.some(s => s.pid === 'p1' && s.msg.t === 'hurt'));
+
+  // При нуле здоровья игрок падает в нок, а не сразу умирает.
+  p.hp = 5;
+  game.handle('p1', { t: 'land', vy: -30 });
+  assert.equal(p.downed, true, 'игрок ранен и может ползти');
+  assert.equal(p.dead, false, 'пока ещё не умер');
+  assert.equal(p.downedUntil, 1000000 + 30000);
+  assert.ok(sent.some(s => s.pid === 'p1' && s.msg.t === 'downed'));
+
+  // В ноке сервер блокирует добычу и самоподъём.
+  const treeHp = game.nodes[game.props.trees[0].id].hp;
+  game.handle('p1', { t: 'mine', id: game.props.trees[0].id });
+  game.handle('p1', { t: 'reviveStart', pid: 'p1' });
+  assert.equal(game.nodes[game.props.trees[0].id].hp, treeHp, 'раненый не добывает');
+  assert.equal(p.downed, true, 'самостоятельного подъёма нет');
+
+  advance(30000);
+  assert.equal(p.dead, true, 'без помощи игрок умирает по таймеру');
+  assert.equal(p.downed, false);
+  assert.equal(game.corpses.size, 1, 'смерть создаёт труп');
+  const corpse = [...game.corpses.values()][0];
+  assert.equal(countItem(corpse.slots, 'rock'), 1, 'вещи остаются в трупе');
+  assert.equal(countItem(p.inv, 'rock'), 0, 'инвентарь игрока опустошён');
+  assert.ok(sent.some(s => s.pid === 'p1' && s.msg.t === 'dead'));
+  assert.ok(broadcasts.some(b => b.msg.t === 'cadd' && b.msg.id === corpse.id));
+
+  // Возрождение — отдельное действие, труп при этом сохраняется.
+  game.handle('p1', { t: 'respawn' });
+  const spawn = findSpawn(SEED);
+  assert.equal(p.dead, false);
+  assert.equal(p.hp, 100);
+  assert.equal(countItem(p.inv, 'rock'), 0);
+  assert.ok(Math.hypot(p.pos[0] - spawn.x, p.pos[2] - spawn.z) < 1, 'возродился на берегу');
+  assert.equal(game.corpses.size, 1);
+  assert.ok(sent.some(s => s.pid === 'p1' && s.msg.t === 'respawned'));
+});
+
+test('бой: копьё бьёт игрока рядом, смерть и возрождение', () => {
+  const { game, tick, broadcasts } = makeGame();
+  const a = game.addPlayer('p1', 'Атака');
+  const b = game.addPlayer('p2', 'Жертва');
+  // рядом, лицом друг к другу: p1 смотрит вдоль +z → yaw = π (forward = (-sin,0,-cos) = (0,0,1) при yaw=π? )
+  // yaw=0 → forward (0,0,-1). Чтобы смотреть на +z: yaw=π.
+  b.pos = [a.pos[0], a.pos[1], a.pos[2] + 2];
+  a.rot = [Math.PI, 0];
+  addItem(a.inv, 'spear', 1);
+  a.selSlot = a.inv.findIndex(s => s && s.id === 'spear');
+
+  b.hp = 100;
+  for (let k = 0; k < 4; k++) {
+    game.handle('p1', { t: 'attack' });
+    tick(700);
+  }
+  assert.equal(b.downed, true, 'после смертельного урона цель сначала ранена');
+  assert.equal(b.dead, false);
+  game.handle('p1', { t: 'attack' });
+  assert.equal(b.dead, true, 'следующий удар добивает игрока в ноке');
+  assert.ok(broadcasts.some(x => x.msg.t === 'pdead' && x.msg.pid === 'p2'));
+
+  game.handle('p2', { t: 'respawn' });
+  assert.equal(b.dead, false);
+  assert.equal(b.hp, 100);
+});
+
+test('помощь: удержание серверно поднимает напарника с 25 HP и отменяется при удалении', () => {
+  const { game, sent, broadcasts, advance } = makeGame();
+  const patient = game.addPlayer('p1', 'Раненый');
+  game.addPlayer('p2', 'Помощник');
+  patient.hp = 5;
+  game.handle('p1', { t: 'land', vy: -30 });
+  assert.equal(patient.downed, true);
+
+  game.handle('p2', { t: 'reviveStart', pid: 'p1' });
+  assert.ok(game.reviveActions.has('p2'), 'сервер начал действие помощи');
+  for (let i = 0; i < 3; i++) {
+    advance(1000);
+    game.handle('p2', { t: 'reviveHold', pid: 'p1' });
+  }
+  advance(999);
+  assert.equal(patient.downed, true, 'раньше четырёх секунд поднять нельзя');
+  game.handle('p2', { t: 'reviveHold', pid: 'p1' });
+  advance(1);
+  assert.equal(patient.downed, false);
+  assert.equal(patient.hp, 25);
+  assert.ok(broadcasts.some(x => x.msg.t === 'previved' && x.msg.pid === 'p1'));
+  assert.ok(sent.some(x => x.pid === 'p2' && x.msg.t === 'reviveComplete'));
+
+  patient.hp = 1;
+  game.handle('p1', { t: 'land', vy: -30 });
+  game.handle('p2', { t: 'reviveStart', pid: 'p1' });
+  game.players.get('p2').pos = [100, 10, 100];
+  advance(1000);
+  assert.equal(game.reviveActions.has('p2'), false, 'выход из радиуса прерывает помощь');
+  assert.equal(patient.downed, true, 'пациент не поднят при отмене');
+  assert.ok(sent.some(x => x.pid === 'p2' && x.msg.t === 'reviveCanceled'));
+});
+
+test('труп хранит инвентарь, его можно обыскать и лут исчезает через три минуты', () => {
+  const { game, sent, broadcasts, advance } = makeGame();
+  const victim = game.addPlayer('p1', 'Лут');
+  const looter = game.addPlayer('p2', 'Искатель');
+  const spawn = game.props.spawn;
+  victim.pos = [spawn.x, spawn.y + 1.2, spawn.z];
+  victim.hp = 1;
+  addItem(victim.inv, 'wood', 35);
+  addItem(victim.inv, 'berries', 6);
+  looter.pos = [spawn.x + 1, spawn.y + 1.2, spawn.z];
+  looter.rot = [Math.PI / 2, 0]; // смотрит на раненого слева
+
+  game.handle('p1', { t: 'land', vy: -20 });
+  assert.equal(victim.downed, true);
+  game.handle('p2', { t: 'attack' });
+  assert.equal(victim.dead, true, 'удар добивает игрока в ноке');
+  assert.equal(victim.inv.filter(Boolean).length, 0, 'после смерти рюкзак игрока пуст');
+  const corpse = [...game.corpses.values()][0];
+  assert.ok(corpse);
+  assert.equal(countItem(corpse.slots, 'wood'), 35);
+  assert.equal(countItem(corpse.slots, 'berries'), 6);
+
+  game.handle('p2', { t: 'corpseGet', id: corpse.id });
+  assert.equal(game.players.get('p2').openContainer, `corpse:${corpse.id}`);
+  assert.ok(sent.some(x => x.pid === 'p2' && x.msg.t === 'box' && x.msg.container === 'corpse'));
+  const woodSlot = corpse.slots.findIndex(s => s && s.id === 'wood');
+  game.handle('p2', { t: 'transfer', from: `corpse:${corpse.id}`, to: 'inv', fromSlot: woodSlot, toSlot: null });
+  assert.equal(countItem(looter.inv, 'wood'), 35, 'предметы перенесены в рюкзак');
+  assert.equal(countItem(corpse.slots, 'wood'), 0, 'лут удалён из тела атомарно');
+
+  const saved = game.serialize();
+  const restored = makeGame().game;
+  assert.equal(restored.load(JSON.parse(JSON.stringify(saved))), true);
+  assert.equal(restored.corpses.size, 1, 'труп сохраняется при рестарте сервера');
+  assert.equal(countItem([...restored.corpses.values()][0].slots, 'berries'), 6);
+
+  advance(180000);
+  assert.equal(game.corpses.size, 0, 'через три минуты труп удалён');
+  assert.ok(broadcasts.some(x => x.msg.t === 'cremove' && x.msg.id === corpse.id));
+  assert.ok(sent.some(x => x.pid === 'p2' && x.msg.t === 'containerGone'));
+});
+
+test('атака по пустоте — «Нет цели рядом», кулдаун работает', () => {
+  const { game, tick, lastToast } = makeGame();
+  const a = game.addPlayer('p1', 'Мимо');
+  const b = game.addPlayer('p2', 'Далеко');
+  b.pos = [a.pos[0] + 30, a.pos[1], a.pos[2]];
+  game.handle('p1', { t: 'attack' });
+  assert.equal(lastToast('p1'), 'Нет цели рядом');
+  assert.equal(b.hp, 100);
+});
+
+// ===== Новые фичи по ТЗ: метка-бонус, лук, экран сна =====
+
+test('метка добычки: первый удар ставит крестик, удар по метке — двойной урожай', () => {
+  const { game, tick, sent, broadcasts, invOf } = makeGame();
+  game.addPlayer('p1', 'Т');
+  const tree = game.props.trees[0];
+  const p = game.players.get('p1');
+  p.pos = [tree.x, tree.y + 1, tree.z];
+
+  //1-й удар: без pt, бонуса нет, но метка появляется
+  game.handle('p1', { t: 'mine', id: tree.id });
+  assert.equal(countItem(invOf('p1'), 'wood'), 2, 'обычный урожай');
+  const n1 = [...broadcasts].reverse().find(b => b.msg.t === 'node');
+  assert.ok(Array.isArray(n1.msg.mk), 'метка отправлена после первого удара');
+  const mk = n1.msg.mk;
+  const localH = (mk[1] - tree.y) / tree.s;
+  const barkR = (.24 - .10 * localH / 2.1) * tree.s;
+  const markR = Math.hypot(mk[0] - tree.x, mk[2] - tree.z);
+  assert.ok(Math.abs(markR - barkR) < .012, 'центр метки лежит на радиусе коры, не перед стволом');
+  assert.ok(localH > .65 && localH < 1.95, 'метка располагается только на стволе');
+
+  //2-й удар точно по метке — вдвое больше
+  tick(400);
+  game.handle('p1', { t: 'mine', id: tree.id, pt: mk });
+  assert.equal(countItem(invOf('p1'), 'wood'), 2 + 4, 'бонус x2 по метке');
+  const g1 = sent.filter(s => s.msg.t === 'gain').pop();
+  assert.equal(g1.msg.bonus, true, 'gain с флагом бонуса');
+  const n2 = [...broadcasts].reverse().find(b => b.msg.t === 'node');
+  assert.notDeepEqual(n2.msg.mk, mk, 'метка переехала после удара');
+  const mk2 = n2.msg.mk;
+
+  //3-й удар мимо метки (противоположная сторона ствола) — без бонуса
+  tick(400);
+  const dx = mk2[0] - tree.x, dz = mk2[2] - tree.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const s = tree.s || 1;
+  const ptAway = [tree.x - (dx / len) * 1.2 * s, mk2[1], tree.z - (dz / len) * 1.2 * s];
+  game.handle('p1', { t: 'mine', id: tree.id, pt: ptAway });
+  assert.equal(countItem(invOf('p1'), 'wood'), 6 + 2, 'мимо метки — обычный урожай');
+  const g2 = sent.filter(s => s.msg.t === 'gain').pop();
+  assert.equal(g2.msg.bonus, false);
+
+  // pt «в воздухе» вдали от объекта сервер игнорирует (античит)
+  tick(400);
+  game.handle('p1', { t: 'mine', id: tree.id, pt: [tree.x + 30, 50, tree.z + 30] });
+  const g3 = sent.filter(s => s.msg.t === 'gain').pop();
+  assert.equal(g3.msg.bonus, false, 'выдуманная точка не даёт бонуса');
+  const savedMark = game.nodes[tree.id].mk;
+  const restored = makeGame();
+  assert.ok(restored.game.load(JSON.parse(JSON.stringify(game.serialize()))));
+  assert.deepEqual(restored.game.nodes[tree.id].mk, savedMark, 'текущее место метки переживает перезапуск');
+});
+
+test('искры на камнях меняют место после каждого удара', () => {
+  const { game, tick, broadcasts } = makeGame();
+  const p = game.addPlayer('p1', 'Камень');
+  const rock = game.props.rocks[0];
+  p.pos = [rock.x + 3, rock.y + 1.2, rock.z + 3];
+  game.handle('p1', { t: 'mine', id: rock.id });
+  const first = [...broadcasts].reverse().find(b => b.msg.t === 'node').msg.mk;
+  assert.ok(Array.isArray(first) && first.every(Number.isFinite), 'первая искра имеет координаты');
+  tick(400);
+  game.handle('p1', { t: 'mine', id: rock.id });
+  const second = [...broadcasts].reverse().find(b => b.msg.t === 'node').msg.mk;
+  assert.ok(Array.isArray(second), 'после второго удара искра осталась');
+  assert.ok(Math.hypot(second[0] - first[0], second[1] - first[1], second[2] - first[2]) > 0.16 * rock.s, 'искра переместилась');
+});
+
+test('лук: без стрел не стреляет, со стрелами тратит стрелу и наносит урон', () => {
+  const { game, tick, sent, broadcasts, invOf, lastToast } = makeGame();
+  game.addPlayer('p1', 'Стрелок');
+  game.addPlayer('p2', 'Мишень');
+  const a = game.players.get('p1'), b = game.players.get('p2');
+  a.pos = [0, 3, 0];
+  b.pos = [10, 3, 0];
+  a.rot = [-Math.PI / 2, 0];   // forward = (-sin, -cos) = (1, 0) → смотрит на +x
+  addItem(invOf('p1'), 'bow', 1);   // добавляем лук в свободный слот
+  a.selSlot = invOf('p1').findIndex(s => s && s.id === 'bow');
+
+  // стрел нет — выстрела нет
+  game.handle('p1', { t: 'attack' });
+  assert.equal(lastToast('p1'), 'Нет стрел');
+  assert.equal(b.hp, 100);
+
+  // есть стрелы — выстрел, урон25, стрела потрачена, трассер broadcast
+  addItem(invOf('p1'), 'arrow', 3);
+  game.handle('p1', { t: 'attack' });
+  assert.equal(b.hp, 75, 'лук25 урона');
+  assert.equal(countItem(invOf('p1'), 'arrow'), 2, 'стрела потрачена');
+  assert.ok(broadcasts.some(x => x.msg.t === 'shot'), 'трассер выстрела');
+
+  // кулдаун лука950 мс — мгновенный второй выстрел не проходит
+  game.handle('p1', { t: 'attack' });
+  assert.equal(b.hp, 75);
+  tick(1000);
+  game.handle('p1', { t: 'attack' });
+  assert.equal(b.hp, 50);
+  assert.equal(countItem(invOf('p1'), 'arrow'), 1);
+  assert.ok(sent.some(s => s.msg.t === 'inv'), 'инвентарь после расхода стрел');
+});
+
+test('сон: wake будит, любое действие будит, после возрождения снова «Вы спите»', () => {
+  const { game, sent } = makeGame();
+  const p = game.addPlayer('p1', 'Соня');
+
+  p.sleeping = true;
+  game.handle('p1', { t: 'wake' });
+  assert.equal(p.sleeping, false, 'wake будит');
+
+  p.sleeping = true;
+  game.handle('p1', { t: 'ping', ts: 1 });
+  assert.equal(p.sleeping, false, 'любое действие будит автоматически');
+
+  p.sleeping = false;
+  p.dead = true;
+  game.handle('p1', { t: 'respawn' });
+  assert.equal(p.sleeping, true, 'после возрождения снова спим');
+  const resp = sent.filter(s => s.msg.t === 'respawned').pop();
+  assert.equal(resp.msg.sleep, true, 'respawned несёт флаг сна');
+});
+
+test('руда: серный и железный камень дают свою руду', () => {
+  const { game, tick, sent } = makeGame();
+  game.addPlayer('p1', 'Шахтёр');
+  const p = game.players.get('p1');
+
+  const sulfur = game.props.rocks.find(r => r.ore === 'sulfur');
+  const iron = game.props.rocks.find(r => r.ore === 'iron');
+  assert.ok(sulfur, 'на острове есть серная руда');
+  assert.ok(iron, 'на острове есть железная руда');
+
+  // серный камень
+  p.pos = [sulfur.x + 1, sulfur.y, sulfur.z + 1];
+  game.handle('p1', { t: 'mine', id: sulfur.id });
+  const g1 = sent.filter(s => s.msg.t === 'gain').pop();
+  assert.equal(g1.msg.id, 'sulfur_ore', 'серный камень дает серную руду');
+  assert.ok(g1.msg.n > 0);
+
+  // железный камень (с паузой — кулдаун добычи)
+  tick(1000);
+  p.pos = [iron.x + 1, iron.y, iron.z + 1];
+  game.handle('p1', { t: 'mine', id: iron.id });
+  const g2 = sent.filter(s => s.msg.t === 'gain').pop();
+  assert.equal(g2.msg.id, 'iron_ore', 'железный камень дает железную руду');
+});
+
+test('болтовка: без патронов не стреляет, с патронами тратит патрон и бьет в60', () => {
+  const { game, tick, sent, broadcasts, invOf, lastToast } = makeGame();
+  game.addPlayer('p1', 'Стрелок');
+  game.addPlayer('p2', 'Мишень');
+  const a = game.players.get('p1'), b = game.players.get('p2');
+  a.pos = [0, 3, 0];
+  b.pos = [20, 3, 0];
+  a.rot = [-Math.PI / 2, 0];
+  addItem(invOf('p1'), 'bolt', 1);
+  a.selSlot = invOf('p1').findIndex(s => s && s.id === 'bolt');
+
+  // патронов нет
+  game.handle('p1', { t: 'attack' });
+  assert.equal(lastToast('p1'), 'Нет патронов');
+  assert.equal(b.hp, 100);
+
+  // патроны есть — выстрел
+  addItem(invOf('p1'), 'bullet', 5);
+  game.handle('p1', { t: 'attack' });
+  assert.equal(b.hp, 40, 'болтовка60 урона');
+  assert.equal(countItem(invOf('p1'), 'bullet'), 4, 'патрон потрачен');
+
+  // кулдаун1800 мс — мгновенный второй выстрел не проходит
+  game.handle('p1', { t: 'attack' });
+  assert.equal(b.hp, 40);
+  tick(1900);
+  game.handle('p1', { t: 'attack' });
+  assert.equal(b.hp, 0, 'второй выстрел после кулдауна добивает');
+  assert.ok(broadcasts.some(s => s.msg.t === 'shot'), 'трассер выстрела болтовки');
+});
+
+test('киянка: крафтится из дерева и железной руды, бьет в45', () => {
+  const { game, invOf } = makeGame();
+  game.addPlayer('p1', 'Мастер');
+  const p = game.players.get('p1');
+
+  // рецепт киянки существует и требует железную руду
+  const rec = RECIPES.find(r => r.id === 'r_sledge');
+  assert.ok(rec, 'рецепт киянки есть');
+  assert.ok(rec.cost.some(c => c.id === 'iron_ore'), 'в составе есть железная руда');
+
+  addItem(invOf('p1'), 'wood', 10);
+  addItem(invOf('p1'), 'iron_ore', 4);
+  game.handle('p1', { t: 'craft', recipe: 'r_sledge' });
+  assert.equal(countItem(invOf('p1'), 'sledge'), 1, 'киянка скрафчена');
+
+  // держим киянку — атака бьет в45
+  const idx = invOf('p1').findIndex(s => s && s.id === 'sledge');
+  // слот0 уже может быть занят — двигаем киянку в слот0
+  if (idx > 0) { invOf('p1')[0] = invOf('p1')[idx]; invOf('p1')[idx] = null; }
+  game.addPlayer('p2', 'Мишень');
+  const b = game.players.get('p2');
+  p.pos = [0, 3, 0]; p.rot = [-Math.PI / 2, 0];
+  b.pos = [2, 3, 0];
+  game.handle('p1', { t: 'attack' });
+  assert.equal(b.hp, 55, 'киянка45 урона');
+});

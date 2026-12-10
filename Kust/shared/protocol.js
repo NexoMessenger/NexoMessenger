@@ -1,0 +1,43 @@
+// Типы сообщений клиент ↔ сервер (JSON поверх WebSocket).
+
+// клиент → сервер
+export const C = {
+  JOIN: 'join',         // { name }
+  MOVE: 'move',         // { p:[x,y,z], r:[yaw,pitch] }
+  MINE: 'mine',         // { id }  — один удар по объекту
+  TRANSFER: 'transfer', // { from, to, fromSlot, toSlot }  from/to: 'inv' | 'box:<id>'
+  CRAFT: 'craft',       // { recipe }
+  PLACE: 'place',       // { item, i, j, edge, level, onCell }
+  DOOR: 'door',         // { buildId }
+  BOX_GET: 'boxGet',    // { buildId }
+  SELECT: 'select',     // { slot } — что в руке (слот хотбара0..5)
+  EAT: 'eat',           // — съесть первую еду из инвентаря
+  ATTACK: 'attack',     // — ударить игрока перед собой (сервер сам ищет цель)
+  LAND: 'land',         // { vy } — приземление (урон от падения)
+  RESPAWN: 'respawn',   // — возродиться после смерти
+  PING: 'ping',         // { ts }
+};
+
+// сервер → клиент
+export const S = {
+  WELCOME: 'welcome',   // { pid, seed, name, inv, pos, nodes, builds, boxes, players, time }
+  PLAYER_JOIN: 'pjoin', // { pid, name, pos }
+  PLAYER_LEAVE: 'pleave',// { pid }
+  PLAYER_MOVE: 'pmove', // { pid, p, r }
+  NODE: 'node',         // { id, hp, gone }  (изменение объекта мира)
+  INV: 'inv',           // { slots }  — авторитетный инвентарь игрока
+  BOX: 'box',           // { id, slots }
+  BADD: 'badd',         // { b }  — новая постройка
+  BDEL: 'bdel',         // { id }
+  DOOR_STATE: 'door',   // { id, open }
+  TOAST: 'toast',       // { msg }  — сообщение игроку (ошибка и т.п.)
+  STATS: 'stats',       // { hp, food } — здоровье и голод
+  SEL: 'sel',           // { slot, id } — подтверждение выбора слота
+  HURT: 'hurt',         // { dmg, reason } — получил урон
+  PHIT: 'phit',         // { pid, hp, by, dmg } — игрок получил урон
+  PDEAD: 'pdead',       // { pid, name } — игрок погиб
+  DEAD: 'dead',         // { reason } — ты погиб
+  RESPAWNED: 'respawned', // { pos, rot, hp, food } — возрождение
+  PONG: 'pong',         // { ts }
+  ERR: 'err',           // { msg }
+};

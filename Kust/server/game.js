@@ -1,0 +1,1074 @@
+// Авторитетная игровая логика Kust.
+// Один и тот же класс работает:
+//  - на сервере (мультиплеер, WebSocket) — sendTo/broadcast уходят по сети;
+//  - в браузере в оффлайн-режиме — sendTo/broadcast вызываются локально.
+// Сервер проверяет КАЖДОЕ действие: наличие предметов, место, дистанцию,
+// чтобы нельзя было потерять или продублировать предметы.
+
+import { ITEMS, RECIPES, STARTER_KIT, INV_SIZE, BOX_SIZE } from '../shared/items.js';
+import {
+  makeSlots, cloneSlots, addItem, countItem, hasItems, removeItem,
+  autoTransfer, slotTransfer,
+} from '../shared/inventory.js';
+import { SEED, generateProps, heightAt, slopeAt, findSpawn } from '../shared/worldgen.js';
+import {
+  MAX_SLOPE, PLACE_RANGE, BUILD_ACTION_RANGE, MAX_BUILD_LEVEL, INTERACT_RANGE,
+  FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT,
+  BUILD_GRADES, buildGradeIndex, cellCenter, wallKey,
+  foundationHeightRange, resolveFoundationPlacement, normalizeFoundationHeights,
+  distanceToCell, distanceToWall, normalizeWallPlacement,
+} from '../shared/build.js';
+
+const TREE_HP = 10;
+const ROCK_HP = 12;
+const BUSH_HP = 3;
+const MINE_DMG = 1;
+const WOOD_PER_HIT = 2;
+const STONE_PER_HIT = 2;
+const BERRY_PER_HIT = 2;
+const MINE_MS = 300;          // минимум между ударами (анти-спам)
+const RESPAWN_MS = 45000;
+const DOWNED_MS = 30000;      // сколько можно ползти до смерти
+const REVIVE_MS = 4000;
+const REVIVE_HP = 25;
+const REVIVE_RANGE = 2.8;
+const CORPSE_MS = 180000;     // труп хранится три минуты
+const ATK_MS = 600;           // кулдаун атаки
+const ATK_RANGE = 3.6;
+const BONUS_R = 0.85;         // радиус попадания точно по метке (м)
+const WALL_SUPPORT_TYPES = new Set(['wall', 'doorframe', 'windowframe']);
+const UPGRADABLE_BUILD_TYPES = new Set(['foundation', 'floor', 'wall', 'doorframe', 'windowframe', 'door']);
+
+// Метка бонуса на объекте (как в Rust): красный крестик на дереве,
+// сверкающая искра на камне. Появляется после первого удара,
+// переезжает после каждого следующего — бей точно по ней, получишь больше.
+// Сторона — обращённая к игроку (иначе ствол скроет декаль).
+function newMark(prop, kind, fromX, fromZ, previous = null) {
+  const s = prop.s || 1;
+  const base = Number.isFinite(fromX)
+    ? Math.atan2(fromZ - prop.z, fromX - prop.x)
+    : Math.random() * Math.PI * 2;
+  // Каждый успешный удар переносит метку в новое место на стороне игрока.
+  let point = null;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const a = base + (Math.random() - 0.5) * 1.65;
+    if (kind === 'tree') {
+      // Точная поверхность конусного ствола: радиус меняется от .24 до .14 за 2.1м.
+      const h = 0.68 + Math.random() * 1.18;
+      const barkR = 0.24 - 0.10 * (h / 2.1);
+      const r = (barkR + 0.004) * s;
+      point = [
+        +(prop.x + Math.cos(a) * r).toFixed(3),
+        +(prop.y + h * s).toFixed(3),
+        +(prop.z + Math.sin(a) * r).toFixed(3),
+      ];
+    } else if (kind === 'rock') {
+      // Точка в среднем сечении камня; клиент привяжет декаль к граням меша.
+      const y = 0.25 + Math.random() * 0.34;
+      const r = 0.72 * s;
+      point = [
+        +(prop.x + Math.cos(a) * r).toFixed(3),
+        +(prop.y + y * s).toFixed(3),
+        +(prop.z + Math.sin(a) * r).toFixed(3),
+      ];
+    } else return null; // кусты — без метки
+
+    if (!previous || Math.hypot(point[0] - previous[0], point[1] - previous[1], point[2] - previous[2]) > 0.16 * s) return point;
+  }
+  return point;
+}
+
+// Точка удара действительно на этом объекте? (античит: pt нельзя выдумать далеко)
+function nearProp(prop, kind, x, y, z) {
+  const s = prop.s || 1;
+  const horiz = Math.hypot(x - prop.x, z - prop.z);
+  const dy = y - prop.y;
+  if (kind === 'tree') return horiz <= 1.3 * s && dy >= -0.6 && dy <= 5.5 * s;
+  if (kind === 'rock') return horiz <= 1.7 * s && dy >= -0.6 && dy <= 2.4 * s;
+  return horiz <= 1.3 * s && dy >= -0.4 && dy <= 1.6 * s;
+}
+const EAT_MS = 1000;
+
+export class Game {
+  /**
+   * sendTo(pid, msg)        — отправить сообщение игроку
+   * broadcast(msg, exceptPid?) — отправить всем (кроме exceptPid)
+   */
+  constructor({ seed = SEED, sendTo, broadcast, now = () => Date.now() } = {}) {
+    this.seed = seed;
+    this.sendTo = sendTo || (() => {});
+    this.broadcast = broadcast || (() => {});
+    this.now = now;
+    this.props = generateProps(seed);
+    this.nodes = {};
+    for (const t of this.props.trees) this.nodes[t.id] = { hp: TREE_HP, max: TREE_HP, gone: false, kind: 'tree' };
+    for (const r of this.props.rocks) this.nodes[r.id] = { hp: ROCK_HP, max: ROCK_HP, gone: false, kind: 'rock' };
+    for (const b of (this.props.bushes || [])) this.nodes[b.id] = { hp: BUSH_HP, max: BUSH_HP, gone: false, kind: 'bush' };
+    this.players = new Map();   // pid -> { name, pos, rot, inv, lastMineAt, openBox }
+    this.builds = [];           // постройки
+    this.boxes = new Map();     // buildId -> slots
+    this.nextBuildId = 1;
+    this.corpses = new Map();
+    this.nextCorpseId = 1;
+    this.reviveActions = new Map(); // helper pid -> { targetPid, startedAt }
+    this.savedPlayers = {};
+    this.dirtyFlag = false;
+  }
+
+  dirty() { this.dirtyFlag = true; }
+  takeDirty() { const d = this.dirtyFlag; this.dirtyFlag = false; return d; }
+
+  // ---------- помощники ----------
+  playerByPid(pid) { return this.players.get(pid); }
+
+  containers(pid, ref) {
+    // ref: 'inv' | 'box:<id>' -> { slots, kind, boxId? }
+    if (ref === 'inv') {
+      const p = this.playerByPid(pid);
+      if (!p) return null;
+      return { slots: p.inv, kind: 'inv' };
+    }
+    if (ref && ref.startsWith('box:')) {
+      const id = ref.slice(4);
+      const slots = this.boxes.get(id);
+      if (!slots) return null;
+      return { slots, kind: 'box', boxId: id };
+    }
+    if (ref && ref.startsWith('corpse:')) {
+      const id = ref.slice(7);
+      const corpse = this.corpses.get(id);
+      if (!corpse || corpse.expiresAt <= this.now()) return null;
+      return { slots: corpse.slots, kind: 'corpse', corpseId: id, corpse };
+    }
+    return null;
+  }
+
+  // Горизонтальная дистанция (высота не учитывается — иначе на склонах
+  // взаимодействия с объектами «запредельно далеко» из-за разницы по Y).
+  distTo(pid, x, y, z) {
+    const p = this.playerByPid(pid);
+    if (!p) return Infinity;
+    return Math.hypot(p.pos[0] - x, p.pos[2] - z);
+  }
+
+  toast(pid, msg) { this.sendTo(pid, { t: 'toast', msg }); }
+
+  foundationAt(i, j) {
+    return this.builds.find(b => b.type === 'foundation' && b.i === i && b.j === j) || null;
+  }
+
+  wallSupportCount(i, j, level, ignoredIds = new Set()) {
+    let count = 0;
+    for (let edge = 0; edge < 4; edge++) {
+      const key = wallKey(i, j, edge, level);
+      if (this.builds.some(b => !ignoredIds.has(b.id) && WALL_SUPPORT_TYPES.has(b.type) && wallKey(b.i, b.j, b.edge, b.level || 0) === key)) count++;
+    }
+    return count;
+  }
+
+  floorSupported(i, j, level, ignoredIds = new Set()) {
+    if (level === 0) return !!this.foundationAt(i, j);
+    return this.wallSupportCount(i, j, level - 1, ignoredIds) >= 2;
+  }
+
+  findBuild(id) { return this.builds.find(b => b.id === id) || null; }
+
+  // ---------- главный вход ----------
+  handle(pid, msg) {
+    if (!msg || typeof msg.t !== 'string') return;
+    const p = this.playerByPid(pid);
+    // «Вы спите»: любое действие с сервера будит игрока (экран сна — шлюз на клиенте)
+    if (p && p.sleeping && msg.t !== 'wake') p.sleeping = false;
+    // В ноке разрешено только ползти и проверять связь; мёртвый может лишь возродиться.
+    if (p && p.dead && !['respawn', 'ping'].includes(msg.t)) return;
+    if (p && p.downed && !['move', 'land', 'ping', 'containerClose'].includes(msg.t)) return;
+    try {
+      switch (msg.t) {
+        case 'wake': if (p) p.sleeping = false; return;
+        case 'move': return this.onMove(pid, msg);
+        case 'mine': return this.onMine(pid, msg);
+        case 'transfer': return this.onTransfer(pid, msg);
+        case 'craft': return this.onCraft(pid, msg);
+        case 'place': return this.onPlace(pid, msg);
+        case 'upgrade': return this.onUpgrade(pid, msg);
+        case 'demolish': return this.onDemolish(pid, msg);
+        case 'door': return this.onDoor(pid, msg);
+        case 'boxGet': return this.onBoxGet(pid, msg);
+        case 'select': return this.onSelect(pid, msg);
+        case 'eat': return this.onEat(pid, msg);
+        case 'attack': return this.onAttack(pid, msg);
+        case 'land': return this.onLand(pid, msg);
+        case 'respawn': return this.onRespawn(pid, msg);
+        case 'reviveStart': return this.onReviveStart(pid, msg);
+        case 'reviveHold': return this.onReviveHold(pid, msg);
+        case 'reviveCancel': return this.onReviveCancel(pid);
+        case 'corpseGet': return this.onCorpseGet(pid, msg);
+        case 'containerClose': return this.closeContainer(pid);
+        case 'ping': return this.sendTo(pid, { t: 'pong', ts: msg.ts });
+      }
+    } catch (e) {
+      // сбой не должен ронять сервер и не должен терять предметы
+      console.error('[game] error on', msg.t, e);
+      this.toast(pid, 'Внутренняя ошибка, действие отменено');
+    }
+  }
+
+  // ---------- игроки ----------
+  addPlayer(pid, name) {
+    const spawn = this.props.spawn;
+    name = String(name || 'Игрок').slice(0, 16);
+    const saved = this.savedPlayers && this.savedPlayers[name];
+    const inv = saved && Array.isArray(saved.inv) ? cloneSlots(saved.inv) : makeSlots(INV_SIZE);
+
+    // Старые сохранения тоже получают стартовый набор один раз. Не затираем
+    // инвентарь: если он полон, недостающий предмет можно выдать при следующем входе.
+    let starterKit = !!(saved && saved.starterKit);
+    if (!starterKit) {
+      for (const item of STARTER_KIT) {
+        if (countItem(inv, item.id) < item.count) addItem(inv, item.id, item.count - countItem(inv, item.id));
+      }
+      starterKit = STARTER_KIT.every(item => countItem(inv, item.id) >= item.count);
+    }
+
+    const p = {
+      name,
+      pos: saved && Array.isArray(saved.pos) ? saved.pos.slice() : [spawn.x, spawn.y + 1.2, spawn.z],
+      rot: saved && Array.isArray(saved.rot) ? saved.rot.slice() : [0, 0],
+      inv,
+      starterKit,
+      hp: saved && typeof saved.hp === 'number' ? saved.hp : 100,
+      food: saved && typeof saved.food === 'number' ? saved.food : 100,
+      selSlot: 0,
+      dead: !!(saved && saved.dead),
+      downed: !!(saved && saved.downed),
+      downedUntil: saved && Number.isFinite(saved.downedUntil) ? saved.downedUntil : 0,
+      downReason: saved && saved.downed ? (saved.downReason || null) : null,
+      sleeping: false,   // сервер включает сон на входе и после возрождения
+      lastMineAt: 0,
+      lastAtkAt: 0,
+      lastEatAt: 0,
+      openBox: null,
+      openContainer: null,
+    };
+    this.players.set(pid, p);
+    return p;
+  }
+
+  heldId(p) {
+    const s = p.inv[p.selSlot | 0];
+    return s ? s.id : null;
+  }
+
+  sendStats(pid) {
+    const p = this.playerByPid(pid);
+    if (p) this.sendTo(pid, { t: 'stats', hp: Math.round(p.hp), food: Math.round(p.food) });
+  }
+
+  // тик выживания: голод тратится, голодание режет здоровье, сытость лечит
+  tick() {
+    const revivedThisTick = new Set();
+    // Удержание помощи проверяется сервером: клиент не может сам завершить подъём.
+    for (const [helperPid, action] of this.reviveActions) {
+      const helper = this.playerByPid(helperPid);
+      const target = this.playerByPid(action.targetPid);
+      const valid = helper && !helper.dead && !helper.downed && target && target.downed && target.downedUntil > this.now() &&
+        this.now() - action.lastHeldAt <= 3500 && this.distTo(helperPid, target.pos[0], target.pos[1], target.pos[2]) <= REVIVE_RANGE;
+      if (!valid) {
+        this.reviveActions.delete(helperPid);
+        this.sendTo(helperPid, { t: 'reviveCanceled', pid: action.targetPid });
+        continue;
+      }
+      if (this.now() - action.startedAt >= REVIVE_MS) {
+        this.reviveActions.delete(helperPid);
+        target.downed = false;
+        target.downedUntil = 0;
+        target.downReason = null;
+        target.hp = REVIVE_HP;
+        revivedThisTick.add(action.targetPid);
+        this.dirty();
+        this.broadcast({ t: 'previved', pid: action.targetPid, name: target.name, hp: REVIVE_HP, pos: target.pos, rot: target.rot });
+        this.sendStats(action.targetPid);
+        this.sendTo(helperPid, { t: 'reviveComplete', pid: action.targetPid });
+      }
+    }
+
+    // Тела пропадают спустя три минуты, независимо от того, лутали ли их.
+    for (const [id, corpse] of this.corpses) {
+      if (corpse.expiresAt > this.now()) continue;
+      this.corpses.delete(id);
+      for (const [pid, p] of this.players) {
+        if (p.openContainer === `corpse:${id}`) {
+          p.openContainer = null;
+          this.sendTo(pid, { t: 'containerGone', id, kind: 'corpse' });
+        }
+      }
+      this.broadcast({ t: 'cremove', id });
+      this.dirty();
+    }
+
+    for (const [pid, p] of this.players) {
+      if (p.dead) continue;
+      if (revivedThisTick.has(pid)) { this.sendStats(pid); continue; }
+      if (p.downed) {
+        if (p.downedUntil <= this.now()) this._die(pid, p.downReason || 'Вы не дождались помощи');
+        continue;
+      }
+      p.food = Math.max(0, p.food - 0.12);
+      if (p.food <= 0) {
+        p.hp = Math.max(0, p.hp - 1);
+        if (p.hp <= 0) { this._down(pid, 'Голод'); continue; }
+      } else if (p.food > 60 && p.hp < 100) {
+        p.hp = Math.min(100, p.hp + 0.5);
+      }
+      this.sendStats(pid);
+    }
+  }
+
+  _makeCorpse(p) {
+    const id = `c${this.nextCorpseId++}`;
+    const corpse = { id, name: p.name, pos: p.pos.slice(), slots: cloneSlots(p.inv), expiresAt: this.now() + CORPSE_MS };
+    this.corpses.set(id, corpse);
+    return corpse;
+  }
+
+  _die(pid, reason) {
+    const p = this.playerByPid(pid);
+    if (!p || p.dead) return;
+    p.dead = true;
+    p.downed = false;
+    p.downedUntil = 0;
+    p.downReason = null;
+    p.openBox = null;
+    p.openContainer = null;
+    const corpse = this._makeCorpse(p);
+    p.inv = makeSlots(INV_SIZE);
+    for (const [helperPid, action] of this.reviveActions) {
+      if (helperPid === pid || action.targetPid === pid) {
+        this.reviveActions.delete(helperPid);
+        if (helperPid !== pid) this.sendTo(helperPid, { t: 'reviveCanceled', pid });
+      }
+    }
+    this.dirty();
+    this.sendTo(pid, { t: 'inv', slots: p.inv });
+    this.sendTo(pid, { t: 'dead', reason: reason || 'Вы погибли', corpseId: corpse.id });
+    this.broadcast({ t: 'cadd', id: corpse.id, name: corpse.name, pos: corpse.pos, expiresAt: corpse.expiresAt });
+    this.broadcast({ t: 'pdead', pid, name: p.name }, pid);
+  }
+
+  _down(pid, reason) {
+    const p = this.playerByPid(pid);
+    if (!p || p.dead || p.downed) return;
+    p.hp = 0;
+    p.sleeping = false;
+    p.downed = true;
+    p.downedUntil = this.now() + DOWNED_MS;
+    p.downReason = reason || 'Вы ранены';
+    this.dirty();
+    this.sendTo(pid, { t: 'downed', until: p.downedUntil, reason: p.downReason });
+    this.broadcast({ t: 'pdown', pid, name: p.name, pos: p.pos, rot: p.rot, until: p.downedUntil }, pid);
+    this.sendStats(pid);
+  }
+
+  removePlayer(pid) {
+    let p = this.players.get(pid);
+    if (!p) return;
+    if (p.downed) { this._die(pid, p.downReason || 'Вы погибли'); p = this.players.get(pid); }
+    for (const [helperPid, action] of this.reviveActions) {
+      if (helperPid === pid || action.targetPid === pid) {
+        this.reviveActions.delete(helperPid);
+        if (helperPid !== pid) this.sendTo(helperPid, { t: 'reviveCanceled', pid });
+      }
+    }
+    if (!this.savedPlayers) this.savedPlayers = {};
+    this.savedPlayers[p.name] = {
+      inv: cloneSlots(p.inv), pos: p.pos.slice(), rot: p.rot.slice(),
+      hp: p.hp, food: p.food, starterKit: !!p.starterKit,
+      dead: !!p.dead, downed: !!p.downed, downedUntil: p.downedUntil || 0,
+      downReason: p.downReason || null,
+    };
+    this.players.delete(pid);
+  }
+
+  onMove(pid, msg) {
+    const p = this.playerByPid(pid);
+    if (!p || p.dead || !Array.isArray(msg.p) || msg.p.length !== 3) return;
+    // базовая проверка разумности координат (анти-чит позицией — грубо, но лучше ничего)
+    const [x, y, z] = msg.p.map(Number);
+    if (!isFinite(x) || !isFinite(y) || !isFinite(z)) return;
+    if (Math.hypot(x, z) > 400 || y > 200 || y < -50) return;
+    p.pos = [x, y, z];
+    if (Array.isArray(msg.r) && msg.r.length === 2) p.rot = [Number(msg.r[0]) || 0, Number(msg.r[1]) || 0];
+    this.broadcast({ t: 'pmove', pid, p: p.pos, r: p.rot }, pid);
+  }
+
+  // ---------- добыча ----------
+  onMine(pid, msg) {
+    const p = this.playerByPid(pid);
+    if (!p || p.dead) return;
+    const node = this.nodes[msg.id];
+    if (!node || node.gone) return;
+    const prop = this.props.trees.find(t => t.id === msg.id)
+      || this.props.rocks.find(r => r.id === msg.id)
+      || (this.props.bushes || []).find(b => b.id === msg.id);
+    if (!prop) return;
+    if (this.distTo(pid, prop.x, prop.y, prop.z) > INTERACT_RANGE + 1.2) return; // +запас
+
+    // точка удара (из прицела клиента): проверяем, что она действительно на объекте
+    let pt = null;
+    if (Array.isArray(msg.pt) && msg.pt.length === 3) {
+      const px = Number(msg.pt[0]), py = Number(msg.pt[1]), pz = Number(msg.pt[2]);
+      if (Number.isFinite(px) && Number.isFinite(py) && Number.isFinite(pz)
+        && Math.hypot(px - p.pos[0], py - p.pos[1], pz - p.pos[2]) <= INTERACT_RANGE + 1.5
+        && nearProp(prop, node.kind, px, py, pz)) {
+        pt = [px, py, pz];
+      }
+    }
+
+    // инструмент в руке ускоряет и обогащает добычу (топор — дерево, кирка — камень)
+    const held = this.heldId(p);
+    const tool = held && ITEMS[held] && ITEMS[held].tool;
+    let ms = MINE_MS, dmg = MINE_DMG;
+    let giveId, giveN;
+    if (node.kind === 'tree') { giveId = 'wood'; giveN = WOOD_PER_HIT; }
+    else if (node.kind === 'rock') {
+      // руда: серная/железная жила даёт свою руду (остальное — камень)
+      giveId = prop.ore === 'sulfur' ? 'sulfur_ore' : prop.ore === 'iron' ? 'iron_ore' : 'stone';
+      giveN = STONE_PER_HIT;
+    }
+    else { giveId = 'berries'; giveN = BERRY_PER_HIT; }
+    const toolMatches = tool && (Array.isArray(tool.on) ? tool.on.includes(node.kind) : tool.on === node.kind);
+    if (toolMatches) { ms = tool.ms; dmg = tool.dmg; giveN = tool.yield; }
+
+    const t = this.now();
+    if (t - p.lastMineAt < ms) return; // слишком часто
+    p.lastMineAt = t;
+
+    // БОНУС: удар точно по метке (красный крестик/искра) — вдвое больше ресурса
+    const baseGive = giveN;
+    let bonus = false;
+    if (pt && node.mk) {
+      bonus = Math.hypot(pt[0] - node.mk[0], pt[1] - node.mk[1], pt[2] - node.mk[2]) <= BONUS_R;
+    }
+    if (bonus) giveN = Math.ceil(giveN * 2);
+    // финальный удар по метке — дополнительный бонус (в духе «пшшш» в Rust)
+    const totalGive = giveN + (bonus && node.hp - dmg <= 0 ? baseGive : 0);
+
+    // сначала проверяем место в инвентаре на КОПИИ, потом применяем
+    const test = cloneSlots(p.inv);
+    const left = addItem(test, giveId, totalGive);
+    if (left > 0) { this.toast(pid, 'Инвентарь полон'); return; }
+    // всё ок — применяем
+    addItem(p.inv, giveId, totalGive);
+    node.hp -= dmg;
+    this.dirty();
+
+    // метка появляется после первого удара и переезжает после каждого следующего
+    if (node.hp > 0) node.mk = newMark(prop, node.kind, p.pos[0], p.pos[2], node.mk);
+
+    if (node.hp <= 0) {
+      node.hp = 0; node.gone = true; node.mk = null;
+      this.broadcast({ t: 'node', id: msg.id, hp: 0, gone: true, mk: null });
+      const tm = setTimeout(() => {
+        node.hp = node.max; node.gone = false; node.mk = null;
+        this.broadcast({ t: 'node', id: msg.id, hp: node.max, gone: false, mk: null });
+        this.dirty();
+      }, RESPAWN_MS);
+      if (tm && typeof tm.unref === 'function') tm.unref(); // не мешаем выходу процесса/тестов
+    } else {
+      this.broadcast({ t: 'node', id: msg.id, hp: node.hp, gone: false, mk: node.mk });
+    }
+    this.sendTo(pid, { t: 'inv', slots: p.inv });
+    this.sendTo(pid, { t: 'gain', id: giveId, n: totalGive, bonus });
+  }
+
+  // ---------- переносы (ящик ↔ инвентарь) ----------
+  onTransfer(pid, msg) {
+    const from = this.containers(pid, msg.from);
+    const to = this.containers(pid, msg.to);
+    if (!from || !to) { this.toast(pid, 'Перенос невозможен'); return; }
+    const fromSlot = msg.fromSlot | 0, toSlot = msg.toSlot;
+    if (fromSlot < 0 || fromSlot >= from.slots.length) { this.toast(pid, 'Перенос невозможен'); return; }
+
+    // Контейнеры доступны только рядом; для трупа дополнительно проверяется открытая сессия.
+    if (to.kind === 'box' || from.kind === 'box') {
+      const boxId = to.kind === 'box' ? to.boxId : from.boxId;
+      const b = this.findBuild(boxId);
+      if (!b) { this.toast(pid, 'Ящик не найден'); return; }
+      const c = cellCenter(b.i, b.j);
+      if (this.distTo(pid, c.x, (this.foundationAt(b.i, b.j)?.y ?? 0), c.z) > INTERACT_RANGE + 1.0) {
+        this.toast(pid, 'Слишком далеко от ящика'); return;
+      }
+    }
+    for (const endpoint of [from, to]) {
+      if (endpoint.kind !== 'corpse') continue;
+      const corpse = endpoint.corpse;
+      if (!corpse || corpse.expiresAt <= this.now() || this.playerByPid(pid)?.openContainer !== `corpse:${endpoint.corpseId}`) {
+        this.toast(pid, 'Труп уже недоступен'); return;
+      }
+      if (this.distTo(pid, corpse.pos[0], corpse.pos[1], corpse.pos[2]) > INTERACT_RANGE + 1.0) {
+        this.toast(pid, 'Слишком далеко от трупа'); return;
+      }
+    }
+    let res;
+    if (typeof toSlot === 'number' && toSlot >= 0) {
+      if (toSlot >= to.slots.length) { this.toast(pid, 'Перенос невозможен'); return; }
+      res = slotTransfer(from.slots, to.slots, fromSlot, toSlot);
+    } else {
+      res = autoTransfer(from.slots, to.slots, fromSlot);
+    }
+    if (!res.ok) { this.toast(pid, res.error || 'Перенос невозможен'); return; }
+
+    this.dirty();
+    this.sendTo(pid, { t: 'inv', slots: this.playerByPid(pid).inv });
+    if (to.kind === 'box') this.sendBoxUpdate(to.boxId);
+    if (from.kind === 'box') this.sendBoxUpdate(from.boxId);
+    if (to.kind === 'corpse') this.sendCorpseUpdate(to.corpseId);
+    if (from.kind === 'corpse') this.sendCorpseUpdate(from.corpseId);
+  }
+
+  sendBoxUpdate(boxId) {
+    const slots = this.boxes.get(boxId);
+    if (!slots) return;
+    for (const [pid, p] of this.players) {
+      if (p.openContainer === `box:${boxId}`) this.sendTo(pid, { t: 'box', id: boxId, container: 'box', slots });
+    }
+  }
+
+  sendCorpseUpdate(corpseId) {
+    const corpse = this.corpses.get(corpseId);
+    if (!corpse) return;
+    for (const [pid, p] of this.players) {
+      if (p.openContainer === `corpse:${corpseId}`) {
+        this.sendTo(pid, { t: 'box', id: corpseId, container: 'corpse', title: `${corpse.name} — труп`, slots: corpse.slots });
+      }
+    }
+  }
+
+  // ---------- крафт ----------
+  onCraft(pid, msg) {
+    const p = this.playerByPid(pid);
+    if (!p) return;
+    const r = RECIPES.find(x => x.id === msg.recipe);
+    if (!r) { this.toast(pid, 'Неизвестный рецепт'); return; }
+    if (!hasItems(p.inv, r.cost)) { this.toast(pid, 'Не хватает ресурсов'); return; }
+    // атомарно на копии: сначала всё проверяем, потом применяем
+    const t2 = cloneSlots(p.inv);
+    for (const c of r.cost) removeItem(t2, c.id, c.count);
+    const left = addItem(t2, r.out.id, r.out.count);
+    if (left > 0) { this.toast(pid, 'Нет места в инвентаре'); return; }
+    p.inv.splice(0, p.inv.length, ...t2);
+    this.dirty();
+    this.sendTo(pid, { t: 'inv', slots: p.inv });
+    this.toast(pid, `Создано: ${ITEMS[r.out.id].name}`);
+  }
+
+  // ---------- строительство ----------
+  onPlace(pid, msg) {
+    const p = this.playerByPid(pid);
+    if (!p) return;
+    const item = ITEMS[msg.item];
+    if (!item || !item.place) { this.toast(pid, 'Это нельзя установить'); return; }
+
+    let i = Number(msg.i), j = Number(msg.j);
+    let level = msg.level === undefined ? 0 : Number(msg.level);
+    let edge = msg.edge === undefined || msg.edge === null ? null : Number(msg.edge);
+    if (!Number.isInteger(i) || !Number.isInteger(j) || Math.abs(i) > 100 || Math.abs(j) > 100
+      || !Number.isInteger(level) || level < 0 || level > MAX_BUILD_LEVEL) {
+      this.toast(pid, 'Неподходящее место для постройки'); return;
+    }
+    const wallPiece = ['wall', 'doorframe', 'windowframe', 'door'].includes(item.place);
+    if (wallPiece && (!Number.isInteger(edge) || edge < 0 || edge > 3)) {
+      this.toast(pid, 'Выберите сторону клетки'); return;
+    }
+    if (wallPiece && item.place !== 'door') {
+      const placement = normalizeWallPlacement(i, j, edge, this.builds, level);
+      if (!placement) { this.toast(pid, 'Нужен фундамент под стеной'); return; }
+      ({ i, j, edge } = placement);
+    } else if (item.place === 'door') {
+      const frame = this.builds.find(b => b.type === 'doorframe'
+        && wallKey(b.i, b.j, b.edge, b.level || 0) === wallKey(i, j, edge, level));
+      if (frame) { i = frame.i; j = frame.j; edge = frame.edge; level = frame.level || 0; }
+    }
+
+    const blueprint = msg.blueprint === true;
+    if (blueprint && this.heldId(p) !== 'build_plan') {
+      this.toast(pid, 'Для строительства нужен план'); return;
+    }
+    if (blueprint && !p.inv.some(s => s && s.id === 'build_plan' && s.count > 0)) {
+      this.toast(pid, 'План строительства не найден'); return;
+    }
+    if (!blueprint && !hasItems(p.inv, [{ id: item.id, count: 1 }])) {
+      this.toast(pid, `Нет предмета: ${item.name}`); return;
+    }
+
+    const distance = wallPiece
+      ? distanceToWall(p.pos, i, j, edge)
+      : distanceToCell(p.pos, i, j);
+    if (distance > PLACE_RANGE) { this.toast(pid, 'Слишком далеко'); return; }
+
+    let ok = true, why = 'Установка невозможна';
+    let foundationY = null;
+    if (item.place === 'foundation') {
+      if (this.foundationAt(i, j)) { ok = false; why = 'Здесь уже есть фундамент'; }
+      else {
+        const c = cellCenter(i, j);
+        if (foundationHeightRange(i, j, this.seed) > MAX_SLOPE || slopeAt(c.x, c.z, this.seed) > 1.6) {
+          ok = false; why = 'Здесь слишком крутой склон';
+        }
+        const lift = msg.lift === undefined ? 0 : Number(msg.lift);
+        const maxLift = Math.round(MAX_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP);
+        if (!Number.isInteger(lift) || lift < 0 || lift > maxLift) {
+          ok = false; why = 'Нельзя так поднять фундамент';
+        } else {
+          foundationY = resolveFoundationPlacement(i, j, this.seed, this.builds, lift).y;
+        }
+      }
+    } else if (item.place === 'wall' || item.place === 'doorframe' || item.place === 'windowframe') {
+      const key = wallKey(i, j, edge, level);
+      if (!this.foundationAt(i, j)) { ok = false; why = 'Нужен фундамент в этой клетке'; }
+      else if (this.builds.some(b => WALL_SUPPORT_TYPES.has(b.type) && wallKey(b.i, b.j, b.edge, b.level || 0) === key)
+        || this.builds.some(b => b.type === 'door' && wallKey(b.i, b.j, b.edge, b.level || 0) === key)) {
+        ok = false; why = 'Здесь уже есть постройка';
+      } else if (level > 0 && !this.builds.some(b => WALL_SUPPORT_TYPES.has(b.type)
+        && wallKey(b.i, b.j, b.edge, b.level || 0) === wallKey(i, j, edge, level - 1))) {
+        ok = false; why = 'Сначала поставьте стену ниже';
+      }
+    } else if (item.place === 'floor') {
+      if (!this.foundationAt(i, j)) { ok = false; why = 'Нужна опора под полом'; }
+      else if (level < 1 || !this.floorSupported(i, j, level)) { ok = false; why = 'Полу нужны стены-опоры'; }
+      else if (this.builds.some(b => b.type === 'floor' && b.i === i && b.j === j && (b.level || 0) === level)) {
+        ok = false; why = 'Здесь уже есть пол';
+      }
+    } else if (item.place === 'door') {
+      const key = wallKey(i, j, edge, level);
+      const frame = this.builds.find(b => b.type === 'doorframe' && wallKey(b.i, b.j, b.edge, b.level || 0) === key);
+      if (!frame) { ok = false; why = 'Нужен дверной проём'; }
+      else if (this.builds.some(b => b.type === 'door' && wallKey(b.i, b.j, b.edge, b.level || 0) === key)) {
+        ok = false; why = 'Дверь уже установлена';
+      }
+    } else if (item.place === 'box') {
+      if (!this.foundationAt(i, j)) { ok = false; why = 'Ящик ставится на фундамент'; }
+      else if (this.builds.some(b => b.type === 'box' && b.i === i && b.j === j)) {
+        ok = false; why = 'В этой клетке уже есть ящик';
+      }
+    }
+    if (!ok) { this.toast(pid, why); return; }
+
+    if (!blueprint) {
+      const slots = cloneSlots(p.inv);
+      removeItem(slots, item.id, 1);
+      p.inv.splice(0, p.inv.length, ...slots);
+    }
+
+    const build = {
+      id: 'b' + this.nextBuildId++, type: item.place, i, j,
+      owner: pid, builtAt: this.now(), grade: item.place === 'door' || item.place === 'box' ? 'wood' : 'twig',
+    };
+    if (wallPiece) { build.edge = edge; build.level = level; }
+    if (item.place === 'floor') build.level = level;
+    if (item.place === 'foundation') build.y = foundationY;
+
+    this.builds.push(build);
+    if (item.place === 'foundation') {
+      const adjusted = normalizeFoundationHeights(this.builds, this.seed);
+      for (const oldFoundation of adjusted) {
+        if (oldFoundation.id !== build.id) this.broadcast({ t: 'bupdate', b: oldFoundation });
+      }
+    }
+    if (build.type === 'box') this.boxes.set(build.id, makeSlots(BOX_SIZE));
+    this.dirty();
+    this.broadcast({ t: 'badd', b: build });
+    this.sendTo(pid, { t: 'inv', slots: p.inv });
+    this.toast(pid, `Установлено: ${item.name}`);
+  }
+
+  _buildDistance(p, b) {
+    if (['wall', 'doorframe', 'windowframe', 'door'].includes(b.type)) return distanceToWall(p.pos, b.i, b.j, b.edge);
+    return distanceToCell(p.pos, b.i, b.j);
+  }
+
+  _requireHammer(pid, p) {
+    if (this.heldId(p) === 'sledge') return true;
+    this.toast(pid, 'Возьмите киянку в руку');
+    return false;
+  }
+
+  onUpgrade(pid, msg) {
+    const p = this.playerByPid(pid);
+    const b = this.findBuild(String(msg.buildId || ''));
+    if (!p || !b || !UPGRADABLE_BUILD_TYPES.has(b.type)) { this.toast(pid, 'Постройка не найдена'); return; }
+    if (!this._requireHammer(pid, p)) return;
+    if (this._buildDistance(p, b) > BUILD_ACTION_RANGE) { this.toast(pid, 'Подойдите ближе к постройке'); return; }
+
+    const current = buildGradeIndex(b.grade || 'twig');
+    const next = BUILD_GRADES[current + 1];
+    if (!next) { this.toast(pid, 'Постройка уже максимального уровня'); return; }
+    if (msg.grade !== next.id) { this.toast(pid, 'Улучшайте постройку по очереди'); return; }
+    const cost = Object.entries(next.cost || {}).map(([id, count]) => ({ id, count }));
+    if (!hasItems(p.inv, cost)) { this.toast(pid, `Не хватает ресурсов: ${cost.map(c => ITEMS[c.id]?.name || c.id).join(', ')}`); return; }
+
+    const slots = cloneSlots(p.inv);
+    for (const c of cost) removeItem(slots, c.id, c.count);
+    p.inv.splice(0, p.inv.length, ...slots);
+    b.grade = next.id;
+    this.dirty();
+    this.broadcast({ t: 'bupdate', b });
+    this.sendTo(pid, { t: 'inv', slots: p.inv });
+    this.toast(pid, `Улучшено: ${next.label}`);
+  }
+
+  onDemolish(pid, msg) {
+    const p = this.playerByPid(pid);
+    const target = this.findBuild(String(msg.buildId || ''));
+    if (!p || !target) { this.toast(pid, 'Постройка не найдена'); return; }
+    if (!this._requireHammer(pid, p)) return;
+    if (this._buildDistance(p, target) > BUILD_ACTION_RANGE) { this.toast(pid, 'Подойдите ближе к постройке'); return; }
+
+    const removed = new Set([target.id]);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const b of this.builds) {
+        if (removed.has(b.id)) continue;
+        const foundationRemoved = this.builds.some(f => f.type === 'foundation' && f.i === b.i && f.j === b.j && removed.has(f.id));
+        let unsupported = false;
+        if ((b.type === 'box' || b.type === 'floor') && foundationRemoved) unsupported = true;
+        if (WALL_SUPPORT_TYPES.has(b.type)) {
+          if ((b.level || 0) === 0 && foundationRemoved) unsupported = true;
+          if ((b.level || 0) > 0) {
+            const below = wallKey(b.i, b.j, b.edge, (b.level || 0) - 1);
+            if (!this.builds.some(x => !removed.has(x.id) && WALL_SUPPORT_TYPES.has(x.type)
+              && wallKey(x.i, x.j, x.edge, x.level || 0) === below)) unsupported = true;
+          }
+        }
+        if (b.type === 'door') {
+          const frameKey = wallKey(b.i, b.j, b.edge, b.level || 0);
+          if (!this.builds.some(x => !removed.has(x.id) && x.type === 'doorframe'
+            && wallKey(x.i, x.j, x.edge, x.level || 0) === frameKey)) unsupported = true;
+        }
+        if (b.type === 'floor' && !this.floorSupported(b.i, b.j, b.level || 0, removed)) unsupported = true;
+        if (unsupported) { removed.add(b.id); changed = true; }
+      }
+    }
+
+    const removedBuilds = this.builds.filter(b => removed.has(b.id));
+    this.builds = this.builds.filter(b => !removed.has(b.id));
+    for (const b of removedBuilds) {
+      if (b.type === 'box') {
+        this.boxes.delete(b.id);
+        for (const [otherPid, opened] of this.players) {
+          if (opened.openContainer === `box:${b.id}`) {
+            opened.openBox = null;
+            opened.openContainer = null;
+            this.sendTo(otherPid, { t: 'containerGone', id: b.id, kind: 'box' });
+          }
+        }
+      }
+      this.broadcast({ t: 'bremove', id: b.id });
+    }
+    const adjusted = normalizeFoundationHeights(this.builds, this.seed);
+    for (const foundation of adjusted) this.broadcast({ t: 'bupdate', b: foundation });
+    this.dirty();
+    this.toast(pid, 'Постройка снесена');
+  }
+
+  // ---------- двери ----------
+  onDoor(pid, msg) {
+    const b = this.findBuild(msg.buildId);
+    if (!b || b.type !== 'door') { this.toast(pid, 'Дверь не найдена'); return; }
+    const c = cellCenter(b.i, b.j);
+    if (this.distTo(pid, c.x, 0, c.z) > INTERACT_RANGE + 1.5) { this.toast(pid, 'Слишком далеко'); return; }
+    b.open = !b.open;
+    this.dirty();
+    this.broadcast({ t: 'door', id: b.id, open: !!b.open });
+  }
+
+  onBoxGet(pid, msg) {
+    const p = this.playerByPid(pid);
+    if (!p) return;
+    const b = this.findBuild(msg.buildId);
+    if (!b || b.type !== 'box') { this.toast(pid, 'Ящик не найден'); return; }
+    const c = cellCenter(b.i, b.j);
+    if (this.distTo(pid, c.x, 0, c.z) > INTERACT_RANGE + 1.0) { this.toast(pid, 'Слишком далеко от ящика'); return; }
+    p.openBox = b.id;
+    p.openContainer = `box:${b.id}`;
+    const slots = this.boxes.get(b.id) || makeSlots(BOX_SIZE);
+    this.boxes.set(b.id, slots);
+    this.sendTo(pid, { t: 'box', id: b.id, container: 'box', title: 'Ящик', slots });
+  }
+
+  onCorpseGet(pid, msg) {
+    const p = this.playerByPid(pid);
+    const corpse = this.corpses.get(String(msg.id || ''));
+    if (!p || !corpse || corpse.expiresAt <= this.now()) { this.toast(pid, 'Труп уже исчез'); return; }
+    if (this.distTo(pid, corpse.pos[0], corpse.pos[1], corpse.pos[2]) > INTERACT_RANGE + 1.0) {
+      this.toast(pid, 'Слишком далеко от трупа'); return;
+    }
+    p.openBox = null;
+    p.openContainer = `corpse:${corpse.id}`;
+    this.sendTo(pid, { t: 'box', id: corpse.id, container: 'corpse', title: `${corpse.name} — труп`, slots: corpse.slots });
+  }
+
+  closeContainer(pid) {
+    const p = this.playerByPid(pid);
+    if (p) { p.openBox = null; p.openContainer = null; }
+  }
+
+  closeBox(pid) { this.closeContainer(pid); }
+
+  // ---------- выбор слота (что в руке) ----------
+  onSelect(pid, msg) {
+    const p = this.playerByPid(pid);
+    if (!p) return;
+    const slot = msg.slot | 0;
+    if (slot < 0 || slot >= 6) return;
+    p.selSlot = slot;
+    this.sendTo(pid, { t: 'sel', slot, id: p.inv[slot] ? p.inv[slot].id : null });
+  }
+
+  // ---------- еда ----------
+  onEat(pid, msg) {
+    const p = this.playerByPid(pid);
+    if (!p || p.dead) return;
+    const t = this.now();
+    if (t - p.lastEatAt < EAT_MS) return;
+    const idx = p.inv.findIndex(s => s && ITEMS[s.id] && ITEMS[s.id].food);
+    if (idx < 0) { this.toast(pid, 'Нет еды в инвентаре'); return; }
+    p.lastEatAt = t;
+    const item = p.inv[idx];
+    const food = ITEMS[item.id].food;
+    const t2 = cloneSlots(p.inv);
+    if (t2[idx].count > 1) t2[idx].count -= 1; else t2[idx] = null;
+    p.inv.splice(0, p.inv.length, ...t2);
+    p.food = Math.min(100, p.food + food);
+    p.hp = Math.min(100, p.hp + 5);
+    this.dirty();
+    this.sendTo(pid, { t: 'inv', slots: p.inv });
+    this.sendStats(pid);
+    this.toast(pid, `Съедено: ${ITEMS[item.id].name} (+${food} еды)`);
+  }
+
+  // ---------- бой (в духе Rust: кто сильнее — тот и прав) ----------
+  onAttack(pid, msg) {
+    const p = this.playerByPid(pid);
+    if (!p || p.dead) return;
+    const held = this.heldId(p);
+    const w = held && ITEMS[held] && ITEMS[held].weapon;
+    const cd = w && w.ms ? w.ms : ATK_MS;
+    const t = this.now();
+    if (t - p.lastAtkAt < cd) return;
+    // ищем ближайшую живую цель впереди (горизонтальная дистанция + угол)
+    const yaw = p.rot[0] || 0;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const range = w && w.range ? w.range : ATK_RANGE;
+    const cone = w && w.cone ? w.cone : 0.5;
+    let best = null, bestD = range;
+    for (const [oid, op] of this.players) {
+      if (oid === pid || op.dead) continue;
+      const dx = op.pos[0] - p.pos[0], dz = op.pos[2] - p.pos[2];
+      const d = Math.hypot(dx, dz);
+      if (d > bestD || d < 0.001) continue;
+      if ((dx * fx + dz * fz) / d < cone) continue; // цель в конусе прицела
+      best = oid; bestD = d;
+    }
+    const ranged = !!(w && w.ammo);
+    if (!best && !ranged) { this.toast(pid, 'Нет цели рядом'); return; }
+    // лук: тратим стрелу на каждый выстрел (даже в промах — как в Rust)
+    if (ranged) {
+      const idx = p.inv.findIndex(s => s && s.id === w.ammo && s.count > 0);
+      if (idx < 0) { this.toast(pid, w.ammo === 'bullet' ? 'Нет патронов' : 'Нет стрел'); return; }
+      p.inv[idx].count -= 1;
+      if (p.inv[idx].count <= 0) p.inv[idx] = null;
+      this.sendTo(pid, { t: 'inv', slots: p.inv });
+    }
+    p.lastAtkAt = t;
+    const dmg = w ? w.dmg : (held === 'hatchet' ? 20 : held === 'pickaxe' ? 15 : held === 'rock' ? 10 : 5);
+    const from = [p.pos[0], p.pos[1] + 1.4, p.pos[2]];
+    let to;
+    if (best) {
+      const target = this.players.get(best);
+      target.hp = Math.max(0, target.hp - dmg);
+      this.dirty();
+      this.broadcast({ t: 'phit', pid: best, hp: Math.round(target.hp), by: pid, dmg });
+      to = [target.pos[0], target.pos[1] + 1.0, target.pos[2]];
+      if (target.hp <= 0) {
+        if (target.downed) this._die(best, `Вас добил ${p.name}`);
+        else this._down(best, `Вас ранил ${p.name}`);
+      }
+    } else {
+      // промах — стрела улетает в воздух
+      to = [from[0] + fx * range, from[1], from[2] + fz * range];
+    }
+    if (ranged) this.broadcast({ t: 'shot', pid, from, to }); // трассер стрелы
+  }
+
+  // ---------- урон от падения ----------
+  onLand(pid, msg) {
+    const p = this.playerByPid(pid);
+    if (!p || p.dead) return;
+    const vy = Math.max(-60, Math.min(0, Number(msg.vy) || 0));
+    if (vy > -11) return;
+    const dmg = Math.min(70, Math.round((-vy - 11) * 6));
+    if (dmg <= 0) return;
+    p.hp = Math.max(0, p.hp - dmg);
+    this.dirty();
+    this.sendTo(pid, { t: 'hurt', dmg, reason: 'Падение' });
+    this.sendStats(pid);
+    if (p.downed) {
+      if (dmg >= 30) this._die(pid, 'Вы разбились при падении');
+      return;
+    }
+    if (p.hp <= 0) this._down(pid, 'Вы разбились при падении');
+  }
+
+  // ---------- возрождение ----------
+  onRespawn(pid, msg) {
+    const p = this.playerByPid(pid);
+    if (!p || !p.dead) return;
+    const spawn = this.props.spawn;
+    p.dead = false;
+    p.downed = false;
+    p.downedUntil = 0;
+    p.downReason = null;
+    p.hp = 100;
+    p.food = Math.max(p.food, 70);
+    p.pos = [spawn.x, spawn.y + 1.2, spawn.z];
+    p.rot = [0, 0];
+    p.sleeping = true;   // после возрождения — снова экран «Вы спите» (как в Rust)
+    this.dirty();
+    this.sendTo(pid, { t: 'inv', slots: p.inv });
+    this.sendTo(pid, { t: 'respawned', pos: p.pos, rot: p.rot, hp: Math.round(p.hp), food: Math.round(p.food), sleep: true });
+    this.broadcast({ t: 'pjoin', pid, name: p.name, pos: p.pos, rot: p.rot }, pid);
+  }
+
+  onReviveStart(pid, msg) {
+    const helper = this.playerByPid(pid);
+    const targetPid = String(msg.pid || '');
+    const target = this.playerByPid(targetPid);
+    if (!helper || helper.dead || helper.downed || !target || !target.downed || targetPid === pid) {
+      this.toast(pid, 'Напарника нельзя поднять');
+      if (helper && !helper.dead && !helper.downed) this.sendTo(pid, { t: 'reviveCanceled', pid: targetPid });
+      return;
+    }
+    if (this.distTo(pid, target.pos[0], target.pos[1], target.pos[2]) > REVIVE_RANGE) {
+      this.toast(pid, 'Подойдите ближе, чтобы помочь');
+      this.sendTo(pid, { t: 'reviveCanceled', pid: targetPid });
+      return;
+    }
+    const existing = this.reviveActions.get(pid);
+    if (existing && existing.targetPid === targetPid) return;
+    this.reviveActions.set(pid, { targetPid, startedAt: this.now(), lastHeldAt: this.now() });
+    this.sendTo(pid, { t: 'reviveStarted', pid: targetPid, completesAt: this.now() + REVIVE_MS });
+  }
+
+  onReviveHold(pid, msg) {
+    const action = this.reviveActions.get(pid);
+    if (action && action.targetPid === String(msg.pid || '')) action.lastHeldAt = this.now();
+  }
+
+  onReviveCancel(pid) {
+    const action = this.reviveActions.get(pid);
+    if (!action) return;
+    this.reviveActions.delete(pid);
+    this.sendTo(pid, { t: 'reviveCanceled', pid: action.targetPid });
+  }
+
+  // ---------- сериализация (сохранение на сервере) ----------
+  serialize() {
+    const playersByName = {};
+    for (const [, p] of this.players) {
+      playersByName[p.name] = {
+        inv: p.inv, pos: p.pos, rot: p.rot, hp: p.hp, food: p.food,
+        starterKit: !!p.starterKit,
+        dead: !!p.dead, downed: !!p.downed, downedUntil: p.downedUntil || 0,
+        downReason: p.downReason || null,
+      };
+    }
+    // объединяем с ранее сохранёнными (чтобы офлайн-игроки не терялись при перезапуске)
+    const base = this.savedPlayers || {};
+    return {
+      version: 1,
+      seed: this.seed,
+      nodes: Object.fromEntries(Object.entries(this.nodes).map(([k, v]) => [k, {
+        hp: v.hp, gone: v.gone, mk: Array.isArray(v.mk) ? v.mk.slice() : null,
+      }])),
+      builds: this.builds,
+      boxes: Object.fromEntries([...this.boxes.entries()].map(([k, v]) => [k, v])),
+      corpses: [...this.corpses.values()].map(c => ({ ...c, slots: cloneSlots(c.slots), pos: c.pos.slice() })),
+      players: { ...base, ...playersByName },
+      nextBuildId: this.nextBuildId,
+      nextCorpseId: this.nextCorpseId,
+    };
+  }
+
+  load(data) {
+    if (!data || data.version !== 1) return false;
+    if (data.seed !== this.seed) return false; // другой мир — не загружаем
+    if (data.nodes) {
+      for (const [id, v] of Object.entries(data.nodes)) {
+        if (this.nodes[id]) {
+          this.nodes[id].hp = v.hp;
+          this.nodes[id].gone = !!v.gone;
+          this.nodes[id].mk = Array.isArray(v.mk) && v.mk.length === 3 ? v.mk.map(Number) : null;
+        }
+      }
+    }
+    let migratedBuilds = false;
+    if (Array.isArray(data.builds)) {
+      this.builds = data.builds.filter(b => b && typeof b.id === 'string' && typeof b.type === 'string');
+      for (const b of this.builds) {
+        if (UPGRADABLE_BUILD_TYPES.has(b.type) && !BUILD_GRADES.some(g => g.id === b.grade)) {
+          b.grade = b.type === 'door' ? 'wood' : 'twig';
+          migratedBuilds = true;
+        }
+      }
+      const foundations = this.builds.filter(b => b.type === 'foundation');
+      const supports = this.builds.filter(b => WALL_SUPPORT_TYPES.has(b.type));
+      for (const b of supports.filter(x => (x.level || 0) === 0)) {
+        const placement = normalizeWallPlacement(b.i, b.j, b.edge, foundations, 0);
+        if (placement && (b.i !== placement.i || b.j !== placement.j || b.edge !== placement.edge)) {
+          Object.assign(b, placement);
+          migratedBuilds = true;
+        }
+      }
+      for (const b of supports.filter(x => (x.level || 0) > 0)) {
+        const level = b.level | 0;
+        const below = supports.find(x => (x.level || 0) === level - 1
+          && wallKey(x.i, x.j, x.edge, level) === wallKey(b.i, b.j, b.edge, level));
+        if (below && (b.i !== below.i || b.j !== below.j || b.edge !== below.edge)) {
+          b.i = below.i; b.j = below.j; b.edge = below.edge;
+          migratedBuilds = true;
+        }
+      }
+      for (const b of this.builds.filter(x => x.type === 'door')) {
+        const frame = this.builds.find(x => x.type === 'doorframe'
+          && wallKey(x.i, x.j, x.edge, x.level || 0) === wallKey(b.i, b.j, b.edge, b.level || 0));
+        if (frame && (b.i !== frame.i || b.j !== frame.j || b.edge !== frame.edge || (b.level || 0) !== (frame.level || 0))) {
+          b.i = frame.i; b.j = frame.j; b.edge = frame.edge; b.level = frame.level || 0;
+          migratedBuilds = true;
+        }
+      }
+      if (normalizeFoundationHeights(this.builds, this.seed).length) migratedBuilds = true;
+    }
+    if (data.boxes) this.boxes = new Map(Object.entries(data.boxes));
+    this.corpses = new Map();
+    for (const c of (Array.isArray(data.corpses) ? data.corpses : [])) {
+      if (!c || typeof c.id !== 'string' || !Array.isArray(c.pos) || !Array.isArray(c.slots) || !Number.isFinite(c.expiresAt)) continue;
+      if (c.expiresAt > this.now()) this.corpses.set(c.id, { ...c, pos: c.pos.slice(), slots: cloneSlots(c.slots) });
+    }
+    if (typeof data.nextBuildId === 'number') this.nextBuildId = data.nextBuildId;
+    if (typeof data.nextCorpseId === 'number') this.nextCorpseId = data.nextCorpseId;
+    this.savedPlayers = data.players || {};
+    if (migratedBuilds) this.dirty();
+    // восстановить таймеры респавна для «исчезнувших» узлов
+    for (const [id, n] of Object.entries(this.nodes)) {
+      if (n.gone) {
+        setTimeout(() => {
+          n.hp = n.max; n.gone = false;
+          this.broadcast({ t: 'node', id, hp: n.max, gone: false });
+        }, RESPAWN_MS);
+      }
+    }
+    return true;
+  }
+}

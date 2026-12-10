@@ -1,0 +1,1279 @@
+// Kust — точка входа: меню, режимы (оффлайн/сеть), игровой цикл.
+
+import * as THREE from 'three';
+import './style.css';
+import { Controls } from './controls.js';
+import { World } from './world3d.js';
+import { Player } from './player.js';
+import { BuildSystem } from './buildsys.js';
+import { RemotePlayers } from './remote.js';
+import { UI } from './ui.js';
+import { LocalDriver, NetDriver } from './drivers.js';
+import { Sounds } from './sounds.js';
+import { ViewModel } from './viewmodel.js';
+import { ITEMS } from '../shared/items.js';
+import { countItem } from '../shared/inventory.js';
+import { heightAt, ISLAND_RADIUS } from '../shared/worldgen.js';
+import { cellCenter } from '../shared/build.js';
+
+// ---------- рендер ----------
+// Запасные варианты: если WebGL с «железным» ускорением не поднялся —
+// пробуем без antialias, затем на свежем canvas. Иначе меню живо, но игра молча падала.
+function createRenderer() {
+  const canvas = document.getElementById('game-canvas');
+  try {
+    return new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  } catch (e1) {
+    console.warn('WebGL high-performance не удался, пробуем обычный', e1);
+  }
+  try {
+    const fresh = canvas.cloneNode(false);
+    canvas.replaceWith(fresh);
+    return new THREE.WebGLRenderer({ canvas: fresh, antialias: false });
+  } catch (e2) {
+    const el = document.getElementById('menu-error');
+    if (el) {
+      el.textContent = 'Не удалось запустить 3D-графику (WebGL). Обнови браузер или включи ускорение графики в настройках.';
+      el.classList.remove('hidden');
+    }
+    throw e2;
+  }
+}
+const renderer = createRenderer();
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+// PCF вместо PCFSoft — на мобильных и слабых GPU заметно дешевле, вид почти тот же
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(74, 1, 0.1, 700);
+scene.add(camera); // камера в сцене — чтобы в ней рендерились «руки»/инструмент
+
+const sounds = new Sounds();
+const vm = new ViewModel(camera);
+
+// тело от первого лица: смотрит вниз — видно торс, руки и ноги (как в Rust)
+const fpBody = (() => {
+  const rig = new THREE.Group();
+  const jacket = new THREE.MeshStandardMaterial({ color: 0x6d5c46, roughness: 1 });
+  const pants = new THREE.MeshStandardMaterial({ color: 0x3c4150, roughness: 1 });
+  const boots = new THREE.MeshStandardMaterial({ color: 0x2c2a26, roughness: 1 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xe8b98a, roughness: 0.9 });
+  const mk = (w, h, d, m, x, y, z) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    b.position.set(x, y, z);
+    return b;
+  };
+  // при взгляде вниз — ноги и ботинки (грудь закрывала бы экран целиком)
+  rig.add(
+    mk(0.17, 0.62, 0.19, pants, -0.11, -1.12, -0.1),  // ноги (штаны)
+    mk(0.17, 0.62, 0.19, pants, 0.11, -1.12, -0.1),
+    mk(0.12, 0.14, 0.16, jacket, -0.11, -0.76, -0.1), // манжеты/бедра
+    mk(0.12, 0.14, 0.16, jacket, 0.11, -0.76, -0.1),
+    mk(0.18, 0.14, 0.28, boots, -0.11, -1.48, -0.07), // ботинки
+    mk(0.18, 0.14, 0.28, boots, 0.11, -1.48, -0.07),
+  );
+  // в мире (не в камере): позиция и поворот задаются каждый кадр —
+  // тело всегда вертикально и под игроком, какой бы ни был наклон камеры
+  scene.add(rig);
+  rig.visible = false;
+  return rig;
+})();
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- состояние ----------
+const state = {
+  driver: null,
+  playing: false,
+  inv: [],
+  boxId: null,
+  boxKind: 'box',
+  target: null,          // во что целится
+  lastMineSend: 0,
+  actionDownAt: 0,
+  actionHeldPrev: false,
+  ping: null,
+  menuAngle: 0,
+  pid: null,
+  dead: false,
+  downed: false,
+  downedUntil: 0,
+  reviveTarget: null,
+  reviveCanceled: false,
+  actionMode: null,
+  reviveActionStartedAt: 0,
+  reviveHeartbeatAt: 0,
+  lastDownedAim: null,
+  sleeping: false,        // экран «Вы спите» (заход на сервер / возрождение)
+  hp: 100,
+  food: 100,
+  attackLast: 0,
+  eatLast: 0,
+};
+
+let world = null;
+
+// виды объектов мира по id — для звука и подсказок
+const KIND = { tree: new Set(), rock: new Set(), bush: new Set() };
+
+// Генерация мира тяжёлая (рельеф, трава, объекты). Раньше она блокировала
+// страницу ДО привязки кнопок меню — на телефоне «Играть» не нажималась.
+// Теперь: модуль грузится мгновенно, меню живое, мир строится сразу после
+// отрисовки; тап по «Играть» просто ждёт готовности и срабатывает.
+function initWorld() {
+  if (world) return world;
+  world = new World(scene);
+  for (const t of world.props.trees) KIND.tree.add(t.id);
+  for (const r of world.props.rocks) KIND.rock.add(r.id);
+  for (const b of (world.props.bushes || [])) KIND.bush.add(b.id);
+  return world;
+}
+setTimeout(initWorld, 30);
+function kindOf(id) {
+  if (KIND.tree.has(id)) return 'tree';
+  if (KIND.rock.has(id)) return 'rock';
+  if (KIND.bush.has(id)) return 'bush';
+  return null;
+}
+const controls = new Controls({
+  layer: document.getElementById('touch-layer'),
+  joystick: document.getElementById('joystick'),
+  knob: document.getElementById('joystick-knob'),
+  btnAction: document.getElementById('btn-action'),
+  btnJump: document.getElementById('btn-jump'),
+});
+const remote = new RemotePlayers(scene);
+
+let player = null;
+let buildsys = null;
+
+// ---------- UI ----------
+function toastType(m) {
+  if (/^(Создано|Установлено)/.test(m)) return 'good';
+  if (/^(Нет|Слишком|Нельзя|Не |Здесь|Ящик|Перенос|Дверь|Внутренняя|Пустой|Инвентарь)/.test(m)) return 'bad';
+  return '';
+}
+
+function refName(r) {
+  if (r !== 'box') return 'inv';
+  return (state.boxKind === 'corpse' ? 'corpse:' : 'box:') + state.boxId;
+}
+
+const ui = new UI({
+  startOffline(name) {
+    return saveAndStart(name, null);
+  },
+  startOnline(name, url) {
+    const endpoint = (url || '').trim() || sameOriginWs();
+    if (!endpoint) {
+      ui.menuError('Для подключения к Test нужен адрес сервера. Открой «Другой адрес сервера» или запусти одиночную игру.');
+      return Promise.resolve(false);
+    }
+    return saveAndStart(name, endpoint);
+  },
+  openMenu() { leaveToMenu(); },
+  toggleBuildMenu() {
+    if (!buildsys || !state.driver) return;
+    const selected = state.inv[ui.selSlot];
+    if (selected?.id === 'build_plan' || buildsys.planMode) {
+      if (ui.isBuildWheelOpen()) ui.closeBuildWheel();
+      else { if (!buildsys.planMode) buildsys.beginPlan(); ui.openBuildWheel(); }
+      return;
+    }
+    if (selected?.id === 'sledge') {
+      if (ui.isBuildWheelOpen()) { ui.closeBuildWheel(); return; }
+      if (state.target?.kind === 'build') ui.openHammerWheel(state.target.build);
+      else ui.toast('Наведите киянку на постройку', 'bad');
+      return;
+    }
+    if (buildsys.active) { buildsys.exit(); return; }
+    const planSlot = state.inv.findIndex((s, i) => i < 6 && s && s.id === 'build_plan' && s.count > 0);
+    if (planSlot >= 0) {
+      ui.api.selectSlot(planSlot);
+      if (!buildsys.planMode) buildsys.beginPlan();
+      ui.openBuildWheel();
+      return;
+    }
+    if (state.inv.some(s => s && s.id === 'build_plan' && s.count > 0)) {
+      ui.toast('Переместите план строительства в быстрый слот', 'bad');
+      return;
+    }
+    const first = state.inv.find(s => s && ITEMS[s.id]?.place);
+    if (first) buildsys.enter(first.id);
+    else ui.toast('Скрафтите план строительства из 10 дерева', 'bad');
+  },
+  hotbarTap(id) {
+    if (buildsys) buildsys.toggle(id);
+  },
+  selectSlot(i) {
+    if (!state.driver || state.dead) return;
+    const s = state.inv[i];
+    state.driver.send({ t: 'select', slot: i });
+    ui.setSel(i);
+    vm.setHeld(s ? s.id : null);
+    if (s?.id === 'build_plan') {
+      buildsys?.beginPlan();
+      ui.openBuildWheel();
+    } else if (s?.id === 'sledge') {
+      buildsys?.exit();
+    } else if (s && ITEMS[s.id]?.place) {
+      buildsys?.enter(s.id);
+    } else {
+      buildsys?.exit();
+    }
+    sounds.ui();
+  },
+  respawn() {
+    if (state.driver && state.dead) state.driver.send({ t: 'respawn' });
+  },
+  buildPick(id) {
+    if (!buildsys) return;
+    if (buildsys.planMode) buildsys.selectPiece(id);
+    else buildsys.enter(id);
+  },
+  buildConfirm() { buildsys?.confirm(); },
+  buildExit() { buildsys?.exit(); },
+  buildLift(delta) { buildsys?.adjustFoundationLift(delta); },
+  buildUpgrade(buildId, grade) { state.driver?.send({ t: 'upgrade', buildId, grade }); },
+  buildDemolish(buildId) { state.driver?.send({ t: 'demolish', buildId }); },
+  boxClosed() {
+    state.boxId = null;
+    state.boxKind = 'box';
+    if (state.driver) state.driver.send({ t: 'containerClose' });
+  },
+  holdTransfer(fromRef, toRef, fromSlot) {
+    if (!state.driver || !state.boxId) return;
+    state.driver.send({ t: 'transfer', from: refName(fromRef), to: refName(toRef), fromSlot, toSlot: null });
+  },
+  dragTransfer(fromRef, fromSlot, toRef, toSlot) {
+    if (!state.driver) return;
+    const from = fromRef === 'box' && state.boxId ? refName('box') : 'inv';
+    const to = toRef === 'box' && state.boxId ? refName('box') : 'inv';
+    if ((from.startsWith('box') || to.startsWith('box')) && !state.boxId) { ui.toast('Ящик не открыт', 'bad'); return; }
+    state.driver.send({ t: 'transfer', from, to, fromSlot, toSlot });
+  },
+  craft(recipeId) {
+    if (state.driver) state.driver.send({ t: 'craft', recipe: recipeId });
+  },
+});
+
+const fullscreenButtons = [...document.querySelectorAll('[data-fullscreen-toggle]')];
+function documentIsFullscreen() {
+  return !!(document.fullscreenElement || document.webkitFullscreenElement);
+}
+function updateFullscreenButtons() {
+  const active = documentIsFullscreen();
+  for (const button of fullscreenButtons) {
+    const label = active ? 'Выйти из полного экрана' : 'Во весь экран';
+    button.setAttribute('aria-pressed', String(active));
+    button.setAttribute('aria-label', active ? 'Выйти из полноэкранного режима' : 'Включить полноэкранный режим');
+    button.title = label;
+    const text = button.querySelector('[data-fullscreen-label]');
+    if (text) text.textContent = active ? 'ВЫЙТИ ИЗ ПОЛНОГО ЭКРАНА' : 'ВО ВЕСЬ ЭКРАН';
+  }
+  document.body.classList.toggle('fullscreen-mode', active);
+}
+
+async function toggleFullscreen() {
+  if (documentIsFullscreen()) {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (!exit) {
+      ui.toast('Браузер не разрешает выйти из полноэкранного режима.', 'bad');
+      return;
+    }
+    try { await exit.call(document); }
+    catch { ui.toast('Не удалось выйти из полноэкранного режима.', 'bad'); }
+    updateFullscreenButtons();
+    return;
+  }
+
+  const root = document.documentElement;
+  const request = root.requestFullscreen || root.webkitRequestFullscreen;
+  if (!request) {
+    ui.toast('Полный экран недоступен в этом браузере. Попробуйте установить игру на главный экран.', 'bad');
+    showRotateHint('Поверните устройство горизонтально', 5000);
+    return;
+  }
+
+  let fullscreenRequest;
+  try { fullscreenRequest = request.call(root); }
+  catch {
+    ui.toast('Браузер запретил полный экран. Попробуйте открыть игру напрямую или установить её на главный экран.', 'bad');
+    return;
+  }
+
+  // Начинаем блокировку сразу в том же пользовательском жесте: браузеры
+  // требуют активацию пользователя и для fullscreen, и для Screen Orientation API.
+  let orientationRequest = null;
+  try { orientationRequest = window.screen.orientation?.lock?.('landscape') || null; }
+  catch { /* Ориентацию пользователь сможет сменить физически. */ }
+
+  try { await fullscreenRequest; }
+  catch {
+    if (orientationRequest) await orientationRequest.catch(() => {});
+    const embedded = window.self !== window.top;
+    ui.toast(embedded
+      ? 'Окно предпросмотра запретило полный экран. Откройте игру в браузере или установите её на главный экран.'
+      : 'Браузер запретил полный экран. Попробуйте установить игру на главный экран.', 'bad');
+    return;
+  }
+
+  let landscapeLocked = false;
+  if (orientationRequest) {
+    try { await orientationRequest; landscapeLocked = true; }
+    catch {
+      // Повторяем уже после входа в fullscreen: некоторые WebView принимают
+      // lock() только когда страница фактически стала полноэкранной.
+      try { await window.screen.orientation?.lock?.('landscape'); landscapeLocked = true; }
+      catch { /* Не все браузеры разрешают фиксировать ориентацию. */ }
+    }
+  }
+  updateFullscreenButtons();
+  if (!landscapeLocked && window.innerHeight > window.innerWidth) {
+    showRotateHint('Полный экран включён — поверните устройство горизонтально', 5000);
+  }
+}
+
+for (const button of fullscreenButtons) {
+  button.addEventListener('click', (event) => {
+    event.preventDefault();
+    void toggleFullscreen();
+  });
+}
+document.addEventListener('fullscreenchange', () => {
+  updateFullscreenButtons();
+  if (!documentIsFullscreen()) {
+    try { window.screen.orientation?.unlock?.(); } catch {}
+  }
+});
+document.addEventListener('webkitfullscreenchange', updateFullscreenButtons);
+window.addEventListener('orientationchange', updateFullscreenButtons);
+window.addEventListener('resize', updateFullscreenButtons);
+updateFullscreenButtons();
+
+async function saveAndStart(name, serverUrl) {
+  name = (name || 'Игрок').slice(0, 16);
+  ui.menuError('');
+
+  if (serverUrl) {
+    const url = normalizeWs(serverUrl);
+    if (!url) {
+      ui.serverConnecting(false, 'Не удалось определить адрес Test.');
+      ui.menuError('Неправильный адрес сервера. Проверь его в «Другой адрес сервера».');
+      return false;
+    }
+    const builtIn = url === sameOriginWs();
+    ui.saveSettings(name, builtIn ? '' : url);
+    const drv = new NetDriver(url, name);
+    ui.serverConnecting(true);
+    try {
+      // Ждём не только WebSocket open, а валидное welcome с игровым миром.
+      // До этого меню остаётся на экране: никакого белого экрана при отказе сервера.
+      await drv.connect();
+      if (!drv.connected) throw new Error('соединение закрылось до загрузки мира');
+      attachDriver(drv);
+      ui.serverConnecting(false, 'Подключено к серверу Test');
+      ui.menuError('');
+      return true;
+    } catch (e) {
+      if (state.driver === drv) leaveToMenu();
+      try { drv.close(); } catch {}
+      ui.serverConnecting(false, 'Нет ответа от Test. Нажми на карточку, чтобы повторить.');
+      ui.menuError('Test недоступен: ' + (e?.message || 'ошибка соединения') + '. Одиночная игра доступна слева.');
+      return false;
+    }
+  }
+
+  ui.saveSettings(name, undefined);
+  ui.serverConnecting(false, 'Загрузка одиночного острова…');
+  try {
+    // Даём браузеру кадр показать состояние, затем создаём локальный драйвер.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    attachDriver(new LocalDriver(name));
+    ui.menuError('');
+    return true;
+  } catch (e) {
+    console.error('start offline failed', e);
+    ui.menuError('Ошибка запуска: ' + (e?.message || e));
+    return false;
+  }
+}
+
+function normalizeWs(u) {
+  u = u.trim();
+  if (!u) return null;
+  if (u.startsWith('ws://') || u.startsWith('wss://')) return u;
+  if (u.startsWith('http://')) return 'ws://' + u.slice(7);
+  if (u.startsWith('https://')) return 'wss://' + u.slice(8);
+  if (u.startsWith('localhost') || u.startsWith('127.0.0.1')) return 'ws://' + u;
+  return 'wss://' + u;
+}
+
+function sameOriginWs() {
+  if (location.protocol === 'http:' || location.protocol === 'https:') {
+    return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+  }
+  return null;
+}
+
+function attachDriver(drv) {
+  initWorld(); // мир обязан быть готов до старта игры
+  if (state.driver) { try { state.driver.close(); } catch {} }
+  state.driver = drv;
+  remote.clear();
+  state.boxId = null;
+  state.boxKind = 'box';
+  ui.boxId = null;
+  ui.boxKind = 'box';
+  document.getElementById('box-section').classList.add('hidden');
+  if (!player) {
+    player = new Player({ camera, controls, world, driver: drv });
+    buildsys = new BuildSystem({ camera, world, driver: drv, ui, seed: world.seed });
+  } else {
+    player.driver = drv;
+    buildsys.driver = drv;
+  }
+  buildsys.exit();
+  state.playing = true;
+  ui.hideMenu();
+  if (drv.kind === 'net') ui.setStatus('подключение...', false);
+  else {
+    ui.setStatus('офлайн · сохранение на устройстве', false);
+    ui.setPlayers(null);
+  }
+  showRotateHint();
+  // Сетевой драйвер мог уже получить welcome во время рукопожатия.
+  // Он отдаёт его из буфера здесь; route выставит статус «онлайн» и применит мир.
+  drv.onMessage(route);
+}
+
+function leaveToMenu() {
+  if (state.driver) { try { state.driver.close(); } catch {} }
+  state.driver = null;
+  state.playing = false;
+  state.boxId = null;
+  state.boxKind = 'box';
+  state.dead = false;
+  state.downed = false;
+  state.downedUntil = 0;
+  state.reviveTarget = null;
+  state.reviveCanceled = false;
+  state.lastDownedAim = null;
+  state.actionMode = null;
+  state.sleeping = false;
+  ui.hideSleep();
+  ui.hideDowned();
+  ui.boxId = null;
+  ui.boxKind = 'box';
+  vm.setHeld(null);
+  document.getElementById('box-section').classList.add('hidden');
+  ui.closeInv();
+  if (buildsys) buildsys.exit();
+  remote.clear();
+  ui.showMenu();
+}
+
+// ---------- сообщения от «сервера» (или локальной логики) ----------
+let prevTotals = { wood: 0, stone: 0 };
+
+function route(msg) {
+  if (!msg || !msg.t) return;
+  switch (msg.t) {
+    case 'welcome': {
+      world.syncBuilds(msg.builds || []);
+      for (const [id, n] of Object.entries(msg.nodes || {})) {
+        if (n.gone) world.setNode(id, n.hp, true);
+        else world.setNode(id, n.hp, false);
+        world.setNodeMark(id, n.mk || null);
+      }
+      remote.clear();
+      const peers = Array.isArray(msg.players) ? msg.players : [];
+      for (const p of peers) {
+        if (p && p.pid && Array.isArray(p.pos)) remote.add(p.pid, p.name, p.pos, !!p.downed, p.rot);
+      }
+      for (const c of (Array.isArray(msg.corpses) ? msg.corpses : [])) {
+        if (c && c.id && Array.isArray(c.pos)) remote.addCorpse(c.id, c.name, c.pos);
+      }
+      if (player) player.setPose(msg.pos, msg.rot);
+      state.inv = msg.inv || [];
+      state.pid = msg.pid;
+      state.dead = !!msg.dead;
+      state.downed = !state.dead && !!msg.downed;
+      state.downedUntil = state.downed ? (Number(msg.downedUntil) || Date.now() + 30000) : 0;
+      state.reviveTarget = null;
+      state.reviveCanceled = false;
+      state.lastDownedAim = null;
+      state.actionMode = null;
+      if (player) player.setDowned(state.downed);
+      if (state.downed) ui.showDowned(state.downedUntil); else ui.hideDowned();
+      if (state.dead) ui.showDeath('Вы погибли'); else ui.hideDeath();
+      prevTotals = totals(state.inv);
+      ui.setInv(state.inv);
+      state.hp = msg.hp !== undefined ? msg.hp : 100;
+      state.food = msg.food !== undefined ? msg.food : 100;
+      ui.setStats(state.hp, state.food);
+      ui.setSel(0);
+      vm.setHeld(state.inv[0] ? state.inv[0].id : null);
+      // Сервер показывает экран сна при каждом новом входе; первый тап будит.
+      state.sleeping = !!msg.sleep && !state.dead && !state.downed;
+      if (state.sleeping) ui.showSleep(); else ui.hideSleep();
+      ui.setPlayers(state.driver && state.driver.kind === 'net' ? (peers.length + 1) : null);
+      if (state.driver.kind === 'net') ui.setStatus('онлайн', true);
+      break;
+    }
+    case 'inv': {
+      const t = totals(msg.slots);
+      for (const k of ['wood', 'stone']) {
+        const d = t[k] - prevTotals[k];
+        if (d > 0 && (controls.actionHeld || controls.isActionKey())) {
+          ui.toast(`+${d} ${ITEMS[k].name}`, 'good');
+        }
+      }
+      prevTotals = t;
+      state.inv = msg.slots;
+      ui.setInv(msg.slots);
+      break;
+    }
+    case 'box':
+      state.boxId = msg.id;
+      state.boxKind = msg.container || 'box';
+      ui.setBox(msg.id, msg.slots, state.boxKind, msg.title);
+      break;
+    case 'containerGone':
+      if (state.boxId === msg.id && state.boxKind === msg.kind) {
+        ui.closeInv();
+        state.boxId = null;
+        state.boxKind = 'box';
+        ui.toast(msg.kind === 'corpse' ? 'Труп исчез' : 'Ящик уничтожен', 'bad');
+      }
+      break;
+    case 'toast':
+      ui.toast(msg.msg, toastType(msg.msg));
+      if (/^Создано/.test(msg.msg)) sounds.craft();
+      else if (/^Установлено/.test(msg.msg)) sounds.place();
+      else if (/^Съедено/.test(msg.msg)) sounds.eat();
+      break;
+    case 'stats':
+      state.hp = msg.hp;
+      state.food = msg.food;
+      ui.setStats(msg.hp, msg.food);
+      break;
+    case 'sel':
+      ui.setSel(msg.slot);
+      vm.setHeld(msg.id);
+      break;
+    case 'hurt':
+      ui.damageFlash();
+      sounds.hurt();
+      break;
+    case 'phit': {
+      if (msg.pid === state.pid) {
+        state.hp = msg.hp;
+        ui.damageFlash();
+        sounds.hurt();
+        ui.setStats(msg.hp, state.food);
+      } else if (msg.by === state.pid) {
+        sounds.hurt(); // подтверждение попадания
+      }
+      break;
+    }
+    case 'downed':
+      state.dead = false;
+      state.downed = true;
+      state.downedUntil = Number(msg.until) || Date.now() + 30000;
+      state.sleeping = false;
+      state.reviveTarget = null;
+      state.reviveCanceled = false;
+      state.actionMode = null;
+      if (player) player.setDowned(true);
+      ui.hideSleep();
+      ui.hideDeath();
+      ui.showDowned(state.downedUntil);
+      if (buildsys && buildsys.active) buildsys.exit();
+      if (ui.isInvOpen()) ui.closeInv();
+      ui.setActionRing(0);
+      ui.toast('Вы ранены — ползите к напарнику', 'bad');
+      break;
+    case 'pdown':
+      remote.setDowned(msg.pid, true, msg.pos, msg.rot);
+      ui.toast(`${msg.name} ранен — помогите ему`, 'bad');
+      break;
+    case 'previved':
+      remote.setDowned(msg.pid, false, msg.pos, msg.rot);
+      if (msg.pid === state.pid) {
+        state.dead = false;
+        state.downed = false;
+        state.downedUntil = 0;
+        state.hp = msg.hp || 25;
+        if (player) player.setDowned(false);
+        ui.hideDowned();
+        ui.setStats(state.hp, state.food);
+        ui.toast('Напарник поднял вас', 'good');
+        sounds.ui();
+      }
+      break;
+    case 'reviveStarted':
+      break;
+    case 'reviveComplete':
+      state.reviveTarget = null;
+      state.reviveCanceled = true;
+      break;
+    case 'reviveCanceled':
+      if (state.reviveTarget === msg.pid) {
+        state.reviveCanceled = true;
+        ui.setActionRing(0);
+      }
+      break;
+    case 'pdead':
+      remote.remove(msg.pid);
+      ui.toast(`${msg.name} погиб`, 'bad');
+      break;
+    case 'cadd':
+      if (msg.id && Array.isArray(msg.pos)) remote.addCorpse(msg.id, msg.name, msg.pos);
+      break;
+    case 'cremove':
+      remote.removeCorpse(msg.id);
+      break;
+    case 'dead':
+      state.dead = true;
+      state.downed = false;
+      state.downedUntil = 0;
+      state.reviveTarget = null;
+      state.reviveCanceled = false;
+      state.actionMode = null;
+      if (player) player.setDowned(false);
+      ui.hideDowned();
+      if (ui.isInvOpen()) ui.closeInv();
+      ui.showDeath(msg.reason);
+      sounds.death();
+      ui.setActionRing(0);
+      ui.setHint('');
+      break;
+    case 'respawned':
+      state.dead = false;
+      state.downed = false;
+      state.downedUntil = 0;
+      state.hp = msg.hp;
+      state.food = msg.food;
+      if (player) { player.setDowned(false); player.setPose(msg.pos, msg.rot); }
+      ui.hideDowned();
+      ui.hideDeath();
+      ui.setStats(msg.hp, msg.food);
+      sounds.ui();
+      // после возрождения снова «Вы спите» (как в Rust)
+      state.sleeping = !!msg.sleep;
+      if (msg.sleep) ui.showSleep(); else ui.hideSleep();
+      break;
+    case 'node':
+      world.setNode(msg.id, msg.hp, msg.gone);
+      if ('mk' in msg) world.setNodeMark(msg.id, msg.mk || null);
+      break;
+    case 'gain':
+      ui.floatGain(msg);
+      break;
+    case 'shot':
+      if (msg.from && msg.to) world.addTracer(msg.from, msg.to);
+      break;
+    case 'badd':
+      world.addBuild(msg.b, true);
+      break;
+    case 'bupdate':
+      world.updateBuild(msg.b);
+      break;
+    case 'bremove':
+      world.removeBuild(msg.id);
+      break;
+    case 'door':
+      world.setDoor(msg.id, msg.open);
+      break;
+    case 'pjoin':
+      remote.add(msg.pid, msg.name, msg.pos, !!msg.downed, msg.rot);
+      ui.setPlayers(remote.map.size + 1);
+      ui.toast(`${msg.name} вошёл в игру`, 'good');
+      break;
+    case 'pmove':
+      remote.move(msg.pid, msg.p);
+      if (msg.downed !== undefined) remote.setDowned(msg.pid, !!msg.downed, msg.p);
+      break;
+    case 'pleave':
+      remote.remove(msg.pid);
+      ui.setPlayers(remote.map.size + 1);
+      break;
+    case 'pong':
+      state.ping = Math.max(0, Date.now() - msg.ts);
+      if (state.driver && state.driver.kind === 'net') ui.setStatus(`онлайн · ${state.ping} мс`, true);
+      break;
+    case '_closed':
+      if (state.playing && state.driver && state.driver.kind === 'net') {
+        ui.toast('Связь с сервером потеряна', 'bad');
+        leaveToMenu();
+        ui.menuError('Сервер отключился. Проверь адрес или сыграй офлайн.');
+      }
+      break;
+  }
+}
+
+function totals(inv) {
+  let w = 0, s = 0;
+  for (const x of inv || []) {
+    if (!x) continue;
+    if (x.id === 'wood') w += x.count;
+    if (x.id === 'stone') s += x.count;
+  }
+  return { wood: w, stone: s };
+}
+
+// ---------- «Вы спите»: любая кнопка/тап будит (как в Rust) ----------
+function wakeFromSleep() {
+  if (!state.sleeping) return false;
+  state.sleeping = false;
+  ui.hideSleep();
+  if (state.driver) state.driver.send({ t: 'wake' });
+  return true;
+}
+// capture-фаза: тап во время сна не попадает в джойстик/кнопки
+window.addEventListener('pointerdown', (e) => {
+  if (wakeFromSleep()) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+const wakeButton = document.getElementById('btn-wake');
+if (wakeButton) {
+  wakeButton.addEventListener('click', wakeFromSleep);
+  wakeButton.addEventListener('touchend', (e) => { e.preventDefault(); wakeFromSleep(); }, { passive: false });
+}
+
+// ---------- карта острова ----------
+const mapState = { open: false, base: null };
+
+function mapBaseCanvas() {
+  if (mapState.base) return mapState.base;
+  const S = 512, HALF = Math.round(ISLAND_RADIUS * 1.3); // ~180
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  const toPx = (x) => ((x + HALF) / (2 * HALF)) * S;
+  // рельеф пикселями по2 (дёшево и достаточно для мини-карты)
+  for (let py = 0; py < S; py += 2) {
+    for (let px = 0; px < S; px += 2) {
+      const x = (px / S) * 2 * HALF - HALF;
+      const z = (py / S) * 2 * HALF - HALF;
+      const h = heightAt(x, z);
+      let col;
+      if (h < -0.25) {
+        const t = Math.min(1, (h + 40) / 40);
+        col = `rgb(${Math.round(34 - t * 16)},${Math.round(110 - t * 52)},${Math.round(170 - t * 62)})`;
+      } else if (h < 1.0) col = '#e3d49b';
+      else if (h > 10.6) col = '#f3f6f8';
+      else if (h > 8.8) col = '#8d8d88';
+      else {
+        const t = Math.min(1, (h - 1) / 8);
+        col = `rgb(${Math.round(86 - t * 12)},${Math.round(153 - t * 20)},${Math.round(63 - t * 8)})`;
+      }
+      g.fillStyle = col;
+      g.fillRect(px, py, 2, 2);
+    }
+  }
+  // сетка каждые100 м
+  g.strokeStyle = 'rgba(255,255,255,0.10)';
+  g.lineWidth = 1;
+  for (let v = -100; v <= 100; v += 100) {
+    const p = toPx(v);
+    g.beginPath(); g.moveTo(p, 0); g.lineTo(p, S); g.stroke();
+    g.beginPath(); g.moveTo(0, p); g.lineTo(S, p); g.stroke();
+  }
+  const props = world.props;
+  for (const t of props.trees) {
+    g.fillStyle = 'rgba(38,84,40,0.9)';
+    g.fillRect(toPx(t.x) - 1.5, toPx(t.z) - 1.5, 3, 3);
+  }
+  for (const r of props.rocks) {
+    g.fillStyle = r.ore === 'sulfur' ? '#f0d45a' : r.ore === 'iron' ? '#cc7a44' : 'rgba(128,128,124,0.9)';
+    g.fillRect(toPx(r.x) - 1.5, toPx(r.z) - 1.5, 3, 3);
+  }
+  for (const b of (props.bushes || [])) {
+    g.fillStyle = 'rgba(96,148,64,0.95)';
+    g.fillRect(toPx(b.x) - 1, toPx(b.z) - 1, 2, 2);
+  }
+  // спавн
+  const sp = props.spawn;
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 2;
+  g.beginPath(); g.arc(toPx(sp.x), toPx(sp.z), 5, 0, Math.PI * 2); g.stroke();
+  mapState.base = c;
+  return c;
+}
+
+function drawMap() {
+  const cv = document.getElementById('map-canvas');
+  if (!cv) return;
+  const g = cv.getContext('2d');
+  const S = 512, HALF = Math.round(ISLAND_RADIUS * 1.3);
+  const toPx = (x) => ((x + HALF) / (2 * HALF)) * S;
+  g.clearRect(0, 0, S, S);
+  g.drawImage(mapBaseCanvas(), 0, 0);
+  // постройки (фундаменты — как квадраты)
+  for (const b of world.builds) {
+    if (b.type !== 'foundation') continue;
+    const cc = cellCenter(b.i, b.j);
+    g.fillStyle = '#efe9da';
+    g.fillRect(toPx(cc.x) - 3, toPx(cc.z) - 3, 6, 6);
+    g.strokeStyle = 'rgba(0,0,0,0.5)';
+    g.lineWidth = 1;
+    g.strokeRect(toPx(cc.x) - 3, toPx(cc.z) - 3, 6, 6);
+  }
+  // другие игроки
+  for (const pl of remote.state()) {
+    g.fillStyle = '#ff9f43';
+    g.beginPath(); g.arc(toPx(pl.x), toPx(pl.z), 4.5, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.stroke();
+  }
+  // свой игрок — стрелка по курсу
+  if (player) {
+    const px = toPx(player.pos.x), py = toPx(player.pos.z);
+    const yaw = player.yaw || 0;
+    const ang = Math.atan2(-Math.cos(yaw), -Math.sin(yaw)); // направление взгляда на карте
+    g.save();
+    g.translate(px, py);
+    g.rotate(ang);
+    g.fillStyle = '#ffffff';
+    g.strokeStyle = '#101418';
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.moveTo(10, 0); g.lineTo(-6, 6.5); g.lineTo(-3, 0); g.lineTo(-6, -6.5);
+    g.closePath();
+    g.fill(); g.stroke();
+    g.restore();
+    const el = document.getElementById('map-coords');
+    if (el) el.textContent = `X ${player.pos.x.toFixed(0)}   Z ${player.pos.z.toFixed(0)}`;
+  }
+}
+
+function openMap() {
+  if (mapState.open) return;
+  mapState.open = true;
+  document.getElementById('map-overlay').classList.remove('hidden');
+  drawMap();
+}
+function closeMap() {
+  mapState.open = false;
+  document.getElementById('map-overlay').classList.add('hidden');
+}
+function toggleMap() { if (mapState.open) closeMap(); else openMap(); }
+
+document.getElementById('btn-map').addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  toggleMap();
+});
+document.getElementById('map-close').addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  closeMap();
+});
+// пока карта открыта — обновляем стрелку игрока
+setInterval(() => { if (mapState.open && state.playing) drawMap(); }, 200);
+
+// ---------- горячие клавиши (ПК) ----------
+window.addEventListener('keydown', (e) => {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  if (!state.playing) return;
+  if (wakeFromSleep()) return;   // первая клавиша только будит
+  if (e.code === 'KeyI' || e.code === 'Tab') { e.preventDefault(); ui.toggleInv(); }
+  else if (e.code === 'KeyM') { e.preventDefault(); toggleMap(); }
+  else if (e.code === 'KeyB') { ui.api.toggleBuildMenu(); }
+  else if (e.code === 'Escape') {
+    if (ui.isBuildWheelOpen()) ui.closeBuildWheel();
+    else if (mapState.open) closeMap();
+    else if (ui.isInvOpen()) ui.closeInv();
+    else leaveToMenu();
+  }
+  else if (/^Digit[1-6]$/.test(e.code)) {
+    ui.api.selectSlot(Number(e.code.slice(5)) - 1);
+  }
+});
+
+// ---------- пинг ----------
+setInterval(() => {
+  if (state.playing && state.driver && state.driver.kind === 'net') {
+    state.driver.send({ t: 'ping', ts: Date.now() });
+  }
+}, 3000);
+
+// ---------- подсказки и действие ----------
+const ray = new THREE.Raycaster();
+
+function currentTarget() {
+  if (!state.playing) return null;
+  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+  ray.far = 4.8;
+  const worldTarget = world.raycastInteract(ray, 4.6);
+  const worldDistance = worldTarget ? worldTarget.dist : Infinity;
+  for (const hit of ray.intersectObjects(remote.corpseObjects(), true)) {
+    if (hit.distance > 4.6 || hit.distance > worldDistance) continue;
+    let o = hit.object;
+    while (o && !o.userData.corpseId) o = o.parent;
+    if (o) return { kind: 'corpse', id: o.userData.corpseId, name: o.userData.corpseName, dist: hit.distance };
+  }
+  return worldTarget;
+}
+
+// игрок под прицелом (для атаки); maxDist — дальность (лук бьёт дальше)
+function currentPVPTarget(maxDist = 4.2) {
+  if (!state.playing) return null;
+  const groups = remote.groupObjects();
+  if (!groups.length) return null;
+  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+  ray.far = maxDist + 0.2;
+  const hits = ray.intersectObjects(groups, true);
+  for (const h of hits) {
+    if (h.distance > maxDist) continue;
+    if (h.object.isSprite) continue;
+    let o = h.object;
+    while (o && !o.userData.pid) o = o.parent;
+    if (o) return o.userData.pid;
+  }
+  return null;
+}
+
+function currentDownedPVPTarget(maxDist = 4.6) {
+  if (!state.playing || !player) return null;
+  const forward = new THREE.Vector3();
+  camera.getWorldDirection(forward);
+  let best = null, bestD = maxDist;
+  for (const [pid, remotePlayer] of remote.map) {
+    if (!remotePlayer.downed) continue;
+    const target = remotePlayer.group.position.clone();
+    target.y += 0.16;
+    const to = target.sub(camera.position);
+    const d = to.length();
+    if (d > bestD || d < 0.001) continue;
+    if (forward.dot(to.normalize()) < 0.9) continue; // только игрок рядом с центром взгляда
+    best = pid;
+    bestD = d;
+  }
+  return best;
+}
+
+function targetLabel(t, pvp) {
+  if (pvp) return remote.isDowned(pvp) ? 'Удерживай — поднять напарника' : 'Ударить';
+  if (!t) return '';
+  if (t.kind === 'corpse') return 'Обыскать труп';
+  if (t.kind === 'node') {
+    const k = kindOf(t.id);
+    if (k === 'tree') return 'Удерживай — добыть дерево';
+    if (k === 'bush') return 'Удерживай — собрать ягоды';
+    return 'Удерживай — добыть камень';
+  }
+  const b = t.build;
+  if (b.type === 'box') return 'Открыть ящик';
+  if (b.type === 'door') return b.open ? 'Закрыть дверь' : 'Открыть дверь';
+  if (b.type === 'doorframe') return 'Дверной проём';
+  if (b.type === 'foundation') return 'Фундамент';
+  if (b.type === 'wall') return 'Стена';
+  return '';
+}
+
+function tryTapInteract() {
+  const t = state.target;
+  if (!t) return;
+  if (t.kind === 'corpse') {
+    state.driver.send({ t: 'corpseGet', id: t.id });
+  } else if (t.kind === 'build' && t.build.type === 'box') {
+    state.driver.send({ t: 'boxGet', buildId: t.build.id });
+  } else if (t.kind === 'build' && t.build.type === 'door') {
+    state.driver.send({ t: 'door', buildId: t.build.id });
+  }
+}
+
+// ---------- игровой цикл ----------
+const clock = new THREE.Clock();
+
+function loop() {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, clock.getDelta());
+
+  if (state.playing && player && state.driver) {
+    const asleep = state.sleeping;   // во сне управление заблокировано
+    const wheelOpen = ui.isBuildWheelOpen();
+    if (!state.dead && !asleep && !wheelOpen) player.update(dt);
+    if (state.downed) ui.updateDowned();
+    state.target = (state.dead || state.downed || asleep || wheelOpen) ? null : currentTarget();
+    const pvp = (state.dead || state.downed || asleep || wheelOpen) ? null : currentPVPTarget();
+
+    // держимая кнопка действия: добыча / бой / помощь / еда / взаимодействие
+    const held = !state.dead && !state.downed && !asleep && !wheelOpen && (controls.actionHeld || controls.isActionKey()) && !ui.isInvOpen();
+    if (held && !state.actionHeldPrev) {
+      state.actionDownAt = performance.now();
+      state.actionMode = null;
+      state.reviveCanceled = false;
+    }
+    if (!held && state.actionHeldPrev) {
+      const wasReviving = state.actionMode === 'revive';
+      if (state.reviveTarget) state.driver.send({ t: 'reviveCancel' });
+      state.reviveTarget = null;
+      state.reviveCanceled = false;
+      state.actionMode = null;
+      if (!wasReviving && performance.now() - state.actionDownAt < 260) tryTapInteract();
+      ui.setActionRing(0);
+    }
+    state.actionHeldPrev = held;
+
+    const t = state.target;
+    const sel = state.inv[ui.selSlot];
+    // лук бьёт на дальности, обычное оружие — вблизи.
+    const wSel = sel && ITEMS[sel.id] && ITEMS[sel.id].weapon;
+    const atkCd = wSel && wSel.ms ? wSel.ms : 600;
+    const maxPlayerRange = (wSel && wSel.range) ? wSel.range : 4.2;
+    const rawPvpTarget = ((wSel && wSel.range) ? currentPVPTarget(wSel.range) : pvp) ||
+      currentDownedPVPTarget(Math.min(4.8, maxPlayerRange));
+    const aimNow = performance.now();
+    if (rawPvpTarget && remote.isDowned(rawPvpTarget)) state.lastDownedAim = { pid: rawPvpTarget, at: aimNow };
+    let pvpAtk = rawPvpTarget;
+    if (held && state.actionMode === 'revive' && state.reviveTarget && remote.isDowned(state.reviveTarget)) {
+      pvpAtk = state.reviveTarget;
+    } else if (held && !remote.isDowned(rawPvpTarget) && state.lastDownedAim &&
+      aimNow - state.lastDownedAim.at < 1000 && remote.isDowned(state.lastDownedAim.pid)) {
+      pvpAtk = state.lastDownedAim.pid;
+    }
+    const downedTarget = !!(pvpAtk && remote.isDowned(pvpAtk));
+    state.pvpTarget = pvpAtk;
+    state.pvpDowned = downedTarget;
+    let label = '';
+    if (buildsys.active) {
+      ui.setHint(ui.buildHint);
+    } else if (state.dead || asleep) {
+      ui.setHint('');
+      ui.setActionRing(0);
+    } else if (state.downed) {
+      ui.setHint('Вы ранены — ползите к напарнику');
+      ui.setActionRing(0);
+    } else {
+      label = targetLabel(t, pvpAtk);
+      if (!label && !t && !pvp && sel && ITEMS[sel.id] && ITEMS[sel.id].food && state.food < 100) {
+        label = 'Съесть';
+      }
+      ui.setHint(label);
+      const now = performance.now();
+
+      // инструмент в руке ускоряет добычу (топор→дерево, кирка→камень)
+      const selId = sel ? sel.id : null;
+      const tool = selId && ITEMS[selId] && ITEMS[selId].tool;
+      const nk = t && t.kind === 'node' ? kindOf(t.id) : null;
+      const fast = !!(tool && nk && (Array.isArray(tool.on) ? tool.on.includes(nk) : tool.on === nk));
+      const mineMs = fast ? tool.ms + 60 : 430;
+
+      if (held && downedTarget) {
+        if (state.actionMode !== 'revive' || state.reviveTarget !== pvpAtk) {
+          if (state.reviveTarget) state.driver.send({ t: 'reviveCancel' });
+          state.actionMode = 'revive';
+          state.reviveTarget = pvpAtk;
+          state.reviveCanceled = false;
+          state.reviveActionStartedAt = now;
+          state.reviveHeartbeatAt = now;
+          state.driver.send({ t: 'reviveStart', pid: pvpAtk });
+        }
+        if (!state.reviveCanceled && now - state.reviveHeartbeatAt >= 300) {
+          state.reviveHeartbeatAt = now;
+          state.driver.send({ t: 'reviveHold', pid: pvpAtk });
+        }
+        ui.setActionRing(state.reviveCanceled ? 0 : Math.min(1, (now - state.reviveActionStartedAt) / 4000));
+      } else if (state.reviveTarget) {
+        state.driver.send({ t: 'reviveCancel' });
+        state.reviveTarget = null;
+        ui.setActionRing(0);
+      } else if (held && state.actionMode === 'revive') {
+        // Не превращаем завершившуюся/прерванную помощь в случайный удар.
+        ui.setActionRing(0);
+      } else if (held && pvpAtk && now - state.attackLast >= atkCd) {
+        state.attackLast = now;
+        state.driver.send({ t: 'attack' });
+        vm.swing();
+        if (wSel && wSel.ammo) { if (selId === 'bow') sounds.bow(); else sounds.rifle(); }
+        else sounds.swing();
+        ui.setActionRing(0);
+      } else if (held && t && t.kind === 'node') {
+        if (now - state.lastMineSend >= mineMs) {
+          state.lastMineSend = now;
+          // pt — точка удара: сервер проверяет попадание по метке (крестик/искра)
+          const pt = t.point
+            ? [+t.point.x.toFixed(3), +t.point.y.toFixed(3), +t.point.z.toFixed(3)]
+            : undefined;
+          state.driver.send({ t: 'mine', id: t.id, pt });
+          world.shakeNode(t.id);
+          vm.swing();
+          if (nk === 'tree') sounds.chop();
+          else if (nk === 'bush') sounds.pluck();
+          else sounds.tick();
+          ui.setActionRing(0);
+        } else {
+          ui.setActionRing((now - state.lastMineSend) / mineMs);
+        }
+      } else if (held && t && (t.kind === 'corpse' || (t.kind === 'build' && (t.build.type === 'box' || t.build.type === 'door')))) {
+        ui.setActionRing(Math.min(1, (now - state.actionDownAt) / 260));
+      } else if (held && !t && !pvp && sel && ITEMS[sel.id] && ITEMS[sel.id].food && now - state.eatLast >= 900) {
+        state.eatLast = now;
+        state.driver.send({ t: 'eat' });
+        vm.swing();
+        ui.setActionRing(0);
+      } else {
+        ui.setActionRing(0);
+      }
+    }
+    ui.setActionLabel(buildsys.active ? '' : label
+      ? (t && t.kind === 'node' ? 'Добыть' : (label === 'Ударить' || label === 'Съесть') ? label : label.includes('поднять') ? 'Поднять' : 'Действие')
+      : '');
+
+    world.update(dt);
+    remote.update(dt);
+    if (buildsys.active) buildsys.update();
+    world.setSunTarget(player.pos);
+    vm.group.visible = !ui.isInvOpen();
+    vm.update(dt, performance.now() / 1000);
+    // тело: показываем при взгляде вниз, скрыто в инвентаре/сон/смерть
+    fpBody.visible = player.pitch < -0.42 && !ui.isInvOpen() && !state.sleeping && !state.dead && !state.downed;
+    if (fpBody.visible) {
+      fpBody.position.copy(camera.position);   // под глазами
+      fpBody.rotation.set(0, player.yaw, 0);   // лицом по курсу, вертикально миру
+    }
+  } else {
+    fpBody.visible = false;
+    // меню: медленный облёт острова
+    state.menuAngle += dt * 0.06;
+    const r = 95;
+    camera.position.set(Math.cos(state.menuAngle) * r, 52, Math.sin(state.menuAngle) * r);
+    camera.lookAt(0, 6, 0);
+    if (world) { // мир может ещё строиться — кадры меню не ждут
+      world.setSunTarget(new THREE.Vector3(0, 0, 0));
+      world.update(dt);
+    }
+    vm.group.visible = false;
+  }
+
+  renderer.render(scene, camera);
+}
+loop();
+
+// ---------- подсказка про ориентацию ----------
+let rotateHintTimer = 0;
+function showRotateHint(message = 'Лучше играть в горизонтальном положении', duration = 4000) {
+  if (window.innerHeight <= window.innerWidth || window.innerWidth >= 950) return false;
+  const el = document.getElementById('rotate-hint');
+  if (!el) return false;
+  el.textContent = message;
+  el.classList.remove('hidden');
+  clearTimeout(rotateHintTimer);
+  rotateHintTimer = setTimeout(() => el.classList.add('hidden'), duration);
+  return true;
+}
+
+// ---------- тестовые хуки (для автотестов) ----------
+window.__KUST__ = {
+  get state() {
+    return {
+      playing: state.playing,
+      kind: state.driver ? state.driver.kind : null,
+      inv: state.inv,
+      boxId: state.boxId,
+      boxKind: state.boxKind,
+      builds: world ? world.builds.map(b => ({ id: b.id, type: b.type, i: b.i, j: b.j, edge: b.edge, level: b.level })) : [],
+      pos: player ? [+player.pos.x.toFixed(2), +player.pos.y.toFixed(2), +player.pos.z.toFixed(2)] : null,
+      yaw: player ? +player.yaw.toFixed(3) : null,
+      target: state.target ? { kind: state.target.kind, id: state.target.id || (state.target.build && state.target.build.id) } : null,
+      remote: remote.state(),
+      gone: world && world.nodesGone ? [...world.nodesGone] : [],
+      ping: state.ping,
+      hp: state.hp,
+      food: state.food,
+      dead: state.dead,
+      downed: state.downed,
+      downedUntil: state.downedUntil,
+      reviveTarget: state.reviveTarget,
+      reviveCanceled: state.reviveCanceled,
+      lastDownedAim: state.lastDownedAim,
+      pvpTarget: state.pvpTarget,
+      pvpDowned: state.pvpDowned,
+      actionMode: state.actionMode,
+      holdingAction: !!(controls.actionHeld || controls.isActionKey()),
+      invOpen: ui.isInvOpen(),
+      buildActive: !!buildsys?.active,
+      buildPlanMode: !!buildsys?.planMode,
+      buildWheelOpen: ui.isBuildWheelOpen(),
+      held: state.inv[ui.selSlot]?.id || null,
+      corpses: remote ? [...remote.corpses.keys()] : [],
+      sleeping: state.sleeping,
+      sel: ui.selSlot,
+      queue: ui.queue ? ui.queue.length : -1,
+      processing: !!ui.processing,
+      boxOpen: !!state.boxId,
+      fullscreen: documentIsFullscreen(),
+    };
+  },
+  send(msg) { if (state.driver) state.driver.send(msg); },
+  game() { return state.driver && state.driver.kind === 'local' ? state.driver.game : null; },
+  wake() {
+    state.sleeping = false;
+    ui.hideSleep();
+    if (state.driver) state.driver.send({ t: 'wake' });
+  },
+  give(id, n) {
+    if (!state.driver || state.driver.kind !== 'local') return false;
+    const p = state.driver.game.players.get('me');
+    if (!p) return false;
+    // кладём в первые пустые
+    let left = n;
+    const max = ITEMS[id] ? ITEMS[id].stack : 1;
+    for (let i = 0; i < p.inv.length && left > 0; i++) {
+      if (!p.inv[i]) { const a = Math.min(max, left); p.inv[i] = { id, count: a }; left -= a; }
+      else if (p.inv[i].id === id && p.inv[i].count < max) { const a = Math.min(max - p.inv[i].count, left); p.inv[i].count += a; left -= a; }
+    }
+    route({ t: 'inv', slots: p.inv });
+    state.driver._scheduleSave();
+    return left === 0;
+  },
+  teleport(x, z, yaw) { if (player) player.teleport(x, z, yaw); },
+  aimAtNode(id) {
+    const it = world.itemById.get(id);
+    if (player && it) player.aimAt({ x: it.x, y: it.y + 1.4, z: it.z });
+  },
+  aim(x, y, z) { if (player) player.aimAt({ x, y, z }); },
+  aimAtRemote(pid) {
+    const r = remote.map.get(pid);
+    if (!player || !r) return false;
+    player.aimAt({ x: r.group.position.x, y: r.group.position.y + 0.16, z: r.group.position.z });
+    return true;
+  },
+  aimAtBuild(id) {
+    const b = world.builds.find(x => x.id === id);
+    if (player && b) {
+      const c = { x: (b.i * 3 + 1.5), z: (b.j * 3 + 1.5) };
+      player.aimAt({ x: c.x, y: world.fYOf(b) + 1.5, z: c.z });
+    }
+  },
+  mine(id) { if (state.driver) state.driver.send({ t: 'mine', id }); },
+  place(item, i, j, edge, level) { if (state.driver) state.driver.send({ t: 'place', item, i, j, edge, level }); },
+  openBox(id) { if (state.driver) state.driver.send({ t: 'boxGet', buildId: id }); },
+  boxSlots() { return ui.box; },
+  gamePos() {
+    if (!state.driver || state.driver.kind !== 'local') return null;
+    const p = state.driver.game.players.get('me');
+    return p ? p.pos : 'NO_PLAYER';
+  },
+  craft(recipe) { if (state.driver) state.driver.send({ t: 'craft', recipe }); },
+  transfer(from, to, fromSlot, toSlot) { if (state.driver) state.driver.send({ t: 'transfer', from, to, fromSlot, toSlot }); },
+  world() { return world; },
+  scene() { return scene; },
+  player() { return player; },
+  viewModel() { return vm; },
+  select(i) { if (ui.api && ui.api.selectSlot) ui.api.selectSlot(i); },
+  findOre(ore) {
+    return world.props.rocks.filter(r => r.ore === ore)
+      .map(r => ({ id: r.id, x: +r.x.toFixed(1), y: +r.y.toFixed(1), z: +r.z.toFixed(1) }));
+  },
+};

@@ -1,0 +1,48 @@
+name: APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Установка зависимостей
+        run: npm ci
+
+      - name: Сборка веб-версии
+        run: npx vite build
+
+      - name: Создание Android-проекта (Capacitor)
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Разрешить незащищённый трафик (тестовый сервер по ws://)
+        run: |
+          sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
+          grep -o 'usesCleartextTraffic="true"' android/app/src/main/AndroidManifest.xml
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Сборка APK (Gradle)
+        run: cd android && ./gradlew assembleDebug --no-daemon
+
+      - name: Проверка, что APK существует
+        run: test -f android/app/build/outputs/apk/debug/app-debug.apk && ls -la android/app/build/outputs/apk/debug/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kust-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

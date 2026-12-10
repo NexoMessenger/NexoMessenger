@@ -1,0 +1,11 @@
+{
+  "appId": "ru.kust.survival",
+  "appName": "Kust",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": true
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#14181c" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Kust" />
+  <title>Kust — выживание на острове</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%232b6fa8'/><path d='M50 15 L78 78 H22 Z' fill='%233f7a3a'/><rect x='44' y='60' width='12' height='22' fill='%236b4a2f'/></svg>" />
+</head>
+<body class="menu-open">
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Сенсорный слой: джойстик слева, обзор справа -->
+    <div id="touch-layer">
+      <div id="joystick"><div id="joystick-knob"></div></div>
+    </div>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+      <div id="topbar">
+        <div id="status-pill">офлайн</div>
+        <div id="players-pill" class="hidden">1 в сети</div>
+      </div>
+      <div id="crosshair"><span></span></div>
+      <div id="downed-hud" class="hidden"><strong>Вы ранены</strong><span id="downed-timer">Ползите к напарнику · 30</span></div>
+      <div id="hint" class="hidden"></div>
+      <div id="toasts"></div>
+      <div id="hotbar"></div>
+      <div id="action-buttons">
+        <button id="btn-inv" class="hud-btn" title="Инвентарь">
+          <svg viewBox="0 0 24 24"><path d="M5 8h14v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8zm3-4h8l1 4H7l1-4z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        </button>
+        <button id="btn-build" class="hud-btn" title="Строительство">
+          <svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        </button>
+        <button id="btn-map" class="hud-btn" title="Карта">
+          <svg viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        </button>
+        <button id="btn-action" class="hud-btn big">
+          <svg viewBox="0 0 24 24"><path d="M14.5 3.5l6 6-9.5 9.5-6-6 9.5-9.5zM4 20l3-1 1-3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          <span id="action-label"></span>
+          <svg id="action-ring" viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" class="ring-bg"/><circle cx="22" cy="22" r="19" class="ring-fg"/></svg>
+        </button>
+        <button id="btn-jump" class="hud-btn">
+          <svg viewBox="0 0 24 24"><path d="M12 4l7 7h-4v9h-6v-9H5l7-7z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        </button>
+      </div>
+      <div id="build-bar" class="hidden"></div>
+      <div id="build-wheel" class="hidden" role="dialog" aria-modal="true" aria-label="Круговое меню строительства">
+        <div id="radial-wheel">
+          <div id="radial-center"><strong></strong><span></span></div>
+        </div>
+      </div>
+      <button id="btn-fullscreen-hud" class="hud-btn small fullscreen-hud-btn" type="button" data-fullscreen-toggle aria-label="Включить полноэкранный режим" aria-pressed="false" title="Во весь экран">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="btn-menu" class="hud-btn small" title="Меню">≡</button>
+
+      <!-- Здоровье и голод (в духе Rust — правый нижний угол) -->
+      <div id="stats" class="hidden">
+        <div class="stat-row hp">
+          <svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.7-9.5-9.3C1 8 3.5 4.5 7 4.5c2 0 3.7 1.1 5 2.8 1.3-1.7 3-2.8 5-2.8 3.5 0 6 3.5 4.5 7.2C19.5 16.3 12 21 12 21z" fill="#e74c3c"/></svg>
+          <div class="bar"><div class="fill" id="hp-fill"></div></div>
+          <span class="num" id="hp-num">100</span>
+        </div>
+        <div class="stat-row food">
+          <svg viewBox="0 0 24 24"><path d="M15.5 3c-2.5 0-4.5 2-4.5 4.5 0 .9.3 1.7.7 2.4L4 17.6V21h3.4l7.7-7.7c.7.4 1.5.7 2.4.7 2.5 0 4.5-2 4.5-4.5S18 3 15.5 3z" fill="#e67e22"/></svg>
+          <div class="bar"><div class="fill" id="food-fill"></div></div>
+          <span class="num" id="food-num">100</span>
+        </div>
+      </div>
+      <div id="damage-flash"></div>
+    </div>
+
+    <!-- Экран смерти -->
+    <div id="sleep-overlay" class="overlay hidden">
+      <div id="sleep-panel">
+        <div id="sleep-z">Z&nbsp;z&nbsp;z</div>
+        <p id="sleep-title">Вы спите</p>
+        <p id="sleep-hint">Нажми, чтобы проснуться</p>
+        <button id="btn-wake" class="wake-btn" type="button">ПРОСНУТЬСЯ <span>→</span></button>
+      </div>
+    </div>
+
+    <div id="death-overlay" class="overlay hidden">
+      <div id="death-panel">
+        <h2>Вы умерли</h2>
+        <p id="death-reason">Вы погибли</p>
+        <button id="btn-respawn" class="menu-btn primary">Возродиться на берегу</button>
+      </div>
+    </div>
+
+    <!-- Инвентарь -->
+    <div id="inv-overlay" class="overlay hidden">
+      <div id="inv-panel">
+        <div id="box-section" class="hidden">
+          <div class="panel-title"><span id="box-title">Ящик</span> <button id="box-close" class="x-btn">×</button></div>
+          <div id="box-grid" class="slot-grid"></div>
+        </div>
+        <div class="panel-title tabs">
+          <span class="tab active" data-tab="inv">Инвентарь</span>
+          <span class="tab" data-tab="craft">Крафт</span>
+          <button id="inv-close" class="x-btn">×</button>
+        </div>
+        <div id="inv-section">
+          <div id="inv-grid" class="slot-grid"></div>
+          <div id="inv-tip">Нажми и удерживай предмет — зелёный круг перенесёт его. Или перетащи пальцем.</div>
+        </div>
+        <div id="craft-section" class="hidden"></div>
+      </div>
+    </div>
+
+    <!-- Карта острова -->
+    <div id="map-overlay" class="overlay hidden">
+      <div id="map-panel">
+        <div class="panel-title">Карта острова <button id="map-close" class="x-btn">×</button></div>
+        <canvas id="map-canvas" width="512" height="512"></canvas>
+        <div id="map-coords">—</div>
+        <div id="map-legend">◯ спавн · ▲ вы · ● другие игроки · ■ постройки · жёлтая/рыжая точка — руда</div>
+      </div>
+    </div>
+
+    <!-- Стартовое меню: оригинальный фон Kust + серверный список -->
+    <div id="menu-overlay" class="overlay">
+      <div id="menu-panel" class="menu-shell">
+        <aside id="menu-sidebar">
+          <div class="menu-brand">
+            <span class="brand-mark">K</span>
+            <span class="brand-copy"><b>KUST</b><small>ОСТРОВНОЕ ВЫЖИВАНИЕ</small></span>
+          </div>
+          <div class="sidebar-caption">ПУТЬ ВЫЖИВШЕГО</div>
+          <nav class="menu-nav" aria-label="Разделы меню">
+            <button class="menu-nav-btn active" data-menu-target="home" type="button"><span class="nav-glyph">⌂</span><span>Главная</span></button>
+            <button class="menu-nav-btn" data-menu-target="servers" type="button"><span class="nav-glyph">◉</span><span>Серверы</span><i>01</i></button>
+          </nav>
+          <div class="sidebar-bottom">
+            <button id="btn-offline" class="offline-btn" type="button"><svg class="offline-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20 12 4l9 16H3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 20 12 14l3 6M12 4v10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span><b>Одиночная игра</b><small>Сохранение на устройстве</small></span><span class="offline-arrow">→</span></button>
+            <div class="sidebar-version"><span class="status-dot"></span> ТЕСТОВАЯ ВЕРСИЯ <b>0.1</b></div>
+          </div>
+        </aside>
+
+        <main id="menu-main">
+          <header id="menu-topbar">
+            <div class="menu-breadcrumb"><span>ЗАПУСК ИГРЫ</span><b>/</b><strong>ОСТРОВ 01</strong></div>
+            <label class="player-field"><span>ИГРОК</span><input id="inp-name" maxlength="16" placeholder="Выживший" autocomplete="off" /></label>
+          </header>
+
+          <div id="menu-main-body">
+            <section id="menu-hero" class="menu-hero">
+              <div class="hero-kicker"><span></span> ТВОЁ ВЫЖИВАНИЕ НАЧИНАЕТСЯ ЗДЕСЬ</div>
+              <h1>KUST<span>_</span></h1>
+              <p>Дикий остров. Ничего лишнего. Собирай ресурсы, строй укрытие и переживи ночь.</p>
+              <button class="hero-link" data-menu-target="servers" type="button">ВЫБРАТЬ СЕРВЕР <span>↓</span></button>
+              <div class="hero-coordinate"><span>СЕВЕРНАЯ ГРАНИЦА</span><b>62° 14′ N&nbsp;&nbsp; 147° 08′ E</b></div>
+            </section>
+
+            <section id="menu-servers" class="servers-panel" aria-labelledby="servers-title">
+              <div class="servers-heading">
+                <div><span class="section-kicker">МУЛЬТИПЛЕЕР</span><h2 id="servers-title">СЕРВЕРЫ</h2></div>
+                <span class="server-count">01 <i>/</i> 01</span>
+              </div>
+              <div class="server-list-label"><span>ДОСТУПНЫЕ МИРЫ</span><span>РЕЖИМ</span></div>
+              <button id="btn-online" class="server-entry" type="button" aria-label="Подключиться к серверу Test">
+                <span class="server-entry-dot"></span>
+                <span class="server-info"><b>Test</b><small>Остров · обычный режим</small></span>
+                <span class="server-tag">ТЕСТ</span>
+                <span class="server-play">ИГРАТЬ <b>→</b></span>
+              </button>
+              <div class="server-meta"><span><i class="status-dot"></i>Тестовый мир · сохранение на сервере</span><span>Мультиплеер</span></div>
+              <div id="server-connect-status" class="server-connect-status" aria-live="polite">Выбери Test, чтобы подключиться</div>
+              <div id="menu-error" class="error hidden" role="status" aria-live="assertive"></div>
+              <details id="server-advanced" class="server-advanced">
+                <summary>ДРУГОЙ АДРЕС СЕРВЕРА</summary>
+                <label class="field"><span>Адрес WebSocket (необязательно)</span><input id="inp-server" placeholder="wss://адрес-сервера" autocomplete="url" autocapitalize="none" /></label>
+                <small>Оставь поле пустым, чтобы подключиться к серверу Test.</small>
+              </details>
+              <div class="server-footnote">Проблема с подключением? Останься в меню и запусти одиночную игру слева.</div>
+            </section>
+          </div>
+          <footer id="menu-footer">
+            <span>KUST <i>·</i> ALPHA 0.1</span>
+            <button id="btn-fullscreen-menu" class="fullscreen-menu-btn" type="button" data-fullscreen-toggle aria-label="Включить полноэкранный режим" aria-pressed="false" title="Во весь экран">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span data-fullscreen-label>ВО ВЕСЬ ЭКРАН</span>
+            </button>
+            <span>СОБСТВЕННЫЙ ОСТРОВ. ТВОИ ПРАВИЛА.</span>
+          </footer>
+        </main>
+      </div>
+    </div>
+
+    <div id="rotate-hint" class="hidden">📱 Лучше играть в горизонтальном положении</div>
+  </div>
+  <script>
+    // Ранний перехват ошибок: если игра упала при загрузке — покажем причину
+    // прямо в меню, а не молчаливый белый экран / мёртвую кнопку.
+    (function () {
+      function show(msg) {
+        var el = document.getElementById('menu-error');
+        if (el) { el.textContent = msg; el.classList.remove('hidden'); }
+      }
+      window.addEventListener('error', function (e) {
+        show('Ошибка загрузки: ' + (e && e.message ? e.message : 'неизвестно') + '. Обнови страницу.');
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        var r = e && e.reason;
+        show('Ошибка загрузки: ' + (r && r.message ? r.message : String(r)) + '. Обнови страницу.');
+      });
+    })();
+  </script>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
