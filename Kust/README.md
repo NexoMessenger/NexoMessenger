@@ -27,9 +27,8 @@ npm run test:browser    # браузерные: офлайн + онлайн (д�
 
 ## APK
 
-Сборка APK — через GitHub Actions (workflow `.github/workflows/apk.yml`):
-веб-версия упаковывается в Capacitor Android-проект и собирается Gradle.
-Артефакт `kust-apk` появится во вкладке Actions → APK → Artifacts.
+Конфигурация Capacitor сохранена, а заготовка workflow лежит в `.github/workflows/apk.yml`.
+В текущем репозитории Kust находится во вложенном каталоге, поэтому GitHub Actions не запускает этот workflow автоматически: GitHub распознаёт workflow-файлы только из корневого `.github/workflows/`. Сборка APK здесь не настроена.
 
 ## Стек
 
