@@ -52,10 +52,25 @@ try {
     window.__KUST__.teleport(sp.x + 3.0, sp.z, Math.PI / 2);
   }, spawnPoint);
   await observer.page.waitForFunction(() => window.__KUST__.state.remote.length > 0, { timeout: 10000 });
-  await sleep(1200);
+  await player.page.waitForFunction(() => window.__KUST__.player()?.grounded, { timeout: 12000 });
+  const playerPosition = await player.page.evaluate(() => window.__KUST__.state.pos);
+  await observer.page.waitForFunction((p) => {
+    const r = window.__KUST__.state.remote[0];
+    return r && Math.hypot(r.x - p[0], r.z - p[2]) < 0.22 && Math.abs(r.y - p[1]) < 0.12;
+  }, { timeout: 12000 }, playerPosition);
   const target = await observer.page.evaluate(() => window.__KUST__.state.remote[0]);
-  await observer.page.evaluate((p) => window.__KUST__.aim(p.x, p.y + 0.95, p.z), target);
-  await sleep(700);
+  await observer.page.waitForFunction(({ pid, yaw }) => {
+    let group = null;
+    window.__KUST__.scene().traverse((object) => {
+      if (object.userData.pid === pid) group = object;
+    });
+    if (!group) return false;
+    const delta = Math.atan2(Math.sin(group.rotation.y - yaw), Math.cos(group.rotation.y - yaw));
+    return Math.abs(delta) < 0.12;
+  }, { timeout: 12000 }, { pid: target.pid, yaw: Math.PI / 2 });
+  const settledTarget = await observer.page.evaluate(() => window.__KUST__.state.remote[0]);
+  await observer.page.evaluate((p) => window.__KUST__.aim(p.x, p.y + 0.95, p.z), settledTarget);
+  await sleep(500);
 
   await observer.page.addStyleTag({ content: `
     #hud, #touch-layer, #joystick { display: none !important; }
