@@ -690,8 +690,12 @@ body.menu-open { touch-action: pan-y; }
 #menu-footer > span { white-space: nowrap; }
 #menu-footer > span:last-child { text-align: right; }
 #menu-footer i { color: #d9995c; font-style: normal; }
-body.offline-only-build .menu-nav { display: none; }
-body.offline-only-build #menu-main-body.offline-only { grid-template-columns: minmax(0, 1fr); }
+body.offline-only-build .menu-nav,
+body[data-offline-only="true"] .menu-nav { display: none; }
+body.offline-only-build #menu-servers,
+body[data-offline-only="true"] #menu-servers { display: none; }
+body.offline-only-build #menu-main-body.offline-only,
+body[data-offline-only="true"] #menu-main-body { grid-template-columns: minmax(0, 1fr); }
 body.offline-only-build #menu-hero { max-width: 780px; }
 .fullscreen-menu-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 0 0 auto;
