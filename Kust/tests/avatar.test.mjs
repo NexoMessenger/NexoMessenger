@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createPlayerModel, yawFromDirection } from '../src/remote.js';
-import { ITEM_MODEL_IDS, createItemModel } from '../src/viewmodel.js';
+import { ITEM_MODEL_IDS, createItemModel, ViewModel } from '../src/viewmodel.js';
 import { itemIconIds, iconFor } from '../src/item-icons.js';
 import { ITEMS } from '../shared/items.js';
 
@@ -58,6 +58,24 @@ test('every inventory item has a polished interface icon and a shaped 3D hand mo
       throw error;
     }
   }
+});
+
+test('starting stone is centered and visibly held with both hands', () => {
+  const camera = new THREE.PerspectiveCamera();
+  const viewModel = new ViewModel(camera);
+  viewModel.setHeld('rock');
+  viewModel.group.updateMatrixWorld(true);
+  const held = viewModel.holder.children[0];
+  const arms = [];
+  held.traverse(object => {
+    if (object.userData.handArm) arms.push(object);
+    object.geometry?.dispose();
+  });
+  assert.equal(held.userData.twoHanded, true);
+  assert.equal(arms.length, 2, 'the stone model has two visible hand-and-arm groups');
+  const bounds = new THREE.Box3().setFromObject(held);
+  assert.ok(Math.abs(bounds.getCenter(new THREE.Vector3()).x) < 0.12,
+    'held stone is horizontally centered after compensating for the hand-side offset');
 });
 
 test('yaw matches the game camera forward axis and all four movement directions', () => {

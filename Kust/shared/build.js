@@ -3,8 +3,8 @@
 import { heightAt } from './worldgen.js';
 
 export const CELL = 3;                    // сторона клетки, м
-export const FOUNDATION_TOP = 0.12;       // небольшой цоколь над расчётной поверхностью
-export const FOUNDATION_THICKNESS = 1.4;   // большая часть плиты уходит в грунт
+export const FOUNDATION_TOP = 0.12;       // небольшой видимый цоколь над поверхностью
+export const FOUNDATION_THICKNESS = 0.38;  // тонкая плита не проваливается в грунт
 export const FLOOR_THICKNESS = 0.18;
 export const ROOF_PITCH = 0.36;
 export const ROOF_PANEL_RISE = 0.23;
@@ -14,9 +14,10 @@ export const HALF_WALL_H = WALL_H / 2;
 export const LOW_WALL_H = 0.95;
 export const WALL_T = 0.2;
 export const BOX_W = 0.95, BOX_H = 0.85, BOX_D = 0.95;
-export const MAX_SLOPE = 1.8;              // допустимый перепад под фундаментом
+export const MAX_SLOPE = 3.2;              // допустимый перепад под свободно ставимым основанием
+export const MAX_FOUNDATION_POINT_SLOPE = 2.4;
 export const FOUNDATION_LIFT_STEP = 0.25;   // ручной шаг подъёма при предпросмотре
-export const MAX_FOUNDATION_LIFT = 0.75;   // небольшой подъём над грунтом
+export const MAX_FOUNDATION_LIFT = 3;       // подъём над грунтом до 3 м с опорами
 export const PLACE_RANGE = 5.5;             // авторитетная дальность стройки
 export const BUILD_ACTION_RANGE = 4.5;      // улучшение/снос киянкой
 export const MAX_BUILD_LEVEL = 4;
@@ -35,10 +36,18 @@ export const WALL_SUPPORT_TYPES = new Set([
   'wall', 'halfwall', 'lowwall', 'doorframe', 'double_doorframe', 'windowframe', 'wallframe',
 ]);
 export const FLOOR_TYPES = new Set(['floor', 'floor_half', 'floor_triangle', 'floorframe', 'roof', 'roof_triangle']);
-export const DOOR_TYPES = new Set(['door', 'door_double']);
+export const DOOR_TYPES = new Set(['door', 'door_double', 'door_double_iron']);
+export const DOUBLE_DOOR_TYPES = new Set(['door_double', 'door_double_iron']);
 export function isWallSupportType(type) { return WALL_SUPPORT_TYPES.has(type); }
 export function isFloorType(type) { return FLOOR_TYPES.has(type); }
 export function isDoorType(type) { return DOOR_TYPES.has(type); }
+export function isDoubleDoorType(type) { return DOUBLE_DOOR_TYPES.has(type); }
+export function isIronDoorType(type) { return type === 'door_double_iron'; }
+export function doorFrameType(type) {
+  if (!isDoorType(type)) return null;
+  return isDoubleDoorType(type) ? 'double_doorframe' : 'doorframe';
+}
+export function doorWidth(type) { return isDoubleDoorType(type) ? 2.5 : 1.25; }
 
 export const BUILD_GRADES = [
   { id: 'twig', label: 'Солома', short: 'Солома', color: '#a78b63', cost: null, hp: 10 },
@@ -81,11 +90,16 @@ export function foundationCorners(i, j, seed) {
   ];
 }
 
-// Расчётная отметка одиночного фундамента. Соседние клетки затем используют
-// одну общую отметку через resolveFoundationPlacement(), чтобы швы не ступенили.
+// Расчётная отметка одиночного фундамента. Берём верхнюю огибающую по клетке,
+// чтобы поверхность плиты не оказалась под грунтом на склоне. Соседние клетки
+// затем выравниваются в общую плоскость через resolveFoundationPlacement().
 export function foundationYAt(i, j, seed) {
-  const heights = foundationCorners(i, j, seed);
-  return heights.reduce((sum, h) => sum + h, 0) / heights.length;
+  const x0 = i * CELL, z0 = j * CELL;
+  const samples = [];
+  for (const dx of [0.12, CELL / 2, CELL - 0.12]) {
+    for (const dz of [0.12, CELL / 2, CELL - 0.12]) samples.push(heightAt(x0 + dx, z0 + dz, seed));
+  }
+  return Math.max(...samples);
 }
 
 export function foundationHeightRange(i, j, seed) {
@@ -153,11 +167,18 @@ export function foundationNetworkForCell(i, j, builds) {
   return collectFoundationNetwork(foundations, seeds).sort(compareFoundation);
 }
 
+function foundationSurfaceYAt(foundation, seed) {
+  return foundation?.type === 'foundation_triangle'
+    ? triangleFoundationYAt(foundation, seed)
+    : foundationYAt(foundation?.i || 0, foundation?.j || 0, seed);
+}
+
 export function resolveFoundationPlacement(i, j, seed, builds = [], liftSteps = 0) {
   const network = foundationNetworkForCell(i, j, builds);
   if (network.length) {
-    const y = Number.isFinite(network[0].y) ? network[0].y : foundationYAt(network[0].i, network[0].j, seed);
-    return { y, connected: true, network };
+    const networkY = Math.max(...network.map(foundation => Number.isFinite(foundation.y)
+      ? foundation.y : foundationSurfaceYAt(foundation, seed)));
+    return { y: Math.max(networkY, foundationYAt(i, j, seed)), connected: true, network };
   }
   const steps = Math.max(0, Math.min(Math.round(MAX_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP), Number(liftSteps) || 0));
   return {
@@ -178,8 +199,9 @@ export function normalizeFoundationHeights(builds, seed) {
     if (visited.has(start)) continue;
     const component = collectFoundationNetwork(foundations, [[b.i, b.j]]).sort(compareFoundation);
     for (const member of component) visited.add(foundationIdentity(member));
-    const anchor = component[0];
-    const y = Number.isFinite(anchor.y) ? anchor.y : foundationYAt(anchor.i, anchor.j, seed);
+    const y = Math.max(...component.map(member => Number.isFinite(member.y)
+      ? member.y : foundationSurfaceYAt(member, seed)),
+    ...component.map(member => foundationSurfaceYAt(member, seed)));
     for (const member of component) {
       if (!Number.isFinite(member.y) || Math.abs(member.y - y) > 1e-6) {
         member.y = y;
@@ -380,8 +402,20 @@ export function foundationEdges(foundation) {
 export function triangleFoundationYAt(foundation, seed) {
   const polygon = foundationPolygon(foundation);
   if (!polygon.length) return foundationYAt(foundation?.i || 0, foundation?.j || 0, seed);
-  const center = polygon.reduce((sum, point) => ({ x: sum.x + point.x / polygon.length, z: sum.z + point.z / polygon.length }), { x: 0, z: 0 });
-  return Math.max(...polygon.map(point => heightAt(point.x, point.z, seed)), heightAt(center.x, center.z, seed));
+  const [a, b, c] = polygon;
+  const samples = [];
+  const divisions = 4;
+  // Sample the edges and interior, not just the vertices: the top face must
+  // stay above the terrain even when a hill crosses the middle of the triangle.
+  for (let wa = 0; wa <= divisions; wa++) {
+    for (let wb = 0; wb <= divisions - wa; wb++) {
+      const wc = divisions - wa - wb;
+      const x = (a.x * wa + b.x * wb + c.x * wc) / divisions;
+      const z = (a.z * wa + b.z * wb + c.z * wc) / divisions;
+      samples.push(heightAt(x, z, seed));
+    }
+  }
+  return Math.max(...samples);
 }
 
 export function polygonsOverlap(polyA, polyB, epsilon = 1e-5) {
@@ -447,11 +481,15 @@ export function edgeLine(i, j, edge, rotation = 0, foundationPose = null) {
 function wallLineKey(i, j, edge, rotation = 0, foundationPose = null) {
   const line = edgeLine(i, j, edge, rotation, foundationPose);
   if (!line) return null;
-  if (line.dir === 'T') {
-    const pointKey = p => `${Math.round(p.x * 1000)},${Math.round(p.z * 1000)}`;
-    return `T:${[pointKey(line.a), pointKey(line.b)].sort().join('|')}`;
-  }
-  return `${line.dir}:${line.lineX}:${line.lineZ}`;
+  // Квадратная грань и грань пристыкованного треугольника — одна и та же
+  // физическая линия. Сравниваем их по концам, а не по типу геометрии,
+  // иначе стены, дверные проёмы и опоры перекрытий расходятся по ключам.
+  const endpoints = line.dir === 'T' ? [line.a, line.b]
+    : line.dir === 'H'
+      ? [{ x: i * CELL, z: line.lineZ }, { x: (i + 1) * CELL, z: line.lineZ }]
+      : [{ x: line.lineX, z: j * CELL }, { x: line.lineX, z: (j + 1) * CELL }];
+  const pointKey = point => `${Math.round(point.x * 1000)},${Math.round(point.z * 1000)}`;
+  return `E:${endpoints.map(pointKey).sort().join('|')}`;
 }
 
 // Одна линия — одна стена, даже если к ней обращены две клетки. Полустенка
@@ -465,6 +503,15 @@ export function wallKey(i, j, edge, level = 0, rotation = 0, foundationPose = nu
 
 export function wallStartStep(build) {
   return Math.max(0, Math.trunc(build?.level || 0)) * 2 + (build?.halfLevel ? 1 : 0);
+}
+
+// Пол может опираться как на верх полустены, так и на любую отметку,
+// проходящую сквозь непрерывную стену (например, при стыке полустены с полной).
+export function wallSupportsFloorAt(build, targetStep) {
+  if (!build || !Number.isFinite(targetStep)) return false;
+  const start = wallStartStep(build);
+  const end = start + structuralHeightSteps(build.type);
+  return start <= targetStep && targetStep <= end;
 }
 
 export function structuralHeight(type) {
@@ -745,7 +792,7 @@ export function buildAABBs(b, fY, foundations = []) {
       { type: b.type, halfLevel: b.halfLevel, pose: b.foundationPose });
     if (!t) return [];
     if (['doorframe', 'double_doorframe', 'windowframe', 'wallframe'].includes(b.type)) return frameCollisionBoxes(b, t);
-    const width = b.type === 'door' ? 1.25 : b.type === 'door_double' ? 2.5 : t.length || CELL;
+    const width = DOOR_TYPES.has(b.type) ? doorWidth(b.type) : t.length || CELL;
     return [orientedRectAABB(t.x, t.z, t.rotY, width, WALL_T, t.centerY - t.height / 2, t.centerY + t.height / 2)];
   }
   if (b.type === 'pillar') {

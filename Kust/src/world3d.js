@@ -10,7 +10,8 @@ import {
   WALL_H, HALF_WALL_H, LOW_WALL_H, WALL_T, BOX_W, BOX_H, BOX_D,
   cellCenter, wallTransform, floorTransform, boxTransform, buildAABBs, buildRampSurface,
   isFoundationType, triangleFoundationLocalVertices, triangleFoundationPosition, triangleFoundationVertices,
-  pointInPolygon, FLOOR_TYPES, WALL_SUPPORT_TYPES, DOOR_TYPES, structuralHeight, stairTreadAt,
+  pointInPolygon, FLOOR_TYPES, WALL_SUPPORT_TYPES, DOOR_TYPES, isDoubleDoorType, isIronDoorType,
+  doorWidth, structuralHeight, stairTreadAt,
 } from '../shared/build.js';
 
 // Процедурная деревянная текстура: доски с волокном, сучками и зазорами.
@@ -112,6 +113,26 @@ function surfaceTexture(kind) {
         }
       }
     }
+  } else if (kind === 'iron_door') {
+    const gradient = g.createLinearGradient(0, 0, 256, 0);
+    gradient.addColorStop(0, '#30383e'); gradient.addColorStop(.18, '#525c62');
+    gradient.addColorStop(.48, '#384147'); gradient.addColorStop(.78, '#59646a');
+    gradient.addColorStop(1, '#2d353a');
+    g.fillStyle = gradient; g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 64) {
+      g.fillStyle = 'rgba(17,22,25,.72)'; g.fillRect(0, y, 256, 5);
+      g.fillStyle = 'rgba(196,205,207,.26)'; g.fillRect(0, y + 5, 256, 2);
+    }
+    for (let x = 24; x < 256; x += 48) {
+      g.fillStyle = 'rgba(19,25,28,.38)'; g.fillRect(x, 0, 3, 256);
+      g.fillStyle = 'rgba(210,218,219,.16)'; g.fillRect(x + 3, 0, 1, 256);
+    }
+    for (let i = 0; i < 110; i++) {
+      const x = (i * 67 + 29) % 256, y = (i * 89 + 13) % 256;
+      g.strokeStyle = `rgba(${i % 2 ? '16,21,24' : '199,208,208'},${.1 + (i % 4) * .035})`;
+      g.lineWidth = .6 + (i % 3) * .4;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + 3 + i % 13, y + (i % 5) - 2); g.stroke();
+    }
   } else {
     const base = kind === 'hqm' ? '#596068' : '#70584e';
     g.fillStyle = base; g.fillRect(0, 0, 256, 256);
@@ -152,6 +173,7 @@ const WOOD_TEX_DARK = woodTexture('#876d4c');
 const TWIG_TEX = surfaceTexture('twig');
 const STONE_BUILD_TEX = surfaceTexture('stone');
 const METAL_BUILD_TEX = surfaceTexture('metal');
+const IRON_DOOR_TEX = surfaceTexture('iron_door');
 const HQM_BUILD_TEX = surfaceTexture('hqm');
 const MATS = {
   plank: new THREE.MeshStandardMaterial({ color: 0xffffff, map: WOOD_TEX || null, roughness: 0.95, flatShading: true }),
@@ -159,6 +181,7 @@ const MATS = {
   door: new THREE.MeshStandardMaterial({ color: 0xc99a5e, map: WOOD_TEX_DARK || null, roughness: 0.9, flatShading: true }),
   box: new THREE.MeshStandardMaterial({ color: 0xe6c696, map: WOOD_TEX || null, roughness: 0.95, flatShading: true }),
   metal: new THREE.MeshStandardMaterial({ color: 0x555a5e, roughness: 0.5, metalness: 0.6 }),
+  ironDoor: new THREE.MeshStandardMaterial({ color: 0xffffff, map: IRON_DOOR_TEX, roughness: 0.58, metalness: 0.66, side: THREE.DoubleSide }),
   twig: new THREE.MeshStandardMaterial({ color: 0xffffff, map: TWIG_TEX, roughness: 1, flatShading: true }),
   twigDark: new THREE.MeshStandardMaterial({ color: 0x827050, roughness: 1, flatShading: true }),
   stoneBuild: new THREE.MeshStandardMaterial({ color: 0xffffff, map: STONE_BUILD_TEX, roughness: 1, flatShading: true }),
@@ -342,6 +365,16 @@ function addGradePanels(parent, type, grade) {
     const railR = grade === 'wood' ? 0.08 : 0.07;
     for (const x of [-1.42, 1.42]) for (const z of [-0.18, 0.18]) {
       darkRods.push({ ax: x, ay: wallBottom, az: z, bx: x, by: wallTop, bz: z, r: railR });
+    }
+    if (type === 'doorframe' || type === 'double_doorframe') {
+      const openingHalf = type === 'double_doorframe' ? 1.28 : 0.72;
+      const jambRadius = grade === 'wood' ? 0.09 : 0.075;
+      for (const x of [-openingHalf, openingHalf]) for (const z of [-0.19, 0.19]) {
+        darkRods.push({ ax: x, ay: wallBottom, az: z, bx: x, by: 0.98, bz: z, r: jambRadius });
+      }
+      for (const z of [-0.19, 0.19]) {
+        darkRods.push({ ax: -openingHalf, ay: 0.98, az: z, bx: openingHalf, by: 0.98, bz: z, r: grade === 'wood' ? 0.11 : 0.09 });
+      }
     }
   }
   const frameMaterial = grade === 'twig' ? MATS.twigDark : grade === 'wood' ? MATS.plankDark : grade === 'stone' ? MATS.stoneMortar : grade === 'metal' ? MATS.metal : MATS.hqm;
@@ -1446,38 +1479,102 @@ export class World {
         { type: b.type, halfLevel: b.halfLevel || 0, pose: b.foundationPose });
       if (!t) return null;
       g = new THREE.Group();
-      const doorMaterial = grade === 'twig' ? MATS.twig : grade === 'wood' ? MATS.door
-        : grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.rustMetal : MATS.hqm;
-      const width = b.type === 'door_double' ? 2.5 : 1.25;
+      const double = isDoubleDoorType(b.type);
+      const ironDoor = isIronDoorType(b.type) || grade === 'metal' || grade === 'hqm';
+      const bodyMaterial = grade === 'hqm' ? MATS.hqm : ironDoor ? MATS.ironDoor
+        : grade === 'stone' ? MATS.stoneBuild : MATS.door;
+      const trimMaterial = ironDoor ? (grade === 'hqm' ? MATS.hqm : MATS.metal) : MATS.plankDark;
+      const width = doorWidth(b.type);
       const height = t.height || 2.25;
       const pivots = [];
-      const makeLeaf = (hingeX, direction, handleX) => {
+      const addPanel = (parent, material, size, position, rotationZ = 0) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+        mesh.position.set(...position);
+        mesh.rotation.z = rotationZ;
+        mesh.castShadow = true; mesh.receiveShadow = true;
+        parent.add(mesh);
+        return mesh;
+      };
+      const addBrace = (parent, material, a, b0, thickness, depth) => {
+        const dx = b0.x - a.x, dy = b0.y - a.y;
+        const mesh = addPanel(parent, material, [Math.hypot(dx, dy), thickness, depth],
+          [(a.x + b0.x) / 2, (a.y + b0.y) / 2, a.z]);
+        mesh.rotation.z = Math.atan2(dy, dx);
+      };
+      const makeLeaf = (hingeX, direction) => {
         const pivot = new THREE.Group();
         pivot.position.x = hingeX;
-        const leafWidth = b.type === 'door_double' ? width / 2 - 0.06 : width - 0.16;
-        const panel = new THREE.Mesh(new THREE.BoxGeometry(leafWidth, height - 0.16, 0.12), doorMaterial);
-        panel.position.set(direction > 0 ? leafWidth / 2 : -leafWidth / 2, 0, 0);
-        panel.castShadow = true; panel.receiveShadow = true;
-        pivot.add(panel);
-        for (const y of [-height * 0.25, 0, height * 0.25]) {
-          const rail = new THREE.Mesh(new THREE.BoxGeometry(leafWidth - 0.08, 0.055, 0.035), MATS.plankDark);
-          rail.position.set(panel.position.x, y, 0.075);
-          pivot.add(rail);
+        const leafWidth = double ? width / 2 - 0.055 : width - 0.14;
+        const centerX = direction * leafWidth / 2;
+        if (ironDoor) {
+          // Сплошной металлический щит — рёбра и клёпки поверх него не оставляют просветов.
+          addPanel(pivot, bodyMaterial, [leafWidth - 0.045, height - 0.09, 0.15], [centerX, 0, 0]);
+          for (let rib = 0; rib < 4; rib++) {
+            const along = 0.16 + rib * 0.22;
+            addPanel(pivot, trimMaterial, [0.045, height - 0.24, 0.055],
+              [direction * leafWidth * along, 0, 0.086]);
+          }
+          for (const x of [direction * 0.06, direction * (leafWidth - 0.06)]) {
+            addPanel(pivot, trimMaterial, [0.11, height - 0.035, 0.17], [x, 0, 0.025]);
+          }
+          for (const y of [-height / 2 + 0.075, 0, height / 2 - 0.075]) {
+            addPanel(pivot, trimMaterial, [leafWidth - 0.03, 0.12, 0.18], [centerX, y, 0.03]);
+          }
+          // Накладные листы разбивают поверхность на панели, а не превращают дверь в решётку.
+          for (const y of [-height * 0.27, height * 0.27]) {
+            addPanel(pivot, bodyMaterial, [leafWidth - 0.24, height * 0.27, 0.025], [centerX, y, 0.098]);
+          }
+          const lockX = direction * (leafWidth - 0.14);
+          addPanel(pivot, MATS.hqm, [0.13, 0.26, 0.035], [lockX, 0, 0.13]);
+          const handle = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), MATS.hqm);
+          handle.position.set(lockX, 0, 0.17); pivot.add(handle);
+          for (const y of [-height * 0.32, 0, height * 0.32]) {
+            addPanel(pivot, MATS.hqm, [0.2, 0.075, 0.2], [direction * 0.06, y, -0.015]);
+          }
+          for (const y of [-height / 2 + 0.18, height / 2 - 0.18]) {
+            for (const x of [direction * 0.13, direction * (leafWidth - 0.13)]) {
+              const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.027, 7, 5), MATS.hqm);
+              rivet.position.set(x, y, 0.14); pivot.add(rivet);
+            }
+          }
+        } else {
+          // Деревянная створка собрана из вертикальных досок, обвязки и диагональной раскосины.
+          addPanel(pivot, MATS.plankDark, [leafWidth - 0.04, height - 0.08, 0.13], [centerX, 0, 0]);
+          const boardCount = 5;
+          const boardWidth = (leafWidth - 0.14) / boardCount;
+          for (let board = 0; board < boardCount; board++) {
+            const along = 0.07 + (board + 0.5) * boardWidth;
+            addPanel(pivot, MATS.door, [boardWidth - 0.012, height - 0.18, 0.035],
+              [direction * along, 0, 0.073]);
+          }
+          for (const x of [direction * 0.065, direction * (leafWidth - 0.065)]) {
+            addPanel(pivot, MATS.plankDark, [0.11, height - 0.05, 0.17], [x, 0, 0.035]);
+          }
+          for (const y of [-height / 2 + 0.085, 0, height / 2 - 0.085]) {
+            addPanel(pivot, MATS.plankDark, [leafWidth - 0.03, 0.13, 0.18], [centerX, y, 0.035]);
+          }
+          addBrace(pivot, MATS.plankDark,
+            { x: direction * 0.13, y: -height * 0.31, z: 0.13 },
+            { x: direction * (leafWidth - 0.13), y: height * 0.31, z: 0.13 }, 0.085, 0.065);
+          const handleX = direction * (leafWidth - 0.13);
+          addPanel(pivot, MATS.metal, [0.11, 0.2, 0.04], [handleX, 0, 0.14]);
+          const knob = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), MATS.brass);
+          knob.position.set(handleX, 0, 0.18); pivot.add(knob);
+          for (const y of [-height * 0.32, 0, height * 0.32]) {
+            addPanel(pivot, MATS.metal, [0.18, 0.065, 0.18], [direction * 0.055, y, -0.015]);
+          }
         }
-        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), MATS.metal);
-        knob.position.set(handleX, 0, 0.11);
-        pivot.add(knob);
         g.add(pivot);
         pivots.push(pivot);
       };
-      if (b.type === 'door_double') {
+      if (double) {
         const half = width / 2;
-        makeLeaf(-half, 1, half - 0.18);
-        makeLeaf(half, -1, -half + 0.18);
+        makeLeaf(-half, 1);
+        makeLeaf(half, -1);
       } else {
-        makeLeaf(-width / 2 + 0.08, 1, width - 0.28);
+        makeLeaf(-width / 2 + 0.08, 1);
       }
-      const targets = b.type === 'door_double'
+      const targets = double
         ? (b.open ? [1.45, -1.45] : [0, 0])
         : [b.open ? -1.85 : 0];
       pivots.forEach((pivot, index) => { pivot.rotation.y = targets[index]; });
@@ -1542,7 +1639,7 @@ export class World {
       foundation: 0, foundation_triangle: 0,
       pillar: 1, floor: 2, floor_half: 2, floor_triangle: 2, roof: 2, roof_triangle: 2, floorframe: 2,
       wall: 3, halfwall: 3, lowwall: 3, wallframe: 3, doorframe: 3, double_doorframe: 3, windowframe: 3,
-      door: 4, door_double: 4, stairs_l: 4, stairs_u: 4, foundation_steps: 4, box: 5,
+      door: 4, door_double: 4, door_double_iron: 4, stairs_l: 4, stairs_u: 4, foundation_steps: 4, box: 5,
     };
     const sorted = [...(list || [])].sort((a, b) => (order[a.type] ?? 9) - (order[b.type] ?? 9));
     for (const b of sorted) this.addBuild(b, false);
@@ -1575,7 +1672,7 @@ export class World {
     const b = this.builds.find(x => x.id === id);
     if (b) b.open = open;
     const anim = this.doorAnims.get(id);
-    if (anim) anim.targets = b?.type === 'door_double'
+    if (anim) anim.targets = isDoubleDoorType(b?.type)
       ? (open ? [1.45, -1.45] : [0, 0]) : [open ? -1.85 : 0];
   }
 
@@ -1699,7 +1796,7 @@ export class World {
       for (let index = 0; index < animation.pivots.length; index++) {
         const pivot = animation.pivots[index], target = animation.targets[index] || 0;
         if (Math.abs(pivot.rotation.y - target) > 0.01) {
-          pivot.rotation.y += (target - pivot.rotation.y) * Math.min(1, dt * 9);
+          pivot.rotation.y += (target - pivot.rotation.y) * Math.min(1, dt * 3);
         }
       }
     }

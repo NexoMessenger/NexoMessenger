@@ -898,6 +898,11 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyI' || e.code === 'Tab') { e.preventDefault(); ui.toggleInv(); }
   else if (e.code === 'KeyM') { e.preventDefault(); toggleMap(); }
   else if (e.code === 'KeyB') { ui.api.toggleBuildMenu(); }
+  else if (buildsys?.active && isFoundationType(ITEMS[buildsys.itemId]?.place)
+    && (e.code === 'PageUp' || e.code === 'PageDown')) {
+    e.preventDefault();
+    buildsys.adjustFoundationLift(e.code === 'PageUp' ? 1 : -1);
+  }
   else if (e.code === 'Escape') {
     if (ui.isBuildWheelOpen()) ui.closeBuildWheel();
     else if (mapState.open) closeMap();
@@ -1090,7 +1095,7 @@ function loop() {
       const tool = selId && ITEMS[selId] && ITEMS[selId].tool;
       const nk = t && t.kind === 'node' ? kindOf(t.id) : null;
       const fast = !!(tool && nk && (Array.isArray(tool.on) ? tool.on.includes(nk) : tool.on === nk));
-      const mineMs = fast ? tool.ms + 60 : 430;
+      const mineMs = fast ? tool.ms + 60 : 850;
 
       if (held && downedTarget) {
         if (state.actionMode !== 'revive' || state.reviveTarget !== pvpAtk) {

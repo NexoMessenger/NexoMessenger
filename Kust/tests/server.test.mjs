@@ -112,7 +112,7 @@ test('добыча: удары дают дерево, объект исчеза�
   assert.equal(game.nodes[tree.id].hp, 9, 'слишком частые удары блокируются');
 
   // добиваем дерево
-  for (let k = 0; k < 12; k++) { tick(400); game.handle('p1', { t: 'mine', id: tree.id }); }
+  for (let k = 0; k < 12; k++) { tick(750); game.handle('p1', { t: 'mine', id: tree.id }); }
   assert.equal(game.nodes[tree.id].gone, true);
   assert.equal(countItem(invOf('p1'), 'wood'), 20);
   assert.ok(
@@ -210,6 +210,9 @@ test('строительство: фундамент → стена → проё
   game.handle('p1', { t: 'place', item: 'doorframe', i, j, edge: 2, level: 0 });
   const frame = game.builds.find(b => b.type === 'doorframe');
   assert.ok(frame, 'проём установлен');
+  game.handle('p1', { t: 'place', item: 'door', i, j, edge: 2, level: 0, blueprint: true });
+  assert.equal(game.builds.filter(b => b.type === 'door').length, 0, 'план не устанавливает дверь без крафта');
+  assert.equal(countItem(invOf('p1'), 'door'), 1, 'отклонённая попытка не расходует дверь');
   game.handle('p1', { t: 'place', item: 'door', i, j, edge: 2, level: 0 });
   const door = game.builds.find(b => b.type === 'door');
   assert.ok(door, 'дверь установлена');
@@ -373,8 +376,9 @@ test('стройка: соседние фундаменты выравниваю
     { id: 'b2', type: 'foundation', i: 2, j: 3, y: 7, builtAt: 2 },
   ];
   const normalized = normalizeFoundationHeights(builds, SEED);
-  assert.equal(builds[1].y, builds[0].y, 'связанная площадка выравнивается по первой');
-  assert.ok(normalized.some(b => b.id === 'b2'));
+  assert.equal(builds[1].y, builds[0].y, 'связанные основания стоят в одной плоскости');
+  assert.ok(normalized.some(b => b.id === 'b1'), 'низкое основание поднимается до уровня соседа');
+  assert.ok(builds[0].y >= foundationYAt(2, 2, SEED), 'основание не уходит ниже поверхности рельефа');
   assert.ok(Number.isFinite(foundationYAt(2, 2, SEED)));
   assert.ok(foundationHeightRange(2, 2, SEED) >= 0);
 
@@ -455,13 +459,14 @@ test('киянка: снос фундамента удаляет зависим�
   addItem(invOf('p1'), 'build_plan', 1);
   addItem(invOf('p1'), 'sledge', 1);
   addItem(invOf('p1'), 'box', 1);
+  addItem(invOf('p1'), 'door', 1);
   p.selSlot = invOf('p1').findIndex(s => s && s.id === 'build_plan');
   for (const piece of [
     { item: 'foundation', i, j },
     { item: 'wall', i, j, edge: 1, level: 0 },
     { item: 'doorframe', i, j, edge: 0, level: 0 },
-    { item: 'door', i, j, edge: 0, level: 0 },
   ]) game.handle('p1', { t: 'place', ...piece, blueprint: true });
+  game.handle('p1', { t: 'place', item: 'door', i, j, edge: 0, level: 0 });
   p.selSlot = invOf('p1').findIndex(s => s && s.id === 'box');
   game.handle('p1', { t: 'place', item: 'box', i, j, blueprint: false });
   const foundation = game.builds.find(b => b.type === 'foundation');
@@ -654,7 +659,7 @@ test('инструменты: топор быстрее и даёт больше
   p.selSlot = p.inv.findIndex(s => s && s.id === 'hatchet'); // топор в руке
   game.handle('p1', { t: 'mine', id: tree.id });
   assert.equal(countItem(invOf('p1'), 'wood'), 3, 'топор:3 за удар');
-  tick(160); // топор разрешает удары каждые150мс
+  tick(520); // топор быстрее базового интервала, но не быстрее собственного кулдауна
   game.handle('p1', { t: 'mine', id: tree.id });
   assert.equal(countItem(invOf('p1'), 'wood'), 6, 'быстрый повторный удар проходит');
   tick(100);
@@ -849,7 +854,7 @@ test('метка добычки: первый удар ставит крести
   assert.ok(localH > .65 && localH < 1.95, 'метка располагается только на стволе');
 
   //2-й удар точно по метке — вдвое больше
-  tick(400);
+  tick(750);
   game.handle('p1', { t: 'mine', id: tree.id, pt: mk });
   assert.equal(countItem(invOf('p1'), 'wood'), 2 + 4, 'бонус x2 по метке');
   const g1 = sent.filter(s => s.msg.t === 'gain').pop();
@@ -859,7 +864,7 @@ test('метка добычки: первый удар ставит крести
   const mk2 = n2.msg.mk;
 
   //3-й удар мимо метки (противоположная сторона ствола) — без бонуса
-  tick(400);
+  tick(750);
   const dx = mk2[0] - tree.x, dz = mk2[2] - tree.z;
   const len = Math.hypot(dx, dz) || 1;
   const s = tree.s || 1;
@@ -870,7 +875,7 @@ test('метка добычки: первый удар ставит крести
   assert.equal(g2.msg.bonus, false);
 
   // pt «в воздухе» вдали от объекта сервер игнорирует (античит)
-  tick(400);
+  tick(750);
   game.handle('p1', { t: 'mine', id: tree.id, pt: [tree.x + 30, 50, tree.z + 30] });
   const g3 = sent.filter(s => s.msg.t === 'gain').pop();
   assert.equal(g3.msg.bonus, false, 'выдуманная точка не даёт бонуса');
@@ -888,7 +893,7 @@ test('искры на камнях меняют место после каждо
   game.handle('p1', { t: 'mine', id: rock.id });
   const first = [...broadcasts].reverse().find(b => b.msg.t === 'node').msg.mk;
   assert.ok(Array.isArray(first) && first.every(Number.isFinite), 'первая искра имеет координаты');
-  tick(400);
+  tick(750);
   game.handle('p1', { t: 'mine', id: rock.id });
   const second = [...broadcasts].reverse().find(b => b.msg.t === 'node').msg.mk;
   assert.ok(Array.isArray(second), 'после второго удара искра осталась');
@@ -1033,7 +1038,7 @@ test('киянка: крафтится из дерева и бьет в45', () =
 test('расширенные блоки: рецепты, половинная опора, рамы, двери и лестницы', () => {
   const newParts = [
     'foundation_steps', 'floor_half', 'floor_triangle', 'roof', 'roof_triangle', 'floorframe',
-    'halfwall', 'lowwall', 'pillar', 'wallframe', 'double_doorframe', 'door_double', 'stairs_l', 'stairs_u',
+    'halfwall', 'lowwall', 'pillar', 'wallframe', 'double_doorframe', 'door', 'door_double', 'door_double_iron', 'stairs_l', 'stairs_u',
   ];
   for (const id of newParts) {
     assert.equal(ITEMS[id]?.place, id, `${id} должен быть строительным предметом`);
@@ -1041,9 +1046,9 @@ test('расширенные блоки: рецепты, половинная о
   }
   assert.ok(FLOOR_TYPES.has('roof_triangle'));
   assert.ok(WALL_SUPPORT_TYPES.has('halfwall') && WALL_SUPPORT_TYPES.has('lowwall'));
-  assert.ok(DOOR_TYPES.has('door_double'));
+  assert.ok(DOOR_TYPES.has('door_double') && DOOR_TYPES.has('door_double_iron'));
 
-  const { game, invOf } = makeGame();
+  const { game, invOf, lastToast } = makeGame();
   const player = game.addPlayer('p1', 'Строитель');
   const spawn = findSpawn(SEED);
   const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
@@ -1069,10 +1074,31 @@ test('расширенные блоки: рецепты, половинная о
   assert.ok(place('wallframe', i, j, { edge: 2, level: 0 }));
   const doubleFrame = place('double_doorframe', i, j, { edge: 3, level: 0 });
   assert.ok(doubleFrame);
-  const doubleDoor = place('door_double', i, j, { edge: 3, level: 0 });
-  assert.ok(doubleDoor && doubleDoor.type === 'door_double', 'двойная дверь входит только в широкий проём');
+  addItem(invOf('p1'), 'door_double', 1);
+  const doorCountBeforePlan = game.builds.length;
+  game.handle('p1', { t: 'place', item: 'door_double', i, j, edge: 3, level: 0, blueprint: true });
+  assert.equal(game.builds.length, doorCountBeforePlan, 'двойную дверь нельзя взять из плана');
+  const doorCountBeforeCraftedPlacement = game.builds.length;
+  game.handle('p1', { t: 'place', item: 'door_double', i, j, edge: 3, level: 0 });
+  const doubleDoor = game.builds.find(b => b.type === 'door_double');
+  assert.ok(doubleDoor && game.builds.length === doorCountBeforeCraftedPlacement + 1,
+    'скрафченная деревянная двойная дверь входит в широкий проём');
+  assert.equal(countItem(invOf('p1'), 'door_double'), 0, 'крафтовая дверь расходуется при установке');
   game.handle('p1', { t: 'door', buildId: doubleDoor.id });
   assert.equal(doubleDoor.open, true, 'двойная дверь открывается общей серверной логикой');
+
+  const ironFrame = place('double_doorframe', f2.i, f2.j, { edge: 2, level: 0 });
+  assert.ok(ironFrame, 'для железной двери нужен отдельный широкий проём');
+  addItem(invOf('p1'), 'door_double_iron', 1);
+  const ironDoorCountBeforePlan = game.builds.length;
+  game.handle('p1', { t: 'place', item: 'door_double_iron', i: f2.i, j: f2.j, edge: 2, level: 0, blueprint: true });
+  assert.equal(game.builds.length, ironDoorCountBeforePlan, 'железная дверь также создаётся только через крафт');
+  game.handle('p1', { t: 'place', item: 'door_double_iron', i: f2.i, j: f2.j, edge: 2, level: 0 });
+  const ironDoor = game.builds.find(b => b.type === 'door_double_iron');
+  assert.ok(ironDoor, 'железная двойная дверь входит в широкий проём');
+  assert.equal(ironDoor.grade, 'metal', 'железная дверь получает металлический уровень');
+  game.handle('p1', { t: 'door', buildId: ironDoor.id });
+  assert.equal(ironDoor.open, true, 'железная дверь использует ту же логику открытия');
 
   for (const [foundation, edges] of [[f1, [0, 1]], [f2, [1, 3]], [f3, [0, 1]]]) {
     for (const edge of edges) assert.ok(place('wall', foundation.i, foundation.j, { edge, level: 0 }));
@@ -1083,7 +1109,9 @@ test('расширенные блоки: рецепты, половинная о
   assert.ok(place('windowframe', f1.i, f1.j, { edge: 1, level: 1 }));
   const singleFrame = place('doorframe', f1.i, f1.j, { edge: 0, level: 1 });
   assert.ok(singleFrame);
-  assert.ok(place('door', f1.i, f1.j, { edge: 0, level: 1 }));
+  addItem(invOf('p1'), 'door', 1);
+  game.handle('p1', { t: 'place', item: 'door', i: f1.i, j: f1.j, edge: 0, level: 1 });
+  assert.ok(game.builds.some(b => b.type === 'door' && b.level === 1));
   assert.ok(place('lowwall', f3.i, f3.j, { edge: 2, level: 0 }));
   assert.ok(place('pillar', f1.i, f1.j, { level: 0 }));
   assert.ok(place('stairs_l', f2.i, f2.j, { level: 0, rotation: 1 }));
@@ -1094,14 +1122,15 @@ test('расширенные блоки: рецепты, половинная о
   assert.ok(triangle, 'треугольник автоматически защёлкивается на соседнем основании');
   assert.equal(triangle.anchorId, f1.id);
   assert.ok(place('wall', triangle.i, triangle.j, { edge: 4, level: 0, rotation: triangle.rotation, foundationId: triangle.id }));
-  assert.ok(place('wall', triangle.i, triangle.j, { edge: 5, level: 0, rotation: triangle.rotation, foundationId: triangle.id }));
+  assert.ok(place('wall', triangle.i, triangle.j, { edge: 6, level: 0, rotation: triangle.rotation, foundationId: triangle.id }));
   const triangleFloor = place('floor_triangle', triangle.i, triangle.j, { level: 1, foundationId: triangle.id });
   assert.ok(triangleFloor, 'треугольное перекрытие совместимо с треугольным фундаментом');
   assert.equal(triangleFloor.foundationId, triangle.id);
-  for (const edge of [4, 5]) {
-    assert.ok(place('wall', triangle.i, triangle.j, {
+  for (const edge of [4, 6]) {
+    const upperWall = place('wall', triangle.i, triangle.j, {
       edge, level: 1, rotation: triangle.rotation, foundationId: triangle.id,
-    }));
+    });
+    assert.ok(upperWall, `верхняя стена на ребре ${edge}: ${lastToast('p1')}`);
   }
   const triangleRoof = place('roof_triangle', triangle.i, triangle.j, {
     level: 2, rotation: 0, foundationId: triangle.id,
@@ -1115,6 +1144,113 @@ test('расширенные блоки: рецепты, половинная о
   assert.equal(game.findBuild(triangle.id), null, 'снос опорного квадрата удаляет защёлкнутый треугольник');
   assert.equal(game.findBuild(triangleFloor.id), null, 'вместе с треугольником удаляются зависимые перекрытия');
   assert.equal(game.findBuild(triangleRoof.id), null, 'каскадный снос доходит до верхней крыши');
+});
+
+test('треугольный пол ставится между треугольной стеной и полустеной', () => {
+  const { game, invOf } = makeGame();
+  const player = game.addPlayer('p1', 'Архитектор');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  addItem(invOf('p1'), 'build_plan', 1);
+  player.selSlot = invOf('p1').findIndex(slot => slot?.id === 'build_plan');
+  const place = (item, x, z, options = {}) => {
+    const before = game.builds.length;
+    game.handle('p1', { t: 'place', item, i: x, j: z, ...options, blueprint: true });
+    return game.builds.length > before ? game.builds.at(-1) : null;
+  };
+
+  const triangle = place('foundation_triangle', i, j, { rotation: 0 });
+  assert.ok(triangle, 'треугольное основание установлено');
+  const fullWall = place('wall', triangle.i, triangle.j, {
+    edge: 4, level: 0, rotation: triangle.rotation, foundationId: triangle.id,
+  });
+  const halfWall = place('halfwall', triangle.i, triangle.j, {
+    edge: 5, level: 0, rotation: triangle.rotation, foundationId: triangle.id,
+  });
+  assert.ok(fullWall && halfWall, 'на двух гранях треугольника стоят разные по высоте стены');
+
+  const floor = place('floor_triangle', triangle.i, triangle.j, {
+    level: 0, halfLevel: 1, rotation: 0, foundationId: triangle.id,
+  });
+  assert.ok(floor, 'треугольный пол проходит проверку на стыке полной стены и полустены');
+  assert.equal(floor.halfLevel, 1);
+  assert.equal(floor.foundationId, triangle.id);
+});
+
+test('стык квадрата и треугольника объединяет стену и поддерживает треугольную крышу на полувысоте', () => {
+  const { game, invOf } = makeGame();
+  const player = game.addPlayer('p1', 'Архитектор стыков');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  addItem(invOf('p1'), 'build_plan', 1);
+  player.selSlot = invOf('p1').findIndex(slot => slot?.id === 'build_plan');
+  const place = (item, x, z, options = {}) => {
+    const before = game.builds.length;
+    game.handle('p1', { t: 'place', item, i: x, j: z, ...options, blueprint: true });
+    return game.builds.length > before ? game.builds.at(-1) : null;
+  };
+
+  const square = place('foundation', i, j);
+  const triangle = place('foundation_triangle', i + 1, j, { rotation: 2 });
+  assert.ok(square && triangle, 'квадрат и защёлкнутый к его восточной грани треугольник установлены');
+  const trianglePose = { x: triangle.x, z: triangle.z, angle: triangle.angle, id: triangle.id };
+  assert.equal(wallKey(i, j, 1), wallKey(triangle.i, triangle.j, 5, 0, triangle.rotation, trianglePose),
+    'квадратная и треугольная стороны стыка имеют общий ключ');
+
+  const squareHalf = place('halfwall', i, j, { edge: 1, level: 0 });
+  assert.ok(squareHalf, 'полустенка ставится на квадратную сторону общего стыка');
+  const duplicate = place('halfwall', triangle.i, triangle.j, {
+    edge: 5, level: 0, rotation: triangle.rotation, foundationId: triangle.id,
+  });
+  assert.equal(duplicate, null, 'вторая стена с треугольной стороны не дублирует ту же грань');
+  const triangleHalf = place('halfwall', triangle.i, triangle.j, {
+    edge: 4, level: 0, rotation: triangle.rotation, foundationId: triangle.id,
+  });
+  assert.ok(triangleHalf, 'вторая опорная полустенка ставится на соседнее ребро треугольника');
+
+  const roof = place('roof_triangle', triangle.i, triangle.j, {
+    level: 0, halfLevel: 1, foundationId: triangle.id,
+  });
+  assert.ok(roof, 'треугольное перекрытие проходит между полустенками через стык двух типов');
+  assert.equal(roof.halfLevel, 1);
+  assert.equal(roof.foundationId, triangle.id);
+  const roofBounds = buildAABBs(roof, triangle.y, [triangle])[0];
+  assert.ok(Math.abs(roofBounds.y1 - (triangle.y + 0.12 + 1.5)) < 1e-6,
+    'треугольный потолок совпадает по высоте с верхом полустенок');
+});
+
+test('дверь ставится в проём на общей грани квадрата и треугольника', () => {
+  const { game, invOf } = makeGame();
+  const player = game.addPlayer('p1', 'Строитель дверей');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  addItem(invOf('p1'), 'build_plan', 1);
+  player.selSlot = invOf('p1').findIndex(slot => slot?.id === 'build_plan');
+  const place = (item, x, z, options = {}) => {
+    const before = game.builds.length;
+    game.handle('p1', { t: 'place', item, i: x, j: z, ...options, blueprint: true });
+    return game.builds.length > before ? game.builds.at(-1) : null;
+  };
+
+  const square = place('foundation', i, j);
+  const triangle = place('foundation_triangle', i + 1, j, { rotation: 2 });
+  assert.ok(square && triangle);
+  const frame = place('double_doorframe', i, j, { edge: 1, level: 0 });
+  assert.ok(frame, 'широкий проём построен со стороны квадратного фундамента');
+
+  addItem(invOf('p1'), 'door_double', 1);
+  game.handle('p1', { t: 'place', item: 'door_double', i: triangle.i, j: triangle.j,
+    edge: 5, level: 0, rotation: triangle.rotation, foundationId: triangle.id });
+  const door = game.builds.find(build => build.type === 'door_double');
+  assert.ok(door, 'сервер находит этот же проём при установке двери со стороны треугольника');
+  assert.equal(door.i, frame.i);
+  assert.equal(door.j, frame.j);
+  assert.equal(door.edge, frame.edge);
+  game.handle('p1', { t: 'door', buildId: door.id });
+  assert.equal(door.open, true, 'установленная на стыке дверь открывается');
 });
 
 test('общие строительные коллизии: рамы, полувысота и наклонные ступени', () => {
@@ -1131,6 +1267,9 @@ test('общие строительные коллизии: рамы, полув
   const doorBoxes = buildAABBs({ type: 'double_doorframe', i: 2, j: 3, edge: 0, level: 0 }, 5);
   assert.equal(doorBoxes.length, 3, 'широкая рама оставляет проём между стойками и перемычкой');
   assert.deepEqual(buildAABBs({ type: 'door_double', i: 2, j: 3, edge: 0, level: 0, open: true }, 5), []);
+  assert.deepEqual(buildAABBs({ type: 'door_double_iron', i: 2, j: 3, edge: 0, level: 0, open: true }, 5), []);
+  assert.equal(buildAABBs({ type: 'door_double_iron', i: 2, j: 3, edge: 0, level: 0 }, 5)[0].x1
+    - buildAABBs({ type: 'door_double_iron', i: 2, j: 3, edge: 0, level: 0 }, 5)[0].x0, 2.5);
 
   const steps = buildAABBs({ type: 'foundation_steps', i: 2, j: 3, foundationId: 'f1', rotation: 0, baseY: 4, targetY: 5.12 },
     foundation.y, [foundation])[0];
