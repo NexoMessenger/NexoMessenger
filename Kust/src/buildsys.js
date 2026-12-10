@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { ITEMS } from '../shared/items.js';
 import {
   CELL, PLACE_RANGE, FOUNDATION_TOP, WALL_H, wallKey, cellCenter, wallTransform, floorTransform, boxTransform, buildAABBs,
-  resolveFoundationPlacement, foundationHeightRange, foundationCanPlace, MAX_SLOPE, FOUNDATION_LIFT_STEP,
-  MAX_FOUNDATION_LIFT, MAX_BUILD_LEVEL, distanceToCell, distanceToWall, normalizeWallPlacement,
+  resolveFoundationPlacement, foundationHeightRange, foundationCanPlace, MAX_SLOPE, MAX_FOUNDATION_POINT_SLOPE,
+  FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT, MAX_BUILD_LEVEL, distanceToCell, distanceToWall, normalizeWallPlacement,
   isFoundationType, triangleFoundationAttachment, triangleFoundationPosition, triangleFoundationYAt,
-  WALL_SUPPORT_TYPES, FLOOR_TYPES, DOOR_TYPES, wallPiecesOverlapAtEdge, wallStartStep, structuralHeightSteps,
+  WALL_SUPPORT_TYPES, FLOOR_TYPES, DOOR_TYPES, doorFrameType, wallSupportsFloorAt,
+  wallPiecesOverlapAtEdge, wallStartStep, structuralHeightSteps,
 } from '../shared/build.js';
 import { slopeAt } from '../shared/worldgen.js';
 
@@ -55,7 +56,7 @@ export class BuildSystem {
     this.liftSteps = 0;
     this.halfLevel = itemId === 'floor_half' ? 1 : 0;
     this._rebuildGhost();
-    this.ui.setBuildActive(itemId, false, 0);
+    this.ui.setBuildActive(itemId, false, 0, isFoundationType(ITEMS[itemId]?.place));
   }
 
   selectPiece(itemId) {
@@ -87,7 +88,7 @@ export class BuildSystem {
 
   adjustFoundationLift(delta) {
     const type = ITEMS[this.itemId]?.place;
-    if (!this.planMode || !isFoundationType(type)) return false;
+    if (!this.active || !isFoundationType(type)) return false;
     if (type === 'foundation_triangle' && this.plan?.attachment) return false;
     if (type === 'foundation' && this.plan
       && resolveFoundationPlacement(this.plan.i, this.plan.j, this.seed, this.world.builds, this.liftSteps).connected) return false;
@@ -157,7 +158,7 @@ export class BuildSystem {
       const key = wallKey(foundation.i, foundation.j, edge, 0, foundation.rotation || 0, pose);
       if (this.world.builds.some(b => WALL_SUPPORT.has(b.type)
         && wallKey(b.i, b.j, b.edge, 0, b.rotation || 0, b.foundationPose) === key
-        && wallStartStep(b) + structuralHeightSteps(b.type) === targetStep)) supports++;
+        && wallSupportsFloorAt(b, targetStep))) supports++;
     }
     return supports >= 2;
   }
@@ -214,7 +215,8 @@ export class BuildSystem {
         let i = Math.floor(point.x / CELL), j = Math.floor(point.z / CELL);
         const c = cellCenter(i, j);
         const rangeOk = distanceToCell(playerPos, i, j) <= PLACE_RANGE;
-        const slopeOk = foundationHeightRange(i, j, this.seed) <= MAX_SLOPE && slopeAt(c.x, c.z, this.seed) <= 1.6;
+        const slopeOk = foundationHeightRange(i, j, this.seed) <= MAX_SLOPE
+          && slopeAt(c.x, c.z, this.seed) <= MAX_FOUNDATION_POINT_SLOPE;
         const placement = resolveFoundationPlacement(i, j, this.seed, this.world.builds, this.liftSteps);
         let trianglePose = null, attachment = null;
         if (type === 'foundation_triangle') {
@@ -232,11 +234,13 @@ export class BuildSystem {
           const targetCenter = cellCenter(i, j);
           const targetRangeOk = distanceToCell(playerPos, i, j) <= PLACE_RANGE;
           const targetSlopeOk = foundationHeightRange(i, j, this.seed) <= MAX_SLOPE
-            && slopeAt(targetCenter.x, targetCenter.z, this.seed) <= 1.6;
+            && slopeAt(targetCenter.x, targetCenter.z, this.seed) <= MAX_FOUNDATION_POINT_SLOPE;
           rotY = trianglePose.angle;
           const candidate = { type, i, j, rotation: triangleRotation, ...trianglePose };
-          const y = (Number.isFinite(attachment?.y) ? attachment.y : triangleFoundationYAt(candidate, this.seed))
-            + (attachment ? 0 : this.liftSteps * FOUNDATION_LIFT_STEP);
+          const terrainY = triangleFoundationYAt(candidate, this.seed);
+          const y = attachment
+            ? Math.max(Number.isFinite(attachment.y) ? attachment.y : terrainY, terrainY)
+            : terrainY + this.liftSteps * FOUNDATION_LIFT_STEP;
           valid = foundationCanPlace(candidate, this.world.builds) && targetRangeOk && targetSlopeOk;
           plan = { item: this.itemId, i, j, lift: attachment ? 0 : this.liftSteps, rotation: triangleRotation };
           if (attachment?.anchorId) plan.attachment = { anchorId: attachment.anchorId, anchorEdge: attachment.anchorEdge };
@@ -305,7 +309,7 @@ export class BuildSystem {
         let i = hb.i, j = hb.j, edge = hb.edge, level = hb.level || 0, halfLevel = 0;
         let rotation = hb.rotation || 0, foundation = null, foundationPose = null;
         if (DOOR_TYPES.has(type)) {
-          const frameType = type === 'door_double' ? 'double_doorframe' : 'doorframe';
+          const frameType = doorFrameType(type);
           if (hb.type === frameType) {
             foundation = this._findFoundation(i, j, hb.foundationId);
             foundationPose = hb.foundationPose || (foundation?.type === 'foundation_triangle'

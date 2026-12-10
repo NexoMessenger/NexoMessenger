@@ -376,8 +376,10 @@ export class UI {
       button.disabled = !!option.disabled;
       button.style.left = `${50 + Math.cos(angle) * radius}%`;
       button.style.top = `${50 + Math.sin(angle) * radius}%`;
-      button.innerHTML = `${radialIconFor(option.icon || option.id)}<span class="radial-label"></span>`;
+      button.innerHTML = `${radialIconFor(option.icon || option.id)}<span class="radial-label"></span>${option.costLabel ? '<span class="radial-cost"></span>' : ''}`;
       button.querySelector('.radial-label').textContent = option.shortLabel || option.label;
+      const costEl = button.querySelector('.radial-cost');
+      if (costEl) costEl.textContent = option.costLabel;
       button.setAttribute('aria-label', [option.label, option.description || option.cost].filter(Boolean).join(', '));
       button.addEventListener('pointerenter', () => this._selectRadialOption(option, index));
       button.addEventListener('focus', () => this._selectRadialOption(option, index));
@@ -404,7 +406,7 @@ export class UI {
       { id: 'foundations', label: 'Основания', icon: 'foundation', description: 'Фундаменты и опоры', pieces: ['foundation', 'foundation_triangle', 'foundation_steps', 'pillar'] },
       { id: 'floors', label: 'Полы и крыши', icon: 'floor', description: 'Перекрытия, рамы и крыши', pieces: ['floor', 'floor_half', 'floor_triangle', 'floorframe', 'roof', 'roof_triangle'] },
       { id: 'walls', label: 'Стены и рамы', icon: 'wall', description: 'Стены, окна и проёмы', pieces: ['wall', 'halfwall', 'lowwall', 'wallframe', 'windowframe'] },
-      { id: 'doors', label: 'Двери', icon: 'door', description: 'Одинарные и двойные проёмы', pieces: ['doorframe', 'double_doorframe', 'door', 'door_double'] },
+      { id: 'doors', label: 'Дверные проёмы', icon: 'doorframe', description: 'Рамы для дверей; сами двери создаются через крафт', pieces: ['doorframe', 'double_doorframe'] },
       { id: 'stairs', label: 'Лестницы', icon: 'stairs_l', description: 'Г- и П-образные лестницы', pieces: ['stairs_l', 'stairs_u'] },
     ];
     const options = groups.map(group => ({
@@ -440,10 +442,9 @@ export class UI {
         },
       },
       doors: {
-        title: 'Двери', pieces: ['doorframe', 'double_doorframe', 'door', 'door_double'],
+        title: 'Дверные проёмы', pieces: ['doorframe', 'double_doorframe'],
         descriptions: {
-          doorframe: 'Одинарный проём под дверь', double_doorframe: 'Широкий проём под двойную дверь',
-          door: 'Одинарная дверь для стандартного проёма', door_double: 'Пара створок для широкого проёма',
+          doorframe: 'Деревянный проём под одинарную дверь', double_doorframe: 'Широкий проём под двойную дверь',
         },
       },
       stairs: {
@@ -479,9 +480,11 @@ export class UI {
         const entries = Object.entries(target.cost || {});
         const affordable = entries.every(([id, count]) => countItem(this.inv, id) >= count);
         const cost = entries.map(([id, count]) => `${count} ${ITEMS[id]?.name || id}`).join(' · ');
+        const compactNames = { wood: 'Дер.', stone: 'Кам.', metal_fragments: 'Мет.', hq_metal: 'ВМК' };
+        const costLabel = entries.map(([id, count]) => `${count} ${compactNames[id] || ITEMS[id]?.name || id}`).join(' + ');
         options.push({
           id: target.id, icon: target.id === 'hqm' ? 'hq_metal' : 'upgrade',
-          label: `Улучшить · ${target.short}`, shortLabel: target.short,
+          label: `Улучшить · ${target.short}`, shortLabel: target.short, costLabel,
           description: affordable ? `Сразу до «${target.label}» · ${cost}` : `Не хватает ресурсов · ${cost}`,
           disabled: !affordable,
           onSelect: () => { this.closeBuildWheel(); this.api.buildUpgrade(build.id, target.id); },
@@ -1029,7 +1032,7 @@ export class UI {
     if (this.buildPlanMode) {
       const grade = document.createElement('span');
       grade.className = 'lift-value';
-      grade.textContent = ['foundation', 'foundation_triangle'].includes(this.buildItem) ? 'Ветки' : 'План';
+      grade.textContent = ['foundation', 'foundation_triangle'].includes(this.buildItem) ? 'Высота' : 'План';
       bar.appendChild(grade);
     } else {
       const count = document.createElement('span');
@@ -1038,12 +1041,12 @@ export class UI {
       bar.appendChild(count);
     }
 
-    if (this.buildPlanMode && ['foundation', 'foundation_triangle'].includes(this.buildItem)) {
+    if (['foundation', 'foundation_triangle'].includes(this.buildItem)) {
       const maxSteps = Math.round(MAX_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP);
       const down = document.createElement('button');
       down.type = 'button'; down.className = 'hud-btn lift-control'; down.textContent = '−';
       down.disabled = !this.buildLiftAllowed || this.buildLiftSteps <= 0;
-      down.title = 'Опустить фундамент';
+      down.title = 'Опустить фундамент (PageDown)';
       down.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.api.buildLift(-1); });
       const value = document.createElement('span');
       value.className = 'lift-value';
@@ -1051,7 +1054,7 @@ export class UI {
       const up = document.createElement('button');
       up.type = 'button'; up.className = 'hud-btn lift-control'; up.textContent = '+';
       up.disabled = !this.buildLiftAllowed || this.buildLiftSteps >= maxSteps;
-      up.title = 'Поднять фундамент';
+      up.title = 'Поднять фундамент (PageUp)';
       up.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.api.buildLift(1); });
       bar.append(down, value, up);
     }

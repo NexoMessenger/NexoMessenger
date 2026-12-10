@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Player } from '../src/player.js';
-import { buildAABBs, buildRampSurface, stairTreadAt } from '../shared/build.js';
+import {
+  buildAABBs, buildRampSurface, pointInPolygon, resolveTriangleFoundationPlacement,
+  stairTreadAt, triangleFoundationAttachment,
+} from '../shared/build.js';
 
 function makePlayerOnRamp(ramp) {
   const world = {
@@ -70,5 +73,54 @@ test('игрок шаг за шагом поднимается по реальн
   assert.ok(player.pos.y > startY + 0.5, 'ступни поднимаются на несколько последовательных подступенков');
   assert.ok(Math.abs(player.pos.y - surface) < 0.04,
     `игрок удерживается на видимой ступени (игрок ${player.pos.y.toFixed(2)} м, ступень ${surface.toFixed(2)} м)`);
+  assert.equal(player.grounded, true);
+});
+
+test('игрок проходит с квадратного фундамента на треугольный через открытую дверь', () => {
+  const square = { id: 'sq', type: 'foundation', i: 0, j: 0, y: 0 };
+  const attachment = triangleFoundationAttachment(1, 0, [square], { x: 4.5, z: 1.5 });
+  assert.ok(attachment, 'треугольник находит общую грань квадратного основания');
+  const triangle = {
+    id: 'tr', type: 'foundation_triangle',
+    ...resolveTriangleFoundationPlacement(1, 0, 2, [square], {
+      anchorId: attachment.anchorId, anchorEdge: attachment.anchorEdge,
+    }),
+    y: square.y,
+  };
+  const frame = { id: 'df', type: 'double_doorframe', i: 0, j: 0, edge: 1, level: 0, foundationId: square.id };
+  const door = { id: 'dd', type: 'door_double', i: 0, j: 0, edge: 1, level: 0,
+    foundationId: square.id, open: true };
+  const builds = [square, triangle, frame, door];
+  const foundations = [square, triangle];
+  const aabbs = builds.flatMap(build => buildAABBs(build, 0, foundations));
+  const world = {
+    props: { spawn: { x: 2.4, y: 0.12, z: 1.5 } },
+    heightAt: () => 0,
+    getCircles: () => [],
+    getAABBs: () => aabbs,
+    groundStructures(x, z) {
+      return aabbs.flatMap(aabb => {
+        if (x < aabb.x0 - 0.06 || x > aabb.x1 + 0.06 || z < aabb.z0 - 0.06 || z > aabb.z1 + 0.06
+          || (aabb.polygon && !pointInPolygon(x, z, aabb.polygon, 0.06))) return [];
+        const top = aabb.kind === 'ramp' ? buildRampSurface(aabb, x, z) : aabb.y1;
+        return Number.isFinite(top) ? [{ top, kind: aabb.kind }] : [];
+      });
+    },
+  };
+  const controls = {
+    consumeLook: () => ({ dx: 0, dy: 0 }),
+    getMove: () => ({ x: 0, y: 1 }),
+    takeJump: () => false,
+    sprint: false,
+  };
+  const player = new Player({ camera: { position: new THREE.Vector3(), rotation: new THREE.Euler() },
+    controls, world, driver: { send() {} } });
+  player.setPose([2.4, 0.12, 1.5], [-Math.PI / 2, 0]);
+  player.grounded = true;
+
+  for (let frame = 0; frame < 30; frame++) player.update(1 / 60);
+
+  assert.ok(player.pos.x > 3.5, `игрок проходит через проём на треугольную плиту (x=${player.pos.x.toFixed(2)})`);
+  assert.ok(Math.abs(player.pos.y - 0.12) < 0.04, 'уровень обеих плит совпадает и игрок не проваливается');
   assert.equal(player.grounded, true);
 });

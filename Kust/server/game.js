@@ -15,7 +15,9 @@ import {
   MAX_SLOPE, PLACE_RANGE, BUILD_ACTION_RANGE, MAX_BUILD_LEVEL, INTERACT_RANGE,
   FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT,
   BUILD_GRADES, buildGradeIndex, canUpgradeGrade, cellCenter, wallKey,
-  foundationHeightRange, foundationCanPlace, foundationPolygon, triangleFoundationYAt,
+  doorFrameType, isIronDoorType, foundationHeightRange, foundationCanPlace, foundationPolygon, triangleFoundationYAt,
+  wallSupportsFloorAt,
+  MAX_FOUNDATION_POINT_SLOPE,
   resolveFoundationPlacement, normalizeFoundationHeights,
   resolveTriangleFoundationPlacement, normalizeTriangleFoundationAttachments, triangleFoundationPosition,
   distanceToCell, distanceToWall, normalizeWallPlacement, isFoundationType, isFoundationBuild,
@@ -30,7 +32,7 @@ const MINE_DMG = 1;
 const WOOD_PER_HIT = 2;
 const STONE_PER_HIT = 2;
 const BERRY_PER_HIT = 2;
-const MINE_MS = 300;          // минимум между ударами (анти-спам)
+const MINE_MS = 700;          // минимум между ударами (анти-спам и более медленная добыча)
 const RESPAWN_MS = 45000;
 const DOWNED_MS = 30000;      // сколько можно ползти до смерти
 const REVIVE_MS = 4000;
@@ -175,7 +177,7 @@ export class Game {
       const key = wallKey(foundation.i, foundation.j, edge, 0, foundation.rotation || 0, pose);
       if (this.builds.some(b => !ignoredIds.has(b.id) && WALL_SUPPORT_TYPES.has(b.type)
         && wallKey(b.i, b.j, b.edge, 0, b.rotation || 0, b.foundationPose) === key
-        && wallStartStep(b) + structuralHeightSteps(b.type) === topStep)) count++;
+        && wallSupportsFloorAt(b, topStep))) count++;
     }
     return count;
   }
@@ -645,7 +647,7 @@ export class Game {
         if (edgeFoundation) foundationId = edgeFoundation.id;
       }
     } else if (isDoor) {
-      const frameType = item.place === 'door_double' ? 'double_doorframe' : 'doorframe';
+      const frameType = doorFrameType(item.place);
       const key = wallKey(i, j, edge, level, rotation, foundationPose, halfLevel);
       const frame = this.builds.find(b => b.type === frameType
         && wallKey(b.i, b.j, b.edge, b.level || 0, b.rotation || 0, b.foundationPose, b.halfLevel || 0) === key);
@@ -657,6 +659,9 @@ export class Game {
     }
 
     const blueprint = msg.blueprint === true;
+    if (blueprint && isDoor) {
+      this.toast(pid, 'Двери устанавливаются из инвентаря после крафта'); return;
+    }
     if (blueprint && item.place === 'box') {
       this.toast(pid, 'Ящик создаётся отдельным рецептом'); return;
     }
@@ -687,7 +692,7 @@ export class Game {
       if (!foundationCanPlace(candidate, this.builds)) { ok = false; why = 'Здесь уже есть фундамент'; }
       else {
         const c = cellCenter(i, j);
-        if (foundationHeightRange(i, j, this.seed) > MAX_SLOPE || slopeAt(c.x, c.z, this.seed) > 1.6) {
+        if (foundationHeightRange(i, j, this.seed) > MAX_SLOPE || slopeAt(c.x, c.z, this.seed) > MAX_FOUNDATION_POINT_SLOPE) {
           ok = false; why = 'Здесь слишком крутой склон';
         }
         const lift = msg.lift === undefined ? 0 : Number(msg.lift);
@@ -696,8 +701,10 @@ export class Game {
           ok = false; why = 'Нельзя так поднять фундамент';
         } else if (item.place === 'foundation_triangle') {
           const anchor = trianglePlacement.anchorId ? this.findBuild(trianglePlacement.anchorId) : null;
+          const terrainY = triangleFoundationYAt(candidate, this.seed)
+            + (anchor ? 0 : lift * FOUNDATION_LIFT_STEP);
           foundationY = anchor && isFoundationBuild(anchor) && Number.isFinite(anchor.y)
-            ? anchor.y : triangleFoundationYAt(candidate, this.seed) + lift * FOUNDATION_LIFT_STEP;
+            ? Math.max(anchor.y, terrainY) : terrainY;
         } else {
           foundationY = resolveFoundationPlacement(i, j, this.seed, this.builds, lift).y;
         }
@@ -741,7 +748,7 @@ export class Game {
         ok = false; why = 'На этой высоте уже есть перекрытие';
       }
     } else if (isDoor) {
-      const frameType = item.place === 'door_double' ? 'double_doorframe' : 'doorframe';
+      const frameType = doorFrameType(item.place);
       const key = wallKey(i, j, edge, level, rotation, foundationPose, halfLevel);
       const frame = this.builds.find(b => b.type === frameType
         && wallKey(b.i, b.j, b.edge, b.level || 0, b.rotation || 0, b.foundationPose, b.halfLevel || 0) === key);
@@ -774,7 +781,8 @@ export class Game {
       p.inv.splice(0, p.inv.length, ...slots);
     }
 
-    const grade = DOOR_TYPES.has(item.place) || item.place === 'box' ? 'wood' : 'twig';
+    const grade = isIronDoorType(item.place) ? 'metal'
+      : DOOR_TYPES.has(item.place) || ['doorframe', 'double_doorframe', 'box'].includes(item.place) ? 'wood' : 'twig';
     const gradeHp = BUILD_GRADES.find(candidate => candidate.id === grade)?.hp;
     const build = {
       id: 'b' + this.nextBuildId++, type: item.place, i, j,
@@ -900,7 +908,7 @@ export class Game {
           }
         }
         if (DOOR_TYPES.has(b.type)) {
-          const frameType = b.type === 'door_double' ? 'double_doorframe' : 'doorframe';
+          const frameType = doorFrameType(b.type);
           const frameKey = wallKey(b.i, b.j, b.edge, b.level || 0, b.rotation || 0, b.foundationPose, b.halfLevel || 0);
           if (!this.builds.some(x => !removed.has(x.id) && x.type === frameType
             && wallKey(x.i, x.j, x.edge, x.level || 0, x.rotation || 0, x.foundationPose, x.halfLevel || 0) === frameKey)) unsupported = true;
@@ -1188,7 +1196,11 @@ export class Game {
           migratedBuilds = true;
         }
         if (UPGRADABLE_BUILD_TYPES.has(b.type) && !BUILD_GRADES.some(g => g.id === b.grade)) {
-          b.grade = DOOR_TYPES.has(b.type) ? 'wood' : 'twig';
+          b.grade = isIronDoorType(b.type) ? 'metal' : DOOR_TYPES.has(b.type) || ['doorframe', 'double_doorframe'].includes(b.type) ? 'wood' : 'twig';
+          migratedBuilds = true;
+        }
+        if (['doorframe', 'double_doorframe'].includes(b.type) && b.grade === 'twig') {
+          b.grade = 'wood';
           migratedBuilds = true;
         }
         if (UPGRADABLE_BUILD_TYPES.has(b.type) && b.grade === 'twig') {
@@ -1246,7 +1258,7 @@ export class Game {
         }
       }
       for (const b of this.builds.filter(x => DOOR_TYPES.has(x.type))) {
-        const frameType = b.type === 'door_double' ? 'double_doorframe' : 'doorframe';
+        const frameType = doorFrameType(b.type);
         const frame = this.builds.find(x => x.type === frameType
           && wallKey(x.i, x.j, x.edge, x.level || 0, x.rotation || 0, x.foundationPose, x.halfLevel || 0)
             === wallKey(b.i, b.j, b.edge, b.level || 0, b.rotation || 0, b.foundationPose, b.halfLevel || 0));

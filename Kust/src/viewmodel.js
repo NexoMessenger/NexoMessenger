@@ -5,52 +5,141 @@ import * as THREE from 'three';
 
 function makeGrainTexture() {
   if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 512;
   const x = c.getContext('2d');
-  const grad = x.createLinearGradient(0, 0, 128, 0);
-  grad.addColorStop(0, '#624027'); grad.addColorStop(.48, '#9a6635'); grad.addColorStop(1, '#704626');
-  x.fillStyle = grad; x.fillRect(0, 0, 128, 256);
-  for (let i = 0; i < 44; i++) {
-    const y = (i * 37) % 256;
-    x.strokeStyle = `rgba(${i % 3 ? '42,24,13' : '226,170,103'},${i % 3 ? .18 : .12})`;
-    x.lineWidth = i % 5 === 0 ? 2 : 1;
-    x.beginPath(); x.moveTo(0, y); x.bezierCurveTo(32, y - 4, 89, y + 5, 128, y + (i % 7) - 3); x.stroke();
+  const grad = x.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0, '#50321f'); grad.addColorStop(.18, '#936034');
+  grad.addColorStop(.48, '#b07b46'); grad.addColorStop(.72, '#80512e'); grad.addColorStop(1, '#5d3a24');
+  x.fillStyle = grad; x.fillRect(0, 0, 256, 512);
+  for (let i = 0; i < 112; i++) {
+    const y = (i * 71) % 512;
+    const drift = Math.sin(i * 1.7) * 12;
+    x.strokeStyle = `rgba(${i % 3 ? '35,20,11' : '238,190,125'},${i % 3 ? .12 + (i % 4) * .025 : .1 + (i % 3) * .025})`;
+    x.lineWidth = i % 9 === 0 ? 2.3 : .7 + (i % 4) * .25;
+    x.beginPath();
+    x.moveTo(0, y);
+    x.bezierCurveTo(56, y - 6 + drift, 182, y + 5 - drift, 256, y + (i % 9) - 4);
+    x.stroke();
   }
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; return tex;
+  for (let i = 0; i < 10; i++) {
+    const px = (i * 83 + 37) % 244 + 6, py = (i * 131 + 53) % 500 + 6;
+    x.strokeStyle = 'rgba(48,28,16,.42)'; x.lineWidth = 1.4;
+    x.beginPath(); x.ellipse(px, py, 10 + (i % 3) * 2, 4 + (i % 2), .1 + i * .13, 0, Math.PI * 2); x.stroke();
+    x.strokeStyle = 'rgba(235,191,128,.25)'; x.lineWidth = .8;
+    x.beginPath(); x.ellipse(px, py, 14 + (i % 3) * 2, 6 + (i % 2), .1 + i * .13, 0, Math.PI * 2); x.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
 }
+function makeWoodEndTexture() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d');
+  const grad = x.createRadialGradient(92, 83, 8, 128, 128, 190);
+  grad.addColorStop(0, '#c7965d'); grad.addColorStop(.5, '#a97543'); grad.addColorStop(1, '#624027');
+  x.fillStyle = grad; x.fillRect(0, 0, 256, 256);
+  for (let ring = 0; ring < 13; ring++) {
+    const radius = 12 + ring * 9;
+    x.strokeStyle = `rgba(${ring % 2 ? '58,34,18' : '226,171,104'},${ring % 2 ? .34 : .2})`;
+    x.lineWidth = ring % 3 === 0 ? 2 : 1;
+    x.beginPath();
+    x.ellipse(128 + Math.sin(ring * .7) * 3, 128 + Math.cos(ring * .9) * 2,
+      radius, radius * (.88 + (ring % 4) * .025), ring * .03, .12, Math.PI * 1.94);
+    x.stroke();
+  }
+  for (let crack = 0; crack < 7; crack++) {
+    const angle = crack * Math.PI * 2 / 7 + .18;
+    const reach = 74 + (crack % 3) * 16;
+    x.strokeStyle = 'rgba(53,31,17,.42)'; x.lineWidth = crack % 2 ? 1.1 : 1.7;
+    x.beginPath();
+    x.moveTo(128 + Math.cos(angle) * 12, 128 + Math.sin(angle) * 12);
+    x.lineTo(128 + Math.cos(angle + .035) * (reach * .57), 128 + Math.sin(angle + .035) * (reach * .57));
+    x.lineTo(128 + Math.cos(angle - .025) * reach, 128 + Math.sin(angle - .025) * reach);
+    x.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
 function makeStoneTexture() {
   if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
   const x = c.getContext('2d');
-  const grad = x.createLinearGradient(12, 8, 115, 122);
-  grad.addColorStop(0, '#b5b6ad'); grad.addColorStop(.5, '#777c79'); grad.addColorStop(1, '#565b5b');
-  x.fillStyle = grad; x.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 320; i++) {
-    const px = (i * 73 + (i * i) % 41) % 128, py = (i * 47 + (i * 13) % 59) % 128;
-    const r = 0.5 + (i % 4) * .38;
-    x.fillStyle = `rgba(${i % 2 ? '30,34,35' : '231,229,215'},${.08 + (i % 5) * .025})`;
+  const grad = x.createLinearGradient(24, 16, 232, 240);
+  grad.addColorStop(0, '#c6c7be'); grad.addColorStop(.28, '#969a96');
+  grad.addColorStop(.58, '#747a79'); grad.addColorStop(1, '#4a5052');
+  x.fillStyle = grad; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1250; i++) {
+    const px = (i * 137 + (i * i) % 149) % 256, py = (i * 83 + (i * 19) % 127) % 256;
+    const r = .6 + (i % 7) * .42;
+    x.fillStyle = `rgba(${i % 2 ? '27,32,34' : '238,236,221'},${.055 + (i % 6) * .018})`;
     x.beginPath(); x.arc(px, py, r, 0, Math.PI * 2); x.fill();
   }
-  x.strokeStyle = 'rgba(38,42,43,.42)'; x.lineWidth = 1.2;
-  x.beginPath(); x.moveTo(27, 22); x.lineTo(41, 39); x.lineTo(37, 54); x.moveTo(88, 65); x.lineTo(76, 79); x.lineTo(83, 99); x.stroke();
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
+  for (let i = 0; i < 18; i++) {
+    const px = (i * 71 + 23) % 220 + 18, py = (i * 113 + 41) % 220 + 18;
+    x.strokeStyle = `rgba(37,42,43,${.2 + (i % 4) * .06})`;
+    x.lineWidth = 1 + (i % 3) * .45;
+    x.beginPath();
+    x.moveTo(px, py);
+    x.lineTo(px + ((i * 17) % 25) - 12, py + 12 + (i % 4) * 5);
+    x.lineTo(px + ((i * 29) % 33) - 16, py + 28 + (i % 5) * 6);
+    x.stroke();
+  }
+  x.strokeStyle = 'rgba(242,242,229,.26)'; x.lineWidth = 1.2;
+  x.beginPath(); x.moveTo(39, 31); x.lineTo(74, 66); x.lineTo(68, 94);
+  x.moveTo(176, 130); x.lineTo(151, 158); x.lineTo(167, 199); x.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function makeMetalTexture() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const x = c.getContext('2d');
+  const grad = x.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0, '#4d5458'); grad.addColorStop(.22, '#a5adb0');
+  grad.addColorStop(.48, '#646d72'); grad.addColorStop(.74, '#b7bec0'); grad.addColorStop(1, '#51595e');
+  x.fillStyle = grad; x.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 5) {
+    x.strokeStyle = `rgba(${y % 2 ? '22,27,30' : '240,245,245'},${y % 2 ? .08 : .1})`;
+    x.lineWidth = y % 4 === 0 ? 1.5 : .7;
+    x.beginPath(); x.moveTo(0, y); x.lineTo(256, y + Math.sin(y * .17) * 2); x.stroke();
+  }
+  for (let i = 0; i < 75; i++) {
+    const px = (i * 67 + 19) % 256, py = (i * 97 + 31) % 256;
+    x.strokeStyle = `rgba(${i % 3 ? '25,30,33' : '219,226,226'},${.12 + (i % 4) * .04})`;
+    x.lineWidth = .7 + (i % 3) * .45;
+    x.beginPath(); x.moveTo(px, py); x.lineTo(px + 3 + i % 11, py + (i % 5) - 2); x.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
 }
 const WOOD_GRAIN = makeGrainTexture();
+const WOOD_END_GRAIN = makeWoodEndTexture();
 const STONE_GRAIN = makeStoneTexture();
+const METAL_GRAIN = makeMetalTexture();
 
 const MAT = {
   wood: new THREE.MeshStandardMaterial({ color: 0xffffff, map: WOOD_GRAIN, roughness: 0.88, flatShading: true }),
   woodDark: new THREE.MeshStandardMaterial({ color: 0xa28a70, map: WOOD_GRAIN, roughness: 0.95, flatShading: true }),
-  woodEnd: new THREE.MeshStandardMaterial({ color: 0xc89b66, roughness: 0.92, flatShading: true }),
+  woodEnd: new THREE.MeshStandardMaterial({ color: 0xffffff, map: WOOD_END_GRAIN, roughness: 0.92, flatShading: true }),
   rope: new THREE.MeshStandardMaterial({ color: 0xb99b70, roughness: 1, flatShading: true }),
   straw: new THREE.MeshStandardMaterial({ color: 0xb99a61, roughness: 1, flatShading: true }),
   torchWood: new THREE.MeshStandardMaterial({ color: 0xffffff, map: WOOD_GRAIN, roughness: 0.96, flatShading: true }),
   torchWrap: new THREE.MeshStandardMaterial({ color: 0x98836a, roughness: 1, flatShading: true }),
   flameOuter: new THREE.MeshStandardMaterial({ color: 0xff812a, emissive: 0xff4b10, emissiveIntensity: 2.2, transparent: true, opacity: .82, roughness: .38, side: THREE.DoubleSide, depthWrite: false }),
   flameInner: new THREE.MeshStandardMaterial({ color: 0xffdf84, emissive: 0xffa52a, emissiveIntensity: 2.8, transparent: true, opacity: .94, roughness: .3, side: THREE.DoubleSide, depthWrite: false }),
-  stone: new THREE.MeshStandardMaterial({ color: 0x9a9a95, roughness: 0.7, flatShading: true }),
+  stone: new THREE.MeshStandardMaterial({ color: 0xffffff, map: STONE_GRAIN, roughness: 0.88, flatShading: true }),
   rockTool: new THREE.MeshStandardMaterial({ color: 0xffffff, map: STONE_GRAIN, roughness: 0.98, flatShading: true }),
-  stoneDark: new THREE.MeshStandardMaterial({ color: 0x777772, roughness: 0.75, flatShading: true }),
+  stoneDark: new THREE.MeshStandardMaterial({ color: 0xb1b3ae, map: STONE_GRAIN, roughness: 0.9, flatShading: true }),
   skin: new THREE.MeshStandardMaterial({ color: 0xe8b98a, roughness: 0.9, flatShading: true }),
   sleeve: new THREE.MeshStandardMaterial({ color: 0x6d5c46, roughness: 1, flatShading: true }),
   sleeveDark: new THREE.MeshStandardMaterial({ color: 0x57483a, roughness: 1, flatShading: true }),
@@ -58,11 +147,11 @@ const MAT = {
   leaf: new THREE.MeshStandardMaterial({ color: 0x3f7a3a, roughness: 0.9, flatShading: true }),
   plank: new THREE.MeshStandardMaterial({ color: 0xa58f70, roughness: 0.95, flatShading: true }),
   plankDark: new THREE.MeshStandardMaterial({ color: 0x60442d, roughness: 0.98, flatShading: true }),
-  gun: new THREE.MeshStandardMaterial({ color: 0x3d4148, roughness: 0.55, metalness: 0.55, flatShading: true }),
-  gunDark: new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.6, metalness: 0.5, flatShading: true }),
-  steel: new THREE.MeshStandardMaterial({ color: 0x9da6a9, roughness: 0.38, metalness: 0.72, flatShading: true }),
-  steelDark: new THREE.MeshStandardMaterial({ color: 0x4a5155, roughness: 0.5, metalness: 0.68, flatShading: true }),
-  hqMetal: new THREE.MeshStandardMaterial({ color: 0xd0d8df, roughness: 0.22, metalness: 0.92, flatShading: true }),
+  gun: new THREE.MeshStandardMaterial({ color: 0xffffff, map: METAL_GRAIN, roughness: 0.55, metalness: 0.55, flatShading: true }),
+  gunDark: new THREE.MeshStandardMaterial({ color: 0x879094, map: METAL_GRAIN, roughness: 0.6, metalness: 0.5, flatShading: true }),
+  steel: new THREE.MeshStandardMaterial({ color: 0xffffff, map: METAL_GRAIN, roughness: 0.38, metalness: 0.72, flatShading: true }),
+  steelDark: new THREE.MeshStandardMaterial({ color: 0x667074, map: METAL_GRAIN, roughness: 0.5, metalness: 0.68, flatShading: true }),
+  hqMetal: new THREE.MeshStandardMaterial({ color: 0xffffff, map: METAL_GRAIN, roughness: 0.22, metalness: 0.92, flatShading: true }),
   brass: new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.4, metalness: 0.7, flatShading: true }),
   sulfur: new THREE.MeshStandardMaterial({ color: 0xd9b64a, roughness: 0.85, flatShading: true }),
   iron: new THREE.MeshStandardMaterial({ color: 0xb06a3a, roughness: 0.85, flatShading: true }),
@@ -74,6 +163,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // предплечье в рукаве + кисть: от края экрана к точке захвата
 function armTo(to, from = [0.5, -0.62, 0.42], sleeve = MAT.sleeve) {
   const g = new THREE.Group();
+  g.userData.handArm = true;
   const a = V(...from), b = V(...to);
   const dir = b.clone().sub(a);
   const len = dir.length();
@@ -339,25 +429,34 @@ function bulletModel() {
 
 function rockToolModel() {
   const g = new THREE.Group();
-  const geo = new THREE.IcosahedronGeometry(0.15, 1);
+  const geo = new THREE.IcosahedronGeometry(.2, 2);
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const rough = .9 + .09 * Math.sin(x * 57 + y * 31 + z * 43);
+    const rough = .88 + .08 * Math.sin(x * 43 + y * 31 + z * 57)
+      + .035 * Math.cos(x * 83 - y * 47 + z * 29);
     p.setXYZ(i, x * rough, y * rough, z * rough);
   }
   geo.computeVertexNormals();
   const body = new THREE.Mesh(geo, MAT.rockTool);
-  body.scale.set(1.16, .82, .92);
-  body.rotation.set(.14, .3, -.16);
+  body.scale.set(1.12, .88, .98);
+  body.rotation.set(.16, .28, -.12);
+  body.castShadow = true; body.receiveShadow = true;
   g.add(body);
-  const flake = new THREE.Mesh(new THREE.DodecahedronGeometry(.047, 0), MAT.stone);
-  flake.position.set(.075, .078, .055); flake.scale.set(1.1, .58, .8); g.add(flake);
-  const darkChip = new THREE.Mesh(new THREE.DodecahedronGeometry(.033, 0), MAT.stoneDark);
-  darkChip.position.set(-.09, -.045, .05); g.add(darkChip);
-  g.add(armTo([0, -.055, .025], [.5, -.62, .42]));
-  g.rotation.z = -.12;
+  const lightFlake = new THREE.Mesh(new THREE.DodecahedronGeometry(.055, 0), MAT.stone);
+  lightFlake.position.set(.105, .105, .105); lightFlake.scale.set(1.1, .6, .7); g.add(lightFlake);
+  const darkChip = new THREE.Mesh(new THREE.DodecahedronGeometry(.046, 0), MAT.stoneDark);
+  darkChip.position.set(-.13, -.075, .11); darkChip.scale.set(1.2, .7, .9); g.add(darkChip);
+  const edgeChip = new THREE.Mesh(new THREE.TetrahedronGeometry(.04, 0), MAT.stoneDark);
+  edgeChip.position.set(.015, -.16, -.07); edgeChip.rotation.set(.5, .3, .2); g.add(edgeChip);
+  // Стартовый камень не зажат в одной руке: обе ладони поддерживают его снизу.
+  g.add(
+    armTo([-.12, -.055, .08], [-.58, -.48, .42], MAT.sleeveDark),
+    armTo([.12, -.055, .08], [.58, -.48, .42], MAT.sleeve),
+  );
+  g.rotation.z = -.08;
   g.position.set(-.035, -.015, -.015);
+  g.userData.twoHanded = true;
   return g;
 }
 
@@ -647,16 +746,45 @@ function doubleDoorframeModel() {
   return addHeldArm(g, [0, -.12, .02]);
 }
 
-function doubleDoorModel() {
+function doubleDoorModel(iron = false) {
   const g = new THREE.Group();
-  for (const x of [-.09, .09]) {
-    addBox(g, MAT.plank, [.16, .4, .06], [x, 0, 0]);
-    addBox(g, MAT.woodDark, [.17, .045, .075], [x, .17, .035]);
-    addBox(g, MAT.woodDark, [.17, .045, .075], [x, -.17, .035]);
+  for (const leafX of [-.095, .095]) {
+    const face = iron ? MAT.gunDark : MAT.woodDark;
+    const panel = iron ? MAT.gun : MAT.plank;
+    addBox(g, face, [.19, .43, .075], [leafX, 0, 0]);
+    if (iron) {
+      for (const ribX of [-.06, -.02, .02, .06]) {
+        addBox(g, MAT.steelDark, [.018, .39, .035], [leafX + ribX, 0, .05]);
+      }
+      for (const y of [-.15, 0, .15]) addBox(g, MAT.steel, [.19, .035, .09], [leafX, y, .055]);
+      for (const y of [-.16, .16]) for (const x of [-.065, .065]) {
+        const rivet = new THREE.Mesh(new THREE.SphereGeometry(.012, 6, 5), MAT.hqMetal);
+        rivet.position.set(leafX + x, y, .105); g.add(rivet);
+      }
+    } else {
+      for (let plank = 0; plank < 4; plank++) {
+        const px = leafX + (plank - 1.5) * .043;
+        addBox(g, panel, [.039, .385, .025], [px, 0, .047]);
+      }
+      for (const stileX of [-.078, .078]) addBox(g, MAT.woodDark, [.025, .42, .05], [leafX + stileX, 0, .07]);
+      for (const y of [-.18, 0, .18]) addBox(g, MAT.woodDark, [.19, .04, .055], [leafX, y, .07]);
+      const direction = leafX < 0 ? 1 : -1;
+      const dx = direction * .115, dy = .24, length = Math.hypot(dx, dy);
+      const brace = addBox(g, MAT.woodDark, [length, .025, .055], [leafX + dx / 2, -dy / 2, .085]);
+      brace.rotation.z = Math.atan2(dy, dx);
+    }
   }
-  for (const x of [-.015, .015]) {
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(.022, 7, 5), MAT.brass);
-    knob.position.set(x, 0, .045); g.add(knob);
+  if (iron) {
+    addBox(g, MAT.gunDark, [.05, .16, .08], [0, 0, .085]);
+    for (const x of [-.018, .018]) {
+      const handle = new THREE.Mesh(new THREE.SphereGeometry(.018, 7, 5), MAT.steel);
+      handle.position.set(x, 0, .14); g.add(handle);
+    }
+  } else {
+    for (const x of [-.018, .018]) {
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(.022, 7, 5), MAT.brass);
+      knob.position.set(x, 0, .105); g.add(knob);
+    }
   }
   return addHeldArm(g, [0, -.1, .02]);
 }
@@ -712,7 +840,8 @@ const MODELS = {
   double_doorframe: doubleDoorframeModel,
   windowframe: windowframeModel,
   door: doorItemModel,
-  door_double: doubleDoorModel,
+  door_double: () => doubleDoorModel(false),
+  door_double_iron: () => doubleDoorModel(true),
   stairs_l: () => stairItemModel(false),
   stairs_u: () => stairItemModel(true),
   box: boxItemModel,
@@ -729,8 +858,8 @@ export function createItemModel(id) {
 export class ViewModel {
   constructor(camera) {
     this.group = new THREE.Group();
-    this.group.position.set(0.32, -0.33, -0.62);
-    this.group.scale.setScalar(0.95);
+    this.group.position.set(0.18, -0.05, -0.75);
+    this.group.scale.setScalar(0.72);
     camera.add(this.group);
     this.holder = new THREE.Group();
     this.group.add(this.holder);
@@ -743,7 +872,13 @@ export class ViewModel {
     if (id === this.curId) return;
     this.curId = id;
     this.holder.clear();
-    this.holder.add(createItemModel(id));
+    const model = createItemModel(id);
+    if (id === 'rock') {
+      // Компенсируем смещение правой руки: крупный камень остаётся по центру экрана.
+      model.position.add(new THREE.Vector3(-0.25, 0.16, 0));
+      model.scale.multiplyScalar(1.08);
+    }
+    this.holder.add(model);
   }
 
   swing() { this.swingT = 0; }
@@ -762,7 +897,7 @@ export class ViewModel {
       this.holder.position.set(0, 0, 0);
     }
     // лёгкое покачивание при ходьбе/простое
-    this.group.position.y = -0.35 + Math.sin(time * 1.6) * 0.006;
+    this.group.position.y = -0.27 + Math.sin(time * 1.6) * 0.006;
     this.group.rotation.z = Math.sin(time * 0.9) * 0.012;
     if (this.curId === 'torch') {
       const model = this.holder.children[0];
