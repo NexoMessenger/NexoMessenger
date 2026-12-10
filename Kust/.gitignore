@@ -1,0 +1,8 @@
+node_modules/
+dist/
+server/data/
+android/
+*.log
+.DS_Store
+tests/.tmp-data*/
+tests/.arena-preview-data/

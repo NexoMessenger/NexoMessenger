@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "Kust — выживание на острове",
+  "short_name": "Kust",
+  "description": "Островное выживание: собирай ресурсы и строй укрытие.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#14181c",
+  "theme_color": "#14181c",
+  "icons": [
+    {
+      "src": "./kust-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,832 @@
+// Сквозные тесты Kust в реальном браузере (WebGL): офлайн-игрок, инвентарь,
+// зелёный круг переноса, крафт, строительство, двое игроков по сети, сохранение.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { launch, shot } from './helpers/browser.mjs';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const OFFLINE_BASE = process.env.OFFLINE_BASE || 'http://127.0.0.1:8090';
+const ONLINE_PORT = 8300 + (Date.now() % 400); // случайный порт, чтобы не наткнуться на «забытый» процесс
+const ONLINE_BASE = `http://127.0.0.1:${ONLINE_PORT}`;
+const DATA_DIR = path.join(ROOT, 'tests', '.tmp-data-' + Date.now());
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function tapTouch(page, selector) {
+  const point = await page.$eval(selector, (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await page.touchscreen.tap(point.x, point.y);
+}
+let failures = 0;
+function check(cond, name) {
+  if (cond) console.log('  ok -', name);
+  else { console.log('  FAIL -', name); failures++; }
+}
+
+async function waitEval(page, fn, arg, timeout = 8000, step = 120) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeout) {
+    try {
+      const v = await page.evaluate(fn, arg);
+      if (v) return v;
+    } catch {}
+    await sleep(step);
+  }
+  return null;
+}
+
+async function startServer(port, dataDir) {
+  const child = spawn('node', ['server/index.js'], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(port), KUST_DATA_DIR: dataDir },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout.on('data', d => process.stdout.write('[srv] ' + d));
+  child.stderr.on('data', d => process.stderr.write('[srv!] ' + d));
+  for (let i = 0; i < 50; i++) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/`);
+      if (r.ok) return child;
+    } catch {}
+    await sleep(100);
+  }
+  throw new Error('server did not start');
+}
+
+async function stopServer(child) {
+  if (!child) return;
+  child.kill('SIGTERM');
+  await sleep(600);
+  try { child.kill('SIGKILL'); } catch {}
+}
+
+async function invDump(page, label) {
+  const s = await page.evaluate(() => {
+    const o = document.getElementById('inv-overlay');
+    return {
+      cls: o.className,
+      disp: getComputedStyle(o).display,
+      box: document.getElementById('box-section').className,
+      grid: document.getElementById('inv-grid').children.length,
+    };
+  }).catch(e => ({ err: e.message }));
+  console.log('  [inv]', label, JSON.stringify(s));
+}
+
+async function menuDump(page, label) {
+  const s = await page.evaluate(() => {
+    const m = document.getElementById('menu-overlay');
+    return {
+      cls: m.className,
+      disp: getComputedStyle(m).display,
+      playing: window.__KUST__ ? window.__KUST__.state.playing : 'no-hook',
+      hudCls: document.getElementById('hud').className,
+    };
+  }).catch(e => ({ err: e.message }));
+  console.log('  [menu]', label, JSON.stringify(s));
+}
+
+async function startOffline(page, name) {
+  await page.evaluate((n) => {
+    localStorage.clear();
+    localStorage.setItem('kust_name', n);
+    document.getElementById('inp-name').value = n;
+  }, name);
+  await tapTouch(page, '#btn-offline');
+  const ok = await waitEval(page, () => {
+    const s = window.__KUST__ && window.__KUST__.state;
+    return s && s.playing && s.kind === 'local';
+  });
+  if (!ok) throw new Error('offline start failed');
+  await sleep(800);
+  await menuDump(page, 'after-start');
+}
+
+async function holdMouse(page, selector, ms, ringShotAt = null, ringName = null) {
+  const box = await page.$eval(selector, el => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height };
+  });
+  const under = await page.evaluate(([x, y]) => {
+    const el = document.elementFromPoint(x, y);
+    return el ? (el.tagName + '#' + (el.id || '') + '.' + (el.className || '') + ' slotIdx=' + (el.closest('.slot') ? el.closest('.slot').dataset.idx : 'none')) : 'null';
+  }, [box.x, box.y]).catch(e => 'err:' + e.message);
+  console.log(`  [hold] ${selector} bbox=(${box.x.toFixed(0)},${box.y.toFixed(0)},${box.w.toFixed(0)}x${box.h.toFixed(0)}) under=${under}`);
+  await page.mouse.move(box.x, box.y);
+  await page.mouse.down();
+  try {
+    if (ringShotAt !== null) {
+      await sleep(ringShotAt);
+      if (ringName) await shot(page, ringName);
+    }
+    const rest = ms - (ringShotAt || 0);
+    if (rest > 0) await sleep(rest);
+    // держим, пока кольцо не завершится: кадровые просадки (SwiftShader)
+    // не должны отменять перенос — mouse.up до конца кольца его убивает
+    const deadline = Date.now() + 4000;
+    while (Date.now() < deadline) {
+      const alive = await page.evaluate((sel) => {
+        const el = document.querySelector(sel);
+        return !!(el && el.querySelector('.ring'));
+      }, selector).catch(() => false);
+      if (!alive) break;
+      await sleep(200);
+    }
+  } finally {
+    await page.mouse.up();
+  }
+}
+
+function invCount(state, id) {
+  return (state.inv || []).reduce((a, s) => a + (s && s.id === id ? s.count : 0), 0);
+}
+
+// ============================================================
+async function offlineSuite() {
+  console.log('\n=== ОФЛАЙН-РЕЖИМ ===');
+  const { browser, page } = await launch({ url: OFFLINE_BASE });
+  try {
+    await page.waitForSelector('#btn-offline', { timeout: 10000 });
+    const fullscreenUi = await page.evaluate(async () => {
+      const link = document.querySelector('link[rel="manifest"]');
+      const manifest = link ? await fetch(link.href).then(r => r.json()).catch(() => null) : null;
+      return {
+        menuButton: !!document.querySelector('#btn-fullscreen-menu[data-fullscreen-toggle]'),
+        gameButton: !!document.querySelector('#btn-fullscreen-hud[data-fullscreen-toggle]'),
+        manifestOrientation: manifest?.orientation || null,
+        manifestDisplay: manifest?.display || null,
+      };
+    });
+    check(fullscreenUi.menuButton && fullscreenUi.gameButton
+      && fullscreenUi.manifestOrientation === 'landscape' && fullscreenUi.manifestDisplay === 'fullscreen',
+      'полноэкранный переключатель есть в меню и HUD, PWA настроено на landscape');
+    const menuTouch = await page.evaluate(() => getComputedStyle(document.body).touchAction === 'pan-y');
+    check(menuTouch, 'в стартовом меню касания не заблокированы игровым слоем');
+    await tapTouch(page, '.menu-nav-btn[data-menu-target="servers"]');
+    await sleep(80);
+    const serversActive = await page.$eval('.menu-nav-btn[data-menu-target="servers"]', el => el.classList.contains('active'));
+    check(serversActive, 'пункт «Серверы» реагирует на сенсорный тап');
+    await startOffline(page, 'Тестер');
+    check(true, 'игра запустилась офлайн');
+    const starter = await page.evaluate(() => window.__KUST__.state.inv);
+    check(invCount({ inv: starter }, 'rock') === 1 && invCount({ inv: starter }, 'torch') === 1, 'в первом инвентаре есть один камень и один факел');
+    const torchSlot = starter.findIndex(s => s && s.id === 'torch');
+    await page.evaluate(i => window.__KUST__.select(i), torchSlot);
+    await sleep(100);
+    const torchInfo = await page.evaluate(() => {
+      const K = window.__KUST__;
+      const model = K.viewModel().holder.children[0];
+      let meshes = 0;
+      model.traverse(o => { if (o.isMesh) meshes++; });
+      const light = model.userData.torchLight;
+      return {
+        meshes,
+        pointLight: !!light?.isPointLight,
+        intensity: light?.intensity || 0,
+        inScene: !!light && K.scene().getObjectById(light.id) === light,
+      };
+    });
+    check(torchInfo.meshes >= 8, `у факела есть собственная модель (${torchInfo.meshes} мешей)`);
+    check(torchInfo.pointLight && torchInfo.intensity > 0 && torchInfo.inScene, 'факел держит включённый PointLight в сцене');
+    await page.evaluate(() => window.__KUST__.select(0)); // камень остаётся основным инструментом
+    await shot(page, '10-offline-start.png');
+
+    // --- добыча ---
+    const tree = await page.evaluate(() => {
+      const w = window.__KUST__.world();
+      const sp = w.props.spawn;
+      return w.props.trees
+        .filter(t => Math.hypot(t.x - sp.x, t.z - sp.z) < 40)
+        .sort((a, b) => Math.hypot(a.x - sp.x, a.z - sp.z) - Math.hypot(b.x - sp.x, b.z - sp.z))[0];
+    });
+    await page.evaluate((t) => {
+      const K = window.__KUST__;
+      K.teleport(t.x + 3, t.z + 3);
+      K.aimAtNode(t.id);
+    }, tree);
+    await sleep(300);
+    // Сначала два точечных удара, пока дерево ещё целое: проверяем саму декаль и перенос.
+    await page.evaluate(id => window.__KUST__.mine(id), tree.id);
+    await sleep(120);
+    const markBefore = await page.evaluate((id) => {
+      const rec = window.__KUST__.world().marks.get(id);
+      const a = rec?.mesh.geometry?.attributes?.position;
+      if (!rec || !a || a.count < 3) return null;
+      let x = 0, y = 0, z = 0;
+      for (let i = 0; i < a.count; i++) { x += a.getX(i); y += a.getY(i); z += a.getZ(i); }
+      return { kind: rec.kind, visible: rec.mesh.visible, count: a.count, center: [x / a.count, y / a.count, z / a.count] };
+    }, tree.id);
+    check(!!markBefore && markBefore.kind === 'tree' && markBefore.visible, 'крестик нарисован декалью на стволе');
+    await sleep(400);
+    await page.evaluate(id => window.__KUST__.mine(id), tree.id);
+    await sleep(150);
+    const markAfter = await page.evaluate((id) => {
+      const rec = window.__KUST__.world().marks.get(id);
+      const a = rec?.mesh.geometry?.attributes?.position;
+      if (!rec || !a || a.count < 3) return null;
+      let x = 0, y = 0, z = 0;
+      for (let i = 0; i < a.count; i++) { x += a.getX(i); y += a.getY(i); z += a.getZ(i); }
+      return [x / a.count, y / a.count, z / a.count];
+    }, tree.id);
+    const markShift = markBefore && markAfter ? Math.hypot(markAfter[0] - markBefore.center[0], markAfter[1] - markBefore.center[1], markAfter[2] - markBefore.center[2]) : 0;
+    check(markShift > 0.04, `метка дерева перемещается после удара (${markShift.toFixed(2)} м)`);
+
+    await holdMouse(page, '#btn-action', 1600, 300, '11-mining-ring.png');
+    await sleep(400);
+    let st = await page.evaluate(() => window.__KUST__.state);
+    check(invCount(st, 'wood') >= 2, `добыто дерева: ${invCount(st, 'wood')}`);
+    check(!st.gone.includes(tree.id) || invCount(st, 'wood') >= 20, 'дерево реагирует на удары');
+
+    // И такая же проекция нужна для золотой искры на скале.
+    const rock = await page.evaluate(() => {
+      const w = window.__KUST__.world(), sp = w.props.spawn;
+      return w.props.rocks.filter(r => !w.nodesGone.has(r.id))
+        .sort((a, b) => Math.hypot(a.x - sp.x, a.z - sp.z) - Math.hypot(b.x - sp.x, b.z - sp.z))[0];
+    });
+    await page.evaluate(r => {
+      const K = window.__KUST__;
+      K.teleport(r.x + 3, r.z + 3);
+      K.aimAtNode(r.id);
+    }, rock);
+    await sleep(300);
+    await page.evaluate(id => window.__KUST__.mine(id), rock.id);
+    await sleep(150);
+    const rockMark = await page.evaluate((id) => {
+      const rec = window.__KUST__.world().marks.get(id);
+      const a = rec?.mesh.geometry?.attributes?.position;
+      if (!rec || !a || a.count < 3) return null;
+      let x = 0, y = 0, z = 0;
+      for (let i = 0; i < a.count; i++) { x += a.getX(i); y += a.getY(i); z += a.getZ(i); }
+      return { kind: rec.kind, visible: rec.mesh.visible, count: a.count, center: [x / a.count, y / a.count, z / a.count] };
+    }, rock.id);
+    check(!!rockMark && rockMark.kind === 'rock' && rockMark.visible, 'искра нанесена декалью на поверхность камня');
+    await sleep(400);
+    await page.evaluate(id => window.__KUST__.mine(id), rock.id);
+    await sleep(150);
+    const rockMarkAfter = await page.evaluate((id) => {
+      const rec = window.__KUST__.world().marks.get(id), a = rec?.mesh.geometry?.attributes?.position;
+      if (!rec || !a || a.count < 3) return null;
+      let x = 0, y = 0, z = 0;
+      for (let i = 0; i < a.count; i++) { x += a.getX(i); y += a.getY(i); z += a.getZ(i); }
+      return [x / a.count, y / a.count, z / a.count];
+    }, rock.id);
+    const rockShift = rockMark && rockMarkAfter ? Math.hypot(rockMarkAfter[0] - rockMark.center[0], rockMarkAfter[1] - rockMark.center[1], rockMarkAfter[2] - rockMark.center[2]) : 0;
+    check(rockShift > 0.04, `искра на камне перемещается после удара (${rockShift.toFixed(2)} м)`);
+
+    // --- открыть инвентарь, скрафтить фундамент ---
+    await page.evaluate(() => window.__KUST__.give('wood', 60));
+    await page.keyboard.press('KeyI');
+    await sleep(300);
+    const invOpen = await page.$eval('#inv-overlay', el => !el.classList.contains('hidden'));
+    check(invOpen, 'инвентарь открывается (KeyI)');
+    await shot(page, '12-inventory.png');
+
+    await page.evaluate(() => {
+      document.querySelector('.tab[data-tab="craft"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    });
+    await sleep(200);
+    await shot(page, '13-craft.png');
+    await page.evaluate(() => {
+      const row = [...document.querySelectorAll('#craft-section .craft-row')]
+        .find(x => x.querySelector('.cr-name')?.textContent.includes('Фундамент'));
+      const button = row?.querySelector('button');
+      if (button && !button.disabled) button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    });
+    await sleep(400);
+    st = await page.evaluate(() => window.__KUST__.state);
+    check(invCount(st, 'foundation') >= 1, `крафт: фундамент есть (${invCount(st, 'foundation')})`);
+    await menuDump(page, 'after-craft');
+
+    // вернуться к сетке инвентаря
+    await page.evaluate(() => {
+      document.querySelector('.tab[data-tab="inv"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    });
+    await sleep(200);
+
+    // --- поставить фундамент (на ровном месте у спавна) ---
+    await page.keyboard.press('Escape'); // закрыть инвентарь
+    await sleep(200);
+    const cell = await page.evaluate(() => {
+      const K = window.__KUST__;
+      const sp = K.world().props.spawn;
+      K.teleport(sp.x, sp.z);
+      return { i: Math.floor(sp.x / 3), j: Math.floor(sp.z / 3) };
+    });
+    await sleep(300); // ждём, пока позиция дойдёт до логики (move ~10 Гц)
+    await page.evaluate((c) => window.__KUST__.place('foundation', c.i, c.j), cell);
+    await sleep(400);
+    st = await page.evaluate(() => window.__KUST__.state);
+    const dbg1 = await page.$$eval('.toast', els => els.map(e => e.textContent));
+    const invDbg = st.inv.filter(Boolean).map(s => `${s.id}x${s.count}`);
+    console.log('  debug place:', JSON.stringify({ builds: st.builds, playing: st.playing, toasts: dbg1, inv: invDbg }));
+    check(st.builds.some(b => b.type === 'foundation'), 'фундамент установлен');
+    await menuDump(page, 'after-place');
+    await shot(page, '14-foundation.png');
+
+    // призрак строительства (UI)
+    await page.evaluate(() => {
+      document.getElementById('btn-build').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    });
+    await sleep(400);
+    await shot(page, '15-build-ghost.png');
+    const hint = await page.$eval('#hint', el => el.textContent);
+    check(true, `подсказка строительства: "${hint}"`);
+    await page.evaluate(() => {
+      document.getElementById('btn-build').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    });
+    await sleep(200);
+
+    // --- ящик: сначала скрафтить (25 дерева), потом поставить на фундамент ---
+    await page.evaluate(() => window.__KUST__.craft('r_box'));
+    await sleep(300);
+    st = await page.evaluate(() => window.__KUST__.state);
+    check(invCount(st, 'box') >= 1, `ящик скрафчен (${invCount(st, 'box')})`);
+    await page.evaluate((c) => window.__KUST__.place('box', c.i, c.j), cell);
+    await sleep(400);
+    st = await page.evaluate(() => window.__KUST__.state);
+    const box = st.builds.find(b => b.type === 'box');
+    if (!box) {
+      const dbg2 = await page.$$eval('.toast', els => els.map(e => e.textContent));
+      console.log('  debug box:', JSON.stringify({ toasts: dbg2, inv: st.inv.filter(Boolean) }));
+    }
+    check(!!box, 'ящик установлен');
+    if (!box) throw new Error('ящик не установился — дальше тесты бессмысленны');
+    await page.evaluate((id) => window.__KUST__.openBox(id), box.id);
+    await sleep(400);
+    const boxOpen = await page.$eval('#box-section', el => !el.classList.contains('hidden'));
+    check(boxOpen, 'панель ящика открыта');
+    await invDump(page, 'after-openBox');
+
+    // --- ЗЕЛЁНЫЙ КРУГ: удержание слота с деревом → перенос в ящик ---
+    const woodSlot = await page.evaluate(() => {
+      const s = window.__KUST__.state;
+      return s.inv.findIndex(x => x && x.id === 'wood');
+    });
+    check(woodSlot >= 0, `слот с деревом найден (#${woodSlot})`);
+    await invDump(page, 'before-hold');
+    await holdMouse(page, `#inv-grid .slot[data-idx="${woodSlot}"]`, 900, 350, '16-hold-ring-green.png');
+    await sleep(600);
+    st = await page.evaluate(() => window.__KUST__.state);
+    const boxNow = await page.evaluate(() => window.__KUST__.boxSlots());
+    const boxWood = (boxNow || []).reduce((a, s) => a + (s && s.id === 'wood' ? s.count : 0), 0);
+    check(boxWood > 0, `дерево перенесено в ящик (${boxWood})`);
+    check(invCount(st, 'wood') < 60 + 20, `дерева в инвентаре убавилось (${invCount(st, 'wood')})`);
+    await shot(page, '17-box-open.png');
+
+    // --- очередь: два удержания по разным предметам переносятся по очереди ---
+    await page.evaluate(() => {
+      window.__KUST__.give('foundation', 2);
+      window.__KUST__.give('stone', 100);
+    });
+    await sleep(300);
+    const stoneSlot = await page.evaluate(() => {
+      const s = window.__KUST__.state;
+      return s.inv.findIndex(x => x && x.id === 'stone');
+    });
+    const foundSlot = await page.evaluate(() => {
+      const s = window.__KUST__.state;
+      return s.inv.findIndex(x => x && x.id === 'foundation');
+    });
+    if (stoneSlot >= 0 && foundSlot >= 0) {
+      // удержание должно ПРЕВЫСИТЬ время кольца (550мс) с большим запасом:
+      // mouseup до завершения кольца отменяет перенос (известная гонка)
+      await holdMouse(page, `#inv-grid .slot[data-idx="${foundSlot}"]`, 1100);
+      await holdMouse(page, `#inv-grid .slot[data-idx="${stoneSlot}"]`, 1600, 300, '18-queue.png');
+      await sleep(900);
+      const box2 = await page.evaluate(() => window.__KUST__.boxSlots() || []);
+      const hasStone = (box2 || []).some(s => s && s.id === 'stone');
+      const hasFound = (box2 || []).some(s => s && s.id === 'foundation');
+      check(hasStone && hasFound, 'оба предмета ушли по очереди (фундамент и камень)');
+    } else {
+      check(false, `нашли слоты для очереди (stone=${stoneSlot}, foundation=${foundSlot})`);
+    }
+
+    // --- перетаскивание: камень из ящика обратно в инвентарь ---
+    const boxStoneIdx = await page.evaluate(() => {
+      const b = window.__KUST__.boxSlots();
+      return b.findIndex(s => s && s.id === 'stone');
+    });
+    const invEmptyIdx = await page.evaluate(() => {
+      const s = window.__KUST__.state;
+      return s.inv.findIndex(x => !x);
+    });
+    if (boxStoneIdx >= 0 && invEmptyIdx >= 0) {
+      const from = await page.$eval(`#box-grid .slot[data-idx="${boxStoneIdx}"]`, el => {
+        const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      });
+      const to = await page.$eval(`#inv-grid .slot[data-idx="${invEmptyIdx}"]`, el => {
+        const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      });
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 8 });
+      await page.mouse.up();
+      await sleep(500);
+      const box3 = await page.evaluate(() => window.__KUST__.boxSlots());
+      const stillInBox = (box3 || []).some(s => s && s.id === 'stone');
+      const st3 = await page.evaluate(() => window.__KUST__.state);
+      check(!stillInBox && invCount(st3, 'stone') > 0, 'перетаскивание ящик → инвентарь работает');
+      await shot(page, '19-drag.png');
+    } else {
+      check(false, 'нашли слоты для перетаскивания');
+    }
+
+    // --- нет места: сначала убираем дерево из инвентаря в ящик ---
+    for (let g = 0; g < 6; g++) {
+      const ws = await page.evaluate(() => window.__KUST__.state.inv.findIndex(x => x && x.id === 'wood'));
+      if (ws < 0) break;
+      await holdMouse(page, `#inv-grid .slot[data-idx="${ws}"]`, 800);
+      await sleep(450);
+    }
+    // забиваем инвентарь камнем до отказа
+    await page.evaluate(() => window.__KUST__.give('stone', 24 * 1000));
+    await sleep(300);
+    const invFull = await page.evaluate(() => window.__KUST__.state.inv.every(s => !!s));
+    check(invFull, 'инвентарь полностью забит');
+    const boxWoodIdx = await page.evaluate(() => {
+      const b = window.__KUST__.boxSlots();
+      return b.findIndex(s => s && s.id === 'wood');
+    });
+    if (boxWoodIdx >= 0) {
+      const boxWoodBefore = await page.evaluate(() => {
+        const b = window.__KUST__.boxSlots();
+        return b.reduce((a, s) => a + (s && s.id === 'wood' ? s.count : 0), 0);
+      });
+      // удержание + ЧТЕНИЕ тоста до того, как он успеет «протухнуть» (скриншот в headless долгий)
+      const boxBbox = await page.$eval(`#box-grid .slot[data-idx="${boxWoodIdx}"]`, el => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      });
+      await page.mouse.move(boxBbox.x, boxBbox.y);
+      await page.mouse.down();
+      // ждём и читаем тост с опросом: кольцо550мс + возможная кадровая просадка;
+      // тост живёт2800мс — успеваем прочитать
+      let toastText = '';
+      const tStart = Date.now();
+      while (Date.now() - tStart < 3200) {
+        await sleep(300);
+        toastText = await page.$$eval('.toast', els => els.map(e => e.textContent).join(' | '));
+        if (/Нет места/.test(toastText)) break;
+      }
+      await shot(page, '20-no-space-toast.png');
+      await page.mouse.up();
+      await sleep(200);
+      const boxWoodAfter = await page.evaluate(() => {
+        const b = window.__KUST__.boxSlots();
+        return b ? b.reduce((a, s) => a + (s && s.id === 'wood' ? s.count : 0), 0) : -1;
+      });
+      check(boxWoodAfter === boxWoodBefore, `при полном инвентаре дерево НЕ исчезло (${boxWoodAfter})`);
+      check(/Нет места/.test(toastText), `показано сообщение «Нет места» (toast: "${toastText}")`);
+      await shot(page, '21-toast-nospace.png');
+    } else {
+      check(false, 'дерево осталось в ящике для теста');
+    }
+
+    // --- нок: ползание, HUD и серверная блокировка действий ---
+    if (await page.$eval('#inv-overlay', el => !el.classList.contains('hidden')).catch(() => false)) {
+      await tapTouch(page, '#inv-close');
+      await sleep(120);
+    }
+    const downTreeId = await page.evaluate(() => {
+      const K = window.__KUST__;
+      const tree = K.world().props.trees.find(t => !K.world().nodesGone.has(t.id));
+      K.teleport(tree.x + 1.1, tree.z, Math.PI / 2);
+      K.aimAtNode(tree.id);
+      return tree.id;
+    });
+    await page.evaluate(() => {
+      window.__KUST__.send({ t: 'land', vy: -30 });
+      window.__KUST__.send({ t: 'land', vy: -30 });
+    });
+    const downedUi = await waitEval(page, () => {
+      const s = window.__KUST__.state;
+      return s.downed && !s.dead && !document.getElementById('downed-hud').classList.contains('hidden');
+    });
+    check(downedUi, 'при нуле здоровья игрок входит в нок и видит таймер');
+    await waitEval(page, () => {
+      const K = window.__KUST__;
+      return Math.abs(K.player().camera.position.y - K.player().pos.y - 0.72) < 0.12;
+    }, null, 5000); // дождаться кадра с уменьшенной высотой камеры
+    const downedBefore = await page.evaluate(id => {
+      const K = window.__KUST__;
+      const game = K.game(), p = game.players.get('me');
+      return { hp: game.nodes[id].hp, lastAtkAt: p.lastAtkAt, crawl: p.downed, cameraOffset: K.player().camera.position.y - K.player().pos.y };
+    }, downTreeId);
+    await page.evaluate(id => {
+      window.__KUST__.send({ t: 'mine', id });
+      window.__KUST__.send({ t: 'attack' });
+    }, downTreeId);
+    const downedAfter = await page.evaluate(id => {
+      const K = window.__KUST__;
+      const game = K.game(), p = game.players.get('me');
+      return { hp: game.nodes[id].hp, lastAtkAt: p.lastAtkAt, downed: K.state.downed };
+    }, downTreeId);
+    check(downedBefore.crawl && Math.abs(downedBefore.cameraOffset - 0.72) < 0.12, 'нок снижает камеру до высоты ползания');
+    check(downedAfter.hp === downedBefore.hp && downedAfter.lastAtkAt === downedBefore.lastAtkAt && downedAfter.downed,
+      'в ноке сервер блокирует добычу и атаку');
+
+    // Принудительно завершаем таймер в тесте, затем проверяем отдельное возрождение и лут-труп.
+    await page.evaluate(() => {
+      const K = window.__KUST__;
+      K.game().players.get('me').downedUntil = Date.now() - 1;
+      K.game().tick();
+    });
+    const deadUi = await waitEval(page, () => window.__KUST__.state.dead && window.__KUST__.state.corpses.length > 0);
+    check(!!deadUi, 'после таймера появляется экран смерти и видимое тело');
+    await tapTouch(page, '#btn-respawn');
+    const respawnUi = await waitEval(page, () => !window.__KUST__.state.dead && window.__KUST__.state.sleeping);
+    check(!!respawnUi, 'возрождение — отдельная кнопка, после него игрок снова спит');
+    await tapTouch(page, '#btn-wake');
+    const corpseLoot = await page.evaluate(() => {
+      const K = window.__KUST__;
+      const corpse = [...K.game().corpses.values()][0];
+      if (!corpse) return null;
+      K.teleport(corpse.pos[0] + 1, corpse.pos[2]);
+      return { id: corpse.id, slot: corpse.slots.findIndex(Boolean), item: corpse.slots.find(s => s) };
+    });
+    if (corpseLoot && corpseLoot.slot >= 0) {
+      await page.evaluate(id => window.__KUST__.send({ t: 'corpseGet', id }), corpseLoot.id);
+      const corpsePanel = await waitEval(page, () => window.__KUST__.state.boxOpen && window.__KUST__.state.boxKind === 'corpse');
+      check(!!corpsePanel, 'труп открывает отдельный контейнер с вещами');
+      check(await page.$eval('#box-title', el => el.textContent).catch(() => '') === 'Тестер — труп', 'контейнер подписан именем погибшего');
+      await page.evaluate(({ id, slot }) => window.__KUST__.send({
+        t: 'transfer', from: `corpse:${id}`, to: 'inv', fromSlot: slot, toSlot: null,
+      }), corpseLoot);
+      const looted = await waitEval(page, item => window.__KUST__.state.inv.some(s => s && s.id === item.id), corpseLoot.item);
+      check(!!looted, 'предмет из трупа перемещается в инвентарь');
+      await tapTouch(page, '#inv-close');
+    } else {
+      check(false, 'труп содержит предмет для проверки лута');
+    }
+
+    console.log('офлайн-набор завершён');
+  } catch (e) {
+    console.log('  FAIL - исключение:', e.message);
+    failures++;
+    await shot(page, '98-offline-fail.png').catch(() => {});
+  } finally {
+    await browser.close();
+  }
+}
+
+// ============================================================
+async function onlineSuite() {
+  console.log('\n=== ОНЛАЙН: ДВА ИГРОКА ===');
+  let server = await startServer(ONLINE_PORT, DATA_DIR);
+  const ctx = await launch({ url: ONLINE_BASE }); // browser A
+  let ctxB = null;
+  try {
+    const pageA = ctx.page;
+    // --- игрок A ---
+    await pageA.evaluate(() => localStorage.clear());
+    await pageA.evaluate(() => {
+      document.getElementById('inp-name').value = 'Альфа';
+      document.getElementById('inp-server').value = 'ws://127.0.0.1:' + location.port;
+    });
+    await tapTouch(pageA, '#btn-online');
+    const aOk = await waitEval(pageA, () => {
+      const s = window.__KUST__ && window.__KUST__.state;
+      return s && s.playing && s.kind === 'net';
+    }, null, 10000);
+    check(aOk, 'игрок A подключился по WebSocket');
+    const aSleeping = await waitEval(pageA, () => {
+      const overlay = document.getElementById('sleep-overlay');
+      return window.__KUST__.state.sleeping && overlay && !overlay.classList.contains('hidden');
+    });
+    check(aSleeping, 'первый вход показывает «Вы спите», при этом мир остаётся видимым');
+    const kitA = await pageA.evaluate(() => window.__KUST__.state.inv);
+    check(invCount({ inv: kitA }, 'rock') === 1 && invCount({ inv: kitA }, 'torch') === 1, 'сервер выдал камень и факел');
+    await tapTouch(pageA, '#btn-wake');
+    const aAwake = await waitEval(pageA, () => !window.__KUST__.state.sleeping && document.getElementById('sleep-overlay').classList.contains('hidden'));
+    check(aAwake, 'касание кнопки пробуждает игрока');
+    await sleep(600);
+
+    // --- игрок B ---
+    ctxB = await launch({ url: ONLINE_BASE });
+    const pageB = ctxB.page;
+    await pageB.evaluate(() => localStorage.clear());
+    await pageB.evaluate(() => {
+      document.getElementById('inp-name').value = 'Бета';
+      document.getElementById('inp-server').value = 'ws://127.0.0.1:' + location.port;
+    });
+    await tapTouch(pageB, '#btn-online');
+    const bOk = await waitEval(pageB, () => {
+      const s = window.__KUST__ && window.__KUST__.state;
+      return s && s.playing && s.kind === 'net';
+    }, null, 10000);
+    check(bOk, 'игрок B подключился по WebSocket');
+    const bSleeping = await waitEval(pageB, () => window.__KUST__.state.sleeping && !document.getElementById('sleep-overlay').classList.contains('hidden'));
+    check(bSleeping, 'у второго нового игрока тоже виден экран сна');
+    await tapTouch(pageB, '#btn-wake');
+    await waitEval(pageB, () => !window.__KUST__.state.sleeping);
+    await sleep(1200);
+
+    // --- видят друг друга ---
+    const remotesA = await waitEval(pageA, () => (window.__KUST__.state.remote || []).length > 0);
+    const remotesB = await waitEval(pageB, () => (window.__KUST__.state.remote || []).length > 0);
+    check(remotesA, 'A видит B');
+    check(remotesB, 'B видит A');
+    await shot(pageB, '30-online-sees-player.png');
+
+    // --- A добывает дерево и строит фундамент (по-настоящему) ---
+    const tree = await pageA.evaluate(() => {
+      const w = window.__KUST__.world();
+      const sp = w.props.spawn;
+      return w.props.trees
+        .filter(t => Math.hypot(t.x - sp.x, t.z - sp.z) < 45)
+        .sort((a, b) => Math.hypot(a.x - sp.x, a.z - sp.z) - Math.hypot(b.x - sp.x, b.z - sp.z))[0];
+    });
+    // дерево 1: 10 ударов → 20 дерева
+    await pageA.evaluate((t) => {
+      const K = window.__KUST__;
+      K.teleport(t.x + 3, t.z + 3);
+      K.aimAtNode(t.id);
+    }, tree);
+    await sleep(300);
+    // держим кнопку, пока не наберём10 (с ретраями — рендер двух страниц может «дрогнуть»)
+    let stA = null;
+    let woodA = 0;
+    for (let k = 0; k < 4 && woodA < 10; k++) {
+      await holdMouse(pageA, '#btn-action', 2600);
+      await sleep(350);
+      stA = await pageA.evaluate(() => window.__KUST__.state);
+      woodA = invCount(stA, 'wood');
+    }
+    console.log('  дерево после первой рубки:', woodA, 'hp gone:', stA.gone.includes(tree.id));
+    check(woodA >= 10, `A нарубил дерева (${woodA})`);
+
+    // добираем до 30: рубим следующие деревья, пока не хватит
+    let cycle = 0;
+    while (invCount(stA, 'wood') < 30 && cycle < 5) {
+      cycle++;
+      const next = await pageA.evaluate((prevId) => {
+        const w = window.__KUST__.world();
+        const sp = w.props.spawn;
+        return w.props.trees
+          .filter(t => t.id !== prevId && !w.nodesGone.has(t.id) && Math.hypot(t.x - sp.x, t.z - sp.z) < 45)
+          .sort((a, b) => Math.hypot(a.x - sp.x, a.z - sp.z) - Math.hypot(b.x - sp.x, b.z - sp.z))[0];
+      }, tree.id);
+      if (!next) break;
+      await pageA.evaluate((t) => {
+        const K = window.__KUST__;
+        K.teleport(t.x + 3, t.z + 3);
+        K.aimAtNode(t.id);
+      }, next);
+      await sleep(300);
+      await holdMouse(pageA, '#btn-action', 5200);
+      await sleep(400);
+      stA = await pageA.evaluate(() => window.__KUST__.state);
+      console.log(`  цикл ${cycle}: дерево=${invCount(stA, 'wood')}`);
+    }
+    check(invCount(stA, 'wood') >= 30, `A набрал 30 дерева (${invCount(stA, 'wood')})`);
+
+    // добиваем первое дерево до исчезновения
+    for (let g = 0; g < 3; g++) {
+      const isGone = await pageA.evaluate(id => (window.__KUST__.state.gone || []).includes(id), tree.id);
+      if (isGone) break;
+      await pageA.evaluate((t) => {
+        const K = window.__KUST__;
+        K.teleport(t.x + 3, t.z + 3);
+        K.aimAtNode(t.id);
+      }, tree);
+      await sleep(300);
+      await holdMouse(pageA, '#btn-action', 5200);
+      await sleep(300);
+    }
+    const aGone = await pageA.evaluate(id => (window.__KUST__.state.gone || []).includes(id), tree.id);
+    check(aGone, 'A иссушил дерево до нуля');
+
+    // B видит, что дерево исчезло (добыто A)
+    const bSeesGone = await waitEval(pageB, (tid) => {
+      return (window.__KUST__.state.gone || []).includes(tid);
+    }, tree.id, 8000);
+    check(bSeesGone, 'B видит, что дерево A иссушено');
+
+    // крафт + установка фундамента A (на ровном месте у спавна)
+    await pageA.evaluate(() => window.__KUST__.craft('r_foundation'));
+    await sleep(400);
+    stA = await pageA.evaluate(() => window.__KUST__.state);
+    check(invCount(stA, 'foundation') >= 1, 'A скрафтил фундамент на сервере');
+    const cellA = await pageA.evaluate(() => {
+      const K = window.__KUST__;
+      const sp = K.world().props.spawn;
+      K.teleport(sp.x, sp.z);
+      return { i: Math.floor(sp.x / 3), j: Math.floor(sp.z / 3) };
+    });
+    await sleep(300); // позиция должна дойти до сервера
+    await pageA.evaluate((c) => window.__KUST__.place('foundation', c.i, c.j), cellA);
+    await sleep(600);
+    const earlyToasts = await pageA.$$eval('.toast', els => els.map(e => e.textContent));
+    const aBuilt = await waitEval(pageA, () => window.__KUST__.state.builds.length > 0, null, 4000);
+    if (!aBuilt) {
+      const invA = await pageA.evaluate(() => window.__KUST__.state.inv.filter(Boolean));
+      const posA2 = await pageA.evaluate(() => window.__KUST__.state.pos);
+      console.log('  debug online place:', JSON.stringify({ toasts: earlyToasts, inv: invA, pos: posA2, cell: cellA }));
+    }
+    check(aBuilt, 'A поставил фундамент');
+
+    // B видит постройку
+    const bSeesBuild = await waitEval(pageB, () => window.__KUST__.state.builds.length > 0);
+    check(bSeesBuild, 'B видит постройку A');
+    // подойти и посмотреть
+    await pageB.evaluate((c) => window.__KUST__.teleport(c.i * 3 + 6, c.j * 3 + 6), cellA);
+    await sleep(800);
+    await shot(pageB, '31-online-sees-build.png');
+    await shot(pageA, '32-online-builder.png');
+
+    // позиция A видна B
+    const posA = await pageA.evaluate(() => window.__KUST__.state.pos);
+    const remoteA = await waitEval(pageB, () => {
+      const r = window.__KUST__.state.remote;
+      return r && r.length > 0 && r[0];
+    });
+    check(!!remoteA, `B получает позицию A (B видит: ${JSON.stringify(remoteA)})`);
+    if (remoteA) {
+      const d = Math.hypot(remoteA.x - posA[0], remoteA.z - posA[2]);
+      check(d < 6, `позиция A у B совпадает (Δ=${d.toFixed(1)} м)`);
+    }
+
+    // --- нок и подъём напарником: состояние и удержание синхронизируются ---
+    const reviveOrigin = await pageA.evaluate(() => {
+      const K = window.__KUST__;
+      const pos = K.state.pos;
+      K.teleport(pos[0], pos[2], 0);
+      return K.state.pos;
+    });
+    await pageB.evaluate(pos => {
+      const K = window.__KUST__;
+      K.teleport(pos[0], pos[2] + 1.35, 0);
+      K.aim(pos[0], pos[1] + 0.52, pos[2]);
+    }, reviveOrigin);
+    await sleep(500);
+    await pageA.evaluate(() => {
+      window.__KUST__.send({ t: 'land', vy: -30 });
+      window.__KUST__.send({ t: 'land', vy: -30 });
+    });
+    const aDowned = await waitEval(pageA, () => window.__KUST__.state.downed);
+    check(aDowned, 'игрок A попал в нок после смертельного урона');
+    const bSawDowned = await waitEval(pageB, pid => {
+      const peer = window.__KUST__.state.remote.find(r => r.pid === pid);
+      return peer && peer.downed;
+    }, remoteA && remoteA.pid);
+    check(!!bSawDowned, 'игрок B видит, что A ранен');
+    await sleep(500); // модель удалённого игрока догоняет синхронизированную позицию
+    await pageB.evaluate(pid => window.__KUST__.aimAtRemote(pid), remoteA && remoteA.pid);
+    const reviveHint = await waitEval(pageB, () => document.getElementById('hint').textContent.includes('поднять'));
+    check(!!reviveHint, 'при наведении на раненого показывается действие помощи');
+    await holdMouse(pageB, '#btn-action', 5600);
+    const aRevived = await waitEval(pageA, () => !window.__KUST__.state.downed && window.__KUST__.state.hp === 25, null, 5000);
+    check(!!aRevived, 'удержание действия поднимает A ровно с 25 HP');
+    const bSeesRevived = await waitEval(pageB, pid => {
+      const peer = window.__KUST__.state.remote.find(r => r.pid === pid);
+      return peer && !peer.downed;
+    }, remoteA && remoteA.pid);
+    check(!!bSeesRevived, 'состояние поднятого игрока синхронизируется');
+
+    // --- СОХРАНЕНИЕ НА СЕРВЕРЕ: перезапуск сервера ---
+    console.log('  перезапуск сервера...');
+    await stopServer(server);
+    await sleep(400);
+    server = await startServer(ONLINE_PORT, DATA_DIR);
+    // переподключаемся
+    await pageA.reload({ waitUntil: 'domcontentloaded' });
+    await pageA.evaluate(() => {
+      document.getElementById('inp-name').value = 'Альфа';
+      document.getElementById('inp-server').value = 'ws://127.0.0.1:' + location.port;
+    });
+    await tapTouch(pageA, '#btn-online');
+    const reOk = await waitEval(pageA, () => {
+      const s = window.__KUST__ && window.__KUST__.state;
+      return s && s.playing && s.kind === 'net';
+    }, null, 10000);
+    check(reOk, 'A переподключился после рестарта');
+    const reSleep = await waitEval(pageA, () => window.__KUST__.state.sleeping && !document.getElementById('sleep-overlay').classList.contains('hidden'));
+    check(reSleep, 'при повторном входе снова показан экран сна');
+    const stillBuilt = await waitEval(pageA, () => window.__KUST__.state.builds.length > 0);
+    check(stillBuilt, 'постройка сохранилась на сервере после перезапуска');
+    const invPersist = await pageA.evaluate(() => window.__KUST__.state);
+    const keptRes = invCount(invPersist, 'wood') + invCount(invPersist, 'stone');
+    check(keptRes > 0, `инвентарь восстановлен с сервера (дерево+камень: ${keptRes})`);
+    check(invCount(invPersist, 'rock') === 1 && invCount(invPersist, 'torch') === 1, 'после повторного входа стартовые предметы не продублировались');
+    await shot(pageA, '33-after-restart.png');
+
+    console.log('онлайн-набор завершён');
+  } catch (e) {
+    console.log('  FAIL - исключение:', e.message);
+    failures++;
+    await shot(ctx.page, '99-online-fail.png').catch(() => {});
+  } finally {
+    await ctx.browser.close();
+    if (ctxB) await ctxB.browser.close();
+    await stopServer(server);
+    fs.rmSync(DATA_DIR, { recursive: true, force: true });
+  }
+}
+
+// ============================================================
+if (process.env.ONLY !== 'online') await offlineSuite();
+if (process.env.ONLY !== 'offline') await onlineSuite();
+console.log(`\n=== ИТОГ: ${failures === 0 ? 'ВСЕ ТЕСТЫ ПРОШЛИ' : failures + ' ПРОВАЛОВ'} ===`);
+process.exit(failures === 0 ? 0 : 1);

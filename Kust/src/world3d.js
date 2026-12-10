@@ -1,0 +1,1382 @@
+// 3D-мир Kust: остров, вода, небо, деревья/камни (InstancedMesh), постройки.
+// Все ресурсы генерируются процедурно — чужие ассеты не используются.
+
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
+import { SEED, heightAt, slopeAt, generateProps, ISLAND_RADIUS, mulberry32 } from '../shared/worldgen.js';
+import {
+  CELL, FOUNDATION_TOP, FOUNDATION_THICKNESS, FLOOR_THICKNESS, WALL_H, WALL_T, BOX_W, BOX_H, BOX_D,
+  cellCenter, wallTransform, floorTransform, boxTransform, foundationYAt, buildAABB,
+} from '../shared/build.js';
+
+// Процедурная деревянная текстура: доски с волокном, сучками и зазорами.
+// Своя отрисовка — чужие ассеты не используются.
+function woodTexture(base = '#b09468') {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  const rows = 4, rh = 256 / rows;
+  for (let r = 0; r < rows; r++) {
+    const y0 = r * rh;
+    g.fillStyle = `rgba(0,0,0,${0.03 + ((r * 37) % 7) * 0.012})`;
+    g.fillRect(0, y0, 256, rh);
+    for (let i = 0; i < 12; i++) {
+      const y = y0 + 4 + ((r * 53 + i * 29) % Math.max(6, rh - 8));
+      g.strokeStyle = `rgba(70,46,24,${0.05 + ((i * 7 + r * 3) % 8) * 0.016})`;
+      g.lineWidth = 0.6 + ((i * 13 + r * 5) % 10) / 9;
+      g.beginPath();
+      const x0 = ((i * 61 + r * 17) % 70) - 30;
+      g.moveTo(x0, y);
+      g.bezierCurveTo(80, y + 2 - (i % 3), 170, y - 2 + (i % 4), 290, y + 1);
+      g.stroke();
+    }
+    // зазор между досками + блик верхней кромки
+    g.fillStyle = 'rgba(44,28,14,0.8)';
+    g.fillRect(0, y0 + rh - 3, 256, 3);
+    g.fillStyle = 'rgba(255,244,214,0.20)';
+    g.fillRect(0, y0, 256, 2);
+  }
+  for (let i = 0; i < 6; i++) { // сучки
+    const x = (i * 97 + 41) % 246 + 5, y = (i * 61 + 29) % 246 + 5;
+    g.fillStyle = 'rgba(72,46,22,0.55)';
+    g.beginPath(); g.ellipse(x, y, 5.5, 3.2, 0.4, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(50,32,14,0.4)'; g.lineWidth = 1;
+    g.beginPath(); g.ellipse(x, y, 7.5, 4.6, 0.4, 0, Math.PI * 2); g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function surfaceTexture(kind) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  if (kind === 'twig') {
+    g.fillStyle = '#a99570'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 420; i++) {
+      const x = (i * 73 + (i * i) % 61) % 256;
+      const y = (i * 47 + (i * 11) % 37) % 256;
+      g.strokeStyle = `rgba(${i % 2 ? '70,55,35' : '231,214,170'},${0.12 + (i % 5) * 0.035})`;
+      g.lineWidth = 0.5 + (i % 4) * 0.35;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + 4 + (i % 17), y + ((i % 7) - 3)); g.stroke();
+    }
+  } else if (kind === 'stone') {
+    g.fillStyle = '#6f716d'; g.fillRect(0, 0, 256, 256);
+    const rows = 5, h = 256 / rows;
+    for (let r = 0; r < rows; r++) {
+      const offset = r % 2 ? -24 : 0;
+      for (let col = -1; col < 4; col++) {
+        const x = col * 72 + offset + 3, y = r * h + 3;
+        const w = 66 + ((r * 13 + col * 7) % 10), hh = h - 7;
+        const shade = 92 + ((r * 47 + col * 31 + 256) % 70);
+        g.fillStyle = `rgb(${shade},${shade + 2},${shade - 2})`;
+        g.beginPath(); g.roundRect(x, y, w, hh, 5); g.fill();
+        g.strokeStyle = 'rgba(27,30,30,.52)'; g.lineWidth = 3; g.stroke();
+        for (let n = 0; n < 16; n++) {
+          const px = x + 5 + ((n * 29 + r * 11) % Math.max(1, w - 10));
+          const py = y + 5 + ((n * 17 + col * 5 + 64) % Math.max(1, hh - 10));
+          g.fillStyle = `rgba(${n % 2 ? '20,23,24' : '235,233,220'},${0.08 + (n % 4) * .035})`;
+          g.beginPath(); g.arc(px, py, 1 + (n % 3), 0, Math.PI * 2); g.fill();
+        }
+      }
+    }
+  } else {
+    const base = kind === 'hqm' ? '#596068' : '#70584e';
+    g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+    if (kind === 'metal') {
+      for (let x = 0; x <= 256; x += 18) {
+        const grad = g.createLinearGradient(x - 6, 0, x + 7, 0);
+        grad.addColorStop(0, 'rgba(25,28,29,.62)');
+        grad.addColorStop(.28, 'rgba(206,171,138,.24)');
+        grad.addColorStop(.55, 'rgba(225,215,200,.18)');
+        grad.addColorStop(1, 'rgba(25,28,29,.42)');
+        g.fillStyle = grad; g.fillRect(x - 6, 0, 14, 256);
+      }
+      for (let i = 0; i < 80; i++) {
+        const x = (i * 53 + 17) % 256, y = (i * 97 + 31) % 256;
+        g.fillStyle = `rgba(${i % 2 ? '133,67,42' : '220,175,127'},${0.12 + (i % 4) * .035})`;
+        g.beginPath(); g.ellipse(x, y, 3 + i % 9, 2 + i % 7, i * .17, 0, Math.PI * 2); g.fill();
+      }
+    } else {
+      for (let y = 8; y < 256; y += 62) {
+        g.fillStyle = 'rgba(20,24,28,.55)'; g.fillRect(0, y, 256, 5);
+        g.fillStyle = 'rgba(222,225,228,.23)'; g.fillRect(0, y + 5, 256, 2);
+      }
+      for (let i = 0; i < 30; i++) {
+        const x = (i * 67 + 29) % 256, y = (i * 89 + 13) % 256;
+        g.fillStyle = 'rgba(17,20,24,.38)'; g.beginPath(); g.arc(x, y, 2 + (i % 3), 0, Math.PI * 2); g.fill();
+        g.fillStyle = 'rgba(235,238,240,.64)'; g.beginPath(); g.arc(x - .8, y - .8, 1.1, 0, Math.PI * 2); g.fill();
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+const WOOD_TEX = woodTexture('#b09468');
+const WOOD_TEX_DARK = woodTexture('#876d4c');
+const TWIG_TEX = surfaceTexture('twig');
+const STONE_BUILD_TEX = surfaceTexture('stone');
+const METAL_BUILD_TEX = surfaceTexture('metal');
+const HQM_BUILD_TEX = surfaceTexture('hqm');
+const MATS = {
+  plank: new THREE.MeshStandardMaterial({ color: 0xffffff, map: WOOD_TEX || null, roughness: 0.95, flatShading: true }),
+  plankDark: new THREE.MeshStandardMaterial({ color: 0xd8c8ae, map: WOOD_TEX_DARK || null, roughness: 0.95, flatShading: true }),
+  door: new THREE.MeshStandardMaterial({ color: 0xc99a5e, map: WOOD_TEX_DARK || null, roughness: 0.9, flatShading: true }),
+  box: new THREE.MeshStandardMaterial({ color: 0xe6c696, map: WOOD_TEX || null, roughness: 0.95, flatShading: true }),
+  metal: new THREE.MeshStandardMaterial({ color: 0x555a5e, roughness: 0.5, metalness: 0.6 }),
+  twig: new THREE.MeshStandardMaterial({ color: 0xffffff, map: TWIG_TEX, roughness: 1, flatShading: true }),
+  twigDark: new THREE.MeshStandardMaterial({ color: 0x827050, roughness: 1, flatShading: true }),
+  stoneBuild: new THREE.MeshStandardMaterial({ color: 0xffffff, map: STONE_BUILD_TEX, roughness: 1, flatShading: true }),
+  stoneMortar: new THREE.MeshStandardMaterial({ color: 0x393c3c, roughness: 1, flatShading: true }),
+  rustMetal: new THREE.MeshStandardMaterial({ color: 0xffffff, map: METAL_BUILD_TEX, roughness: 0.82, metalness: 0.42, side: THREE.DoubleSide }),
+  hqm: new THREE.MeshStandardMaterial({ color: 0xffffff, map: HQM_BUILD_TEX, roughness: 0.42, metalness: 0.82, side: THREE.DoubleSide }),
+};
+
+function tagTree(obj, data) { obj.userData = { ...obj.userData, ...data }; return obj; }
+
+const BUILD_PARTS = new THREE.BoxGeometry(1, 1, 1);
+const BUILD_ROD = new THREE.CylinderGeometry(1, 1, 1, 6);
+const UP = new THREE.Vector3(0, 1, 0);
+
+function boxInstances(parent, material, parts) {
+  if (!parts.length) return null;
+  const mesh = new THREE.InstancedMesh(BUILD_PARTS, material, parts.length);
+  const matrix = new THREE.Matrix4();
+  const position = new THREE.Vector3(), scale = new THREE.Vector3(), quaternion = new THREE.Quaternion();
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    position.set(p.x, p.y, p.z);
+    scale.set(p.w, p.h, p.d);
+    quaternion.setFromEuler(new THREE.Euler(0, p.rot || 0, 0));
+    matrix.compose(position, quaternion, scale);
+    mesh.setMatrixAt(i, matrix);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function rodInstances(parent, material, rods) {
+  if (!rods.length) return null;
+  const mesh = new THREE.InstancedMesh(BUILD_ROD, material, rods.length);
+  const matrix = new THREE.Matrix4();
+  const position = new THREE.Vector3(), direction = new THREE.Vector3(), scale = new THREE.Vector3();
+  const quaternion = new THREE.Quaternion();
+  for (let i = 0; i < rods.length; i++) {
+    const r = rods[i];
+    const a = new THREE.Vector3(r.ax, r.ay, r.az), b = new THREE.Vector3(r.bx, r.by, r.bz);
+    direction.subVectors(b, a);
+    const length = direction.length();
+    position.copy(a).addScaledVector(direction, 0.5);
+    quaternion.setFromUnitVectors(UP, direction.normalize());
+    scale.set(r.r, length, r.r);
+    matrix.compose(position, quaternion, scale);
+    mesh.setMatrixAt(i, matrix);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function wallRegions(type) {
+  if (type === 'doorframe') return [
+    { x0: -1.5, x1: -0.72, y0: -1.5, y1: 1.5 },
+    { x0: 0.72, x1: 1.5, y0: -1.5, y1: 1.5 },
+    { x0: -0.72, x1: 0.72, y0: 0.98, y1: 1.5 },
+  ];
+  if (type === 'windowframe') return [
+    { x0: -1.5, x1: -0.72, y0: -1.5, y1: 1.5 },
+    { x0: 0.72, x1: 1.5, y0: -1.5, y1: 1.5 },
+    { x0: -0.72, x1: 0.72, y0: -1.5, y1: -0.42 },
+    { x0: -0.72, x1: 0.72, y0: 0.55, y1: 1.5 },
+  ];
+  return [{ x0: -1.5, x1: 1.5, y0: -1.5, y1: 1.5 }];
+}
+
+function addPanelBox(parent, material, x0, x1, y0, y1, z, depth = 0.055) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, depth), material);
+  mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, z);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  parent.add(mesh);
+}
+
+function addGradePanels(parent, type, grade) {
+  const regions = wallRegions(type);
+  const rods = [], darkRods = [], blocks = [], ribs = [], bolts = [];
+  for (const r of regions) {
+    const width = r.x1 - r.x0, height = r.y1 - r.y0;
+    if (grade === 'twig') {
+      for (const z of [-0.085, 0.085]) addPanelBox(parent, MATS.twig, r.x0 + 0.045, r.x1 - 0.045, r.y0 + 0.04, r.y1 - 0.04, z, 0.035);
+      for (let y = r.y0 + 0.12; y < r.y1 - 0.05; y += 0.2) {
+        for (const z of [-0.12, 0.12]) {
+          const inset = ((Math.floor((y + 2) * 13) % 3) - 1) * 0.045;
+          rods.push({ ax: r.x0 + 0.04 + inset, ay: y, az: z, bx: r.x1 - 0.04 - inset, by: y + ((Math.floor(y * 9) % 2) ? 0.035 : -0.025), bz: z, r: 0.018 });
+        }
+      }
+    } else if (grade === 'wood') {
+      addPanelBox(parent, MATS.plankDark, r.x0, r.x1, r.y0, r.y1, 0, 0.11);
+      for (let y = r.y0 + 0.18; y < r.y1 - 0.06; y += 0.37) {
+          for (const z of [-0.11, 0.11]) {
+            rods.push({ ax: r.x0, ay: y, az: z, bx: r.x1, by: y, bz: z, r: 0.17 });
+        }
+      }
+    } else if (grade === 'stone') {
+      addPanelBox(parent, MATS.stoneMortar, r.x0, r.x1, r.y0, r.y1, 0, 0.18);
+      const rowH = 0.38;
+      let row = 0;
+      for (let y = r.y0 + rowH / 2; y < r.y1; y += rowH, row++) {
+        const offset = row % 2 ? -0.34 : 0;
+        for (let x = r.x0 + 0.36 + offset; x < r.x1; x += 0.72) {
+          const bw = Math.min(0.68, r.x1 - Math.max(r.x0, x - 0.34));
+          if (bw < 0.16) continue;
+          for (const z of [-0.12, 0.12]) blocks.push({ x, y, z, w: bw, h: 0.33, d: 0.13 });
+        }
+      }
+    } else if (grade === 'metal') {
+      for (const z of [-0.07, 0.07]) addPanelBox(parent, MATS.rustMetal, r.x0, r.x1, r.y0, r.y1, z, 0.04);
+      for (let x = r.x0 + 0.1; x < r.x1; x += 0.22) {
+        for (const z of [-0.115, 0.115]) ribs.push({ x, y: (r.y0 + r.y1) / 2, z, w: 0.035, h: height, d: 0.035 });
+      }
+      for (const x of [r.x0 + 0.12, r.x1 - 0.12]) for (const y of [r.y0 + 0.13, r.y1 - 0.13]) {
+        for (const z of [-0.14, 0.14]) bolts.push({ x, y, z, w: 0.055, h: 0.055, d: 0.03 });
+      }
+    } else {
+      for (const z of [-0.08, 0.08]) addPanelBox(parent, MATS.hqm, r.x0, r.x1, r.y0, r.y1, z, 0.05);
+      for (const y of [r.y0 + 0.1, r.y1 - 0.1]) for (const z of [-0.13, 0.13]) {
+        ribs.push({ x: (r.x0 + r.x1) / 2, y, z, w: width, h: 0.1, d: 0.045 });
+      }
+      for (const x of [r.x0 + 0.1, r.x1 - 0.1]) for (const y of [r.y0 + 0.12, r.y1 - 0.12]) {
+        for (const z of [-0.145, 0.145]) bolts.push({ x, y, z, w: 0.075, h: 0.075, d: 0.04 });
+      }
+    }
+  }
+  if (grade === 'twig') {
+    for (const x of [-1.43, -0.72, 0.72, 1.43]) {
+      darkRods.push({ ax: x, ay: -1.5, az: -0.14, bx: x, by: 1.5, bz: -0.14, r: x === -1.43 || x === 1.43 ? 0.075 : 0.055 });
+      darkRods.push({ ax: x, ay: -1.5, az: 0.14, bx: x, by: 1.5, bz: 0.14, r: x === -1.43 || x === 1.43 ? 0.075 : 0.055 });
+    }
+    for (const y of [-1.42, -0.48, 0.48, 1.42]) for (const z of [-0.15, 0.15]) {
+      darkRods.push({ ax: -1.5, ay: y, az: z, bx: 1.5, by: y, bz: z, r: 0.065 });
+    }
+    if (type === 'wall') {
+      for (const z of [-0.17, 0.17]) {
+        darkRods.push({ ax: -1.38, ay: -1.36, az: z, bx: 1.38, by: 1.36, bz: z, r: 0.055 });
+        darkRods.push({ ax: 1.38, ay: -1.36, az: z, bx: -1.38, by: 1.36, bz: z, r: 0.055 });
+      }
+    } else if (type === 'doorframe') {
+      for (const z of [-0.17, 0.17]) {
+        darkRods.push({ ax: -0.72, ay: 0.93, az: z, bx: 0.72, by: 0.93, bz: z, r: 0.075 });
+        darkRods.push({ ax: -1.42, ay: -1.32, az: z, bx: -0.75, by: 0.86, bz: z, r: 0.05 });
+        darkRods.push({ ax: 1.42, ay: -1.32, az: z, bx: 0.75, by: 0.86, bz: z, r: 0.05 });
+      }
+    } else if (type === 'windowframe') {
+      for (const z of [-0.17, 0.17]) {
+        darkRods.push({ ax: -0.72, ay: -0.42, az: z, bx: 0.72, by: -0.42, bz: z, r: 0.06 });
+        darkRods.push({ ax: -0.72, ay: 0.55, az: z, bx: 0.72, by: 0.55, bz: z, r: 0.06 });
+      }
+    }
+  } else {
+    // У деревянных стен оставляем выраженные стойки, у верхних грейдов — силовой каркас.
+    const railR = grade === 'wood' ? 0.08 : 0.07;
+    for (const x of [-1.42, 1.42]) for (const z of [-0.18, 0.18]) {
+      darkRods.push({ ax: x, ay: -1.5, az: z, bx: x, by: 1.5, bz: z, r: railR });
+    }
+  }
+  const frameMaterial = grade === 'twig' ? MATS.twigDark : grade === 'wood' ? MATS.plankDark : grade === 'stone' ? MATS.stoneMortar : grade === 'metal' ? MATS.metal : MATS.hqm;
+  rodInstances(parent, frameMaterial, darkRods);
+  rodInstances(parent, grade === 'twig' ? MATS.twig : grade === 'wood' ? MATS.plankDark : grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.rustMetal : MATS.hqm, rods);
+  boxInstances(parent, grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.metal : MATS.hqm, blocks);
+  boxInstances(parent, grade === 'metal' ? MATS.metal : MATS.hqm, ribs);
+  boxInstances(parent, grade === 'metal' ? MATS.hqm : MATS.metal, bolts);
+}
+
+export class World {
+  constructor(scene, seed = SEED) {
+    this.scene = scene;
+    this.seed = seed;
+    this.props = generateProps(seed);
+    this.builds = [];
+    this.foundations = new Map();   // "i,j" -> y
+    this.doorAnims = new Map();     // id -> {pivot, target}
+    this.shake = new Map();         // id -> time
+    this.marks = new Map();         // id -> поверхностная декаль добычки (крестик/искра)
+    this.markGroup = new THREE.Group(); // метки + трассеры (не попадают под прицел)
+    this.tracers = [];              // линии выстрелов лука
+    this._t = 0;
+    this.raycastables = [];
+    this.buildGroup = new THREE.Group();
+    this.propGroup = new THREE.Group();
+
+    this._sky();
+    this._lights();
+    this._terrain();
+    this._water();
+    this._props();
+
+    scene.add(this.buildGroup, this.propGroup, this.markGroup);
+    this._sunTarget = new THREE.Vector3(0, 0, 0);
+  }
+
+  // ---------- небо: градиент, солнце с гало, облака ----------
+  _sky() {
+    const sunDir = new THREE.Vector3(0.55, 0.62, 0.35).normalize();
+    const geo = new THREE.SphereGeometry(430, 32, 16);
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: {
+        top: { value: new THREE.Color(0x2f6fc4) },
+        bottom: { value: new THREE.Color(0xe8f0fa) },
+        sunDir: { value: sunDir },
+        sunCol: { value: new THREE.Color(0xfff6df) },
+      },
+      vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+      fragmentShader: `
+        uniform vec3 top; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 sunCol;
+        varying vec3 vP;
+        void main(){
+          vec3 n = normalize(vP);
+          float h = n.y;
+          float t = smoothstep(-0.06, 0.55, h);
+          vec3 col = mix(bottom, top, t);
+          float s = max(dot(n, normalize(sunDir)), 0.0);
+          col += sunCol * (pow(s, 1200.0) * 1.6 + pow(s, 60.0) * 0.55 + pow(s, 7.0) * 0.14);
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
+    this.scene.add(new THREE.Mesh(geo, mat));
+    this.scene.fog = new THREE.Fog(0xdcecf8, 130, 400); // лёгкая дымка на дальности — глубина кадра
+
+    // облака — большие мягкие «ватные» пятна на canvas-текстуре
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 256;
+    const ctx = cv.getContext('2d');
+    for (let i = 0; i < 26; i++) {
+      const x = 40 + Math.random() * 176, y = 70 + Math.random() * 116;
+      const r = 16 + Math.random() * 34;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(255,255,255,0.85)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+    }
+    const cloudTex = new THREE.CanvasTexture(cv);
+    cloudTex.colorSpace = THREE.SRGBColorSpace;
+    this.clouds = new THREE.Group();
+    const rand = mulberry32(this.seed ^ 0xc10d5);
+    for (let i = 0; i < 8; i++) {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(150 + rand() * 120, 60 + rand() * 40),
+        new THREE.MeshBasicMaterial({
+          map: cloudTex, transparent: true, opacity: 0.5 + rand() * 0.3,
+          depthWrite: false, fog: false, side: THREE.DoubleSide,
+        })
+      );
+      const a = rand() * Math.PI * 2, r = 60 + rand() * 240;
+      m.position.set(Math.cos(a) * r, 75 + rand() * 45, Math.sin(a) * r);
+      m.rotation.x = -Math.PI / 2 + (rand() - 0.5) * 0.25;
+      m.rotation.z = rand() * Math.PI;
+      this.clouds.add(m);
+    }
+    this.scene.add(this.clouds);
+  }
+
+  // ---------- свет ----------
+  _lights() {
+    this.hemi = new THREE.HemisphereLight(0xcfe4ff, 0x7d9166, 0.95);
+    this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xfff0d2, 2.6);
+    this.sun.position.set(80, 110, 40);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(1024, 1024); //1024 — вдвое дешевле2048, на телефоне не видно разницы
+    const c = this.sun.shadow.camera;
+    c.left = -75; c.right = 75; c.top = 75; c.bottom = -75;
+    c.near = 20; c.far = 280;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.03;
+    this.scene.add(this.sun, this.sun.target);
+  }
+
+  setSunTarget(v) {
+    this._sunTarget.copy(v);
+    this.sun.target.position.copy(v);
+    this.sun.position.set(v.x + 80, v.y + 110, v.z + 40);
+  }
+
+  // ---------- рельеф ----------
+  _terrain() {
+    const SIZE = 340, SEG = 144;
+    const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const cSand = new THREE.Color(0xe8d79b);     // пляж
+    const cSeabed = new THREE.Color(0xc9bd8a);   // дно у берега
+    const cGrass = new THREE.Color(0x56993f);    // сочная трава (ярче — «как в Pinzone»)
+    const cGrass2 = new THREE.Color(0x417f35);
+    const cDirt = new THREE.Color(0x8a7a52);     // тропинки/песчаник
+    const cRock = new THREE.Color(0x8d8d88);
+    const cSnow = new THREE.Color(0xf3f6f8);     // снежная шапка горы
+    const tmp = new THREE.Color();
+    // плавный переход (без резких линий-контуров)
+    const sstep = (a, b, x) => {
+      const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    // нерегулярный шум для пятен — БЕЗ синусов (синусы дают видимые полосы)
+    const hash2 = (ix, iz) => {
+      const n = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453;
+      return n - Math.floor(n);
+    };
+    const vnoise = (x, z) => {
+      const ix = Math.floor(x), iz = Math.floor(z);
+      const fx = x - ix, fz = z - iz;
+      const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+      const a = hash2(ix, iz), b = hash2(ix + 1, iz);
+      const c = hash2(ix, iz + 1), d = hash2(ix + 1, iz + 1);
+      return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    };
+
+    for (let k = 0; k < pos.count; k++) {
+      const x = pos.getX(k), z = pos.getZ(k);
+      const h = heightAt(x, z, this.seed);
+      pos.setY(k, h);
+      const e = 1.2;
+      const slope = Math.max(
+        Math.abs(heightAt(x + e, z, this.seed) - heightAt(x - e, z, this.seed)),
+        Math.abs(heightAt(x, z + e, this.seed) - heightAt(x, z - e, this.seed))
+      ) / (2 * e);
+
+      // дно → пляж → трава: плавные градиенты, никаких резких полос
+      tmp.copy(cSeabed).lerp(cSand, sstep(-1.5, -0.3, h));
+      tmp.lerp(cGrass, sstep(0.4, 1.9, h));
+      // трава двух оттенков нерегулярными пятнами
+      const g = vnoise(x * 0.055, z * 0.055);
+      tmp.lerp(cGrass2, g * 0.55);
+      // мелкая пятнистость (перемежается по вершинам — мягкая структура, без полос)
+      const fine = vnoise(x * 0.34 + 5.1, z * 0.34 - 3.3);
+      tmp.lerp(cGrass2, fine * 0.3);
+      tmp.offsetHSL(0, 0, (fine - 0.5) * 0.06);
+      // редкие пятна земли/песчаника — шумом, не синусоидой
+      const n = vnoise(x * 0.03 + 17.3, z * 0.03 - 9.1);
+      if (n > 0.64) tmp.lerp(cDirt, Math.min(1, (n - 0.64) * 2.2));
+      // крутые склоны — камень (плавно)
+      tmp.lerp(cRock, sstep(0.6, 1.0, slope));
+      // верхушки холмов — камень (плавно, вместо порога h=14)
+      tmp.lerp(cRock, sstep(9.0, 10.8, h));
+      // снежная шапка (плавно)
+      tmp.lerp(cSnow, sstep(10.6, 12.4, h));
+      colors[k * 3] = tmp.r; colors[k * 3 + 1] = tmp.g; colors[k * 3 + 2] = tmp.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    // гладкое затенение: без flatShading у земли нет «гранных полос»
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+    this.terrain = new THREE.Mesh(geo, mat);
+    this.terrain.receiveShadow = true;
+    this.terrain.userData.isTerrain = true;
+    this.scene.add(this.terrain);
+    this.raycastables.push(this.terrain);
+  }
+
+  // ---------- вода ----------
+  _water() {
+    const geo = new THREE.PlaneGeometry(760, 760, 1, 1);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x2f8fd0, transparent: true, opacity: 0.76,
+      roughness: 0.08, metalness: 0.3,
+    });
+    this.water = new THREE.Mesh(geo, mat);
+    this.water.position.y = 0;
+    this.scene.add(this.water);
+  }
+
+  // ---------- деревья и камни (instancied) ----------
+  _props() {
+    const { trees, rocks } = this.props;
+    const mk = (geo, mat, items, colorFn) => {
+      const im = new THREE.InstancedMesh(geo, mat, items.length);
+      const dummy = new THREE.Object3D();
+      const col = new THREE.Color();
+      items.forEach((it, idx) => {
+        this._composeProp(dummy, it);
+        dummy.updateMatrix();
+        im.setMatrixAt(idx, dummy.matrix);
+        im.setColorAt(idx, colorFn(it, idx, col));
+      });
+      im.castShadow = true;
+      im.receiveShadow = true;
+      im.userData.nodeIds = items.map(i => i.id);
+      im.userData.isProp = true;
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.propGroup.add(im);
+      this.raycastables.push(im);
+      return im;
+    };
+
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+
+    // геометрия: сосна — высокая, многоярусная, ствол виден
+    const pineTrunk = new THREE.CylinderGeometry(0.14, 0.24, 2.1, 7);
+    pineTrunk.translate(0, 1.05, 0);
+    const pineLeaf = mergeGeometries([
+      new THREE.ConeGeometry(1.45, 2.0, 8).translate(0, 2.4, 0),
+      new THREE.ConeGeometry(1.15, 1.8, 8).translate(0, 3.5, 0),
+      new THREE.ConeGeometry(0.85, 1.6, 8).translate(0, 4.5, 0),
+      new THREE.ConeGeometry(0.5, 1.3, 8).translate(0, 5.4, 0),
+    ]);
+    // геометрия: лиственное — пышная крона из трёх «облаков»
+    const leafTrunk = new THREE.CylinderGeometry(0.16, 0.3, 2.2, 7);
+    leafTrunk.translate(0, 1.1, 0);
+    const leafBlob = mergeGeometries([
+      new THREE.IcosahedronGeometry(1.35, 0).scale(1, 0.85, 1).translate(0, 3.0, 0),
+      new THREE.IcosahedronGeometry(0.9, 0).translate(0.8, 3.6, 0.4),
+      new THREE.IcosahedronGeometry(0.8, 0).translate(-0.7, 3.5, -0.3),
+      new THREE.IcosahedronGeometry(0.7, 0).translate(0.1, 4.2, -0.5),
+    ]);
+    // камни — кластеры из2-3 глыб
+    const rockGeo0 = mergeGeometries([
+      new THREE.DodecahedronGeometry(1, 0).scale(1, 0.72, 1),
+      new THREE.DodecahedronGeometry(0.55, 0).scale(1, 0.7, 1).translate(0.7, 0.1, 0.45),
+      new THREE.DodecahedronGeometry(0.4, 0).scale(1, 0.65, 1).translate(-0.6, 0.05, -0.5),
+    ]);
+    const rockGeo1 = mergeGeometries([
+      new THREE.IcosahedronGeometry(1, 0).scale(1, 0.62, 1.15),
+      new THREE.IcosahedronGeometry(0.5, 0).scale(1, 0.6, 1).translate(-0.65, 0.08, 0.5),
+    ]);
+    // куст ягод: зелёная крона + красные ягоды
+    // (икосаэдры неиндексированы — сферы приводим к тому же виду)
+    const berry = (r, x, y, z) => new THREE.SphereGeometry(r, 6, 5).toNonIndexed().translate(x, y, z);
+    const bushGeo = mergeGeometries([
+      new THREE.IcosahedronGeometry(0.55, 0).scale(1, 0.75, 1).translate(0, 0.4, 0),
+      new THREE.IcosahedronGeometry(0.4, 0).scale(1, 0.7, 1).translate(0.3, 0.35, 0.2),
+      berry(0.075, 0.2, 0.62, 0.35),
+      berry(0.07, -0.28, 0.55, 0.1),
+      berry(0.065, 0.05, 0.7, -0.3),
+      berry(0.07, -0.1, 0.5, 0.42),
+    ]);
+    // пень от срубленного дерева
+    const stumpGeo = new THREE.CylinderGeometry(0.17, 0.25, 0.5, 7);
+    stumpGeo.translate(0, 0.25, 0);
+
+    const pines = trees.filter(t => t.kind === 0);
+    const leafs = trees.filter(t => t.kind === 1);
+    const r0 = rocks.filter(r => r.kind === 0);
+    const r1 = rocks.filter(r => r.kind === 1);
+    const bushes = this.props.bushes || [];
+
+    this.imPineT = mk(pineTrunk, trunkMat, pines, (it, i, c) => c.setHSL(0.07, 0.5, 0.30 + (i % 5) * 0.02));
+    this.imPineL = mk(pineLeaf, leafMat, pines, (it, i, c) => c.setHSL(0.33, 0.5, 0.26 + (i % 7) * 0.022));
+    this.imLeafT = mk(leafTrunk, trunkMat, leafs, (it, i, c) => c.setHSL(0.06, 0.42, 0.34 + (i % 5) * 0.018));
+    this.imLeafL = mk(leafBlob, leafMat, leafs, (it, i, c) => c.setHSL(0.28, 0.5, 0.32 + (i % 6) * 0.025));
+    // порода: рудные камни отличаются цветом (сера — желтоватые, железо — ржавые)
+    const rockColor = (it, i, c) => {
+      if (it.ore === 'sulfur') return c.setHSL(0.13, 0.62, 0.5);
+      if (it.ore === 'iron') return c.setHSL(0.04, 0.5, 0.46);
+      return c.setHSL(it.kind === 0 ? 0.08 : 0.55, 0.05, (it.kind === 0 ? 0.5 : 0.46) + (i % 5) * 0.03);
+    };
+    this.imRock0 = mk(rockGeo0, rockMat, r0, rockColor);
+    this.imRock1 = mk(rockGeo1, rockMat, r1, rockColor);
+
+    // вкрапления руды: блестящие крупинки на поверхности рудных камней
+    this.oreList = [...r0, ...r1].filter(it => it.ore);
+    if (this.oreList.length) {
+      const blobGeo = new THREE.DodecahedronGeometry(0.5, 0);
+      const im = new THREE.InstancedMesh(blobGeo,
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, flatShading: true }),
+        this.oreList.length * 4);
+      im.castShadow = false;
+      im.receiveShadow = true;
+      this.oreBlobs = im;
+      this.propGroup.add(im);
+      this._refreshOreBlobs();
+    }
+    this.imBush = mk(bushGeo, leafMat, bushes, (it, i, c) => c.setHSL(0.32, 0.55, 0.30 + (i % 5) * 0.03));
+
+    this.propMeshes = [
+      { mesh: this.imPineT, items: pines }, { mesh: this.imPineL, items: pines },
+      { mesh: this.imLeafT, items: leafs }, { mesh: this.imLeafL, items: leafs },
+      { mesh: this.imRock0, items: r0 }, { mesh: this.imRock1, items: r1 },
+      { mesh: this.imBush, items: bushes },
+    ];
+    this.nodeInstances = new Map();
+    for (const { mesh, items } of this.propMeshes) {
+      items.forEach((item, index) => {
+        if (!this.nodeInstances.has(item.id)) this.nodeInstances.set(item.id, { mesh, index, item });
+      });
+    }
+    this.allItems = [...trees, ...rocks, ...bushes];
+    this.itemById = new Map(this.allItems.map(it => [it.id, it]));
+
+    // пни: видны там, где дерево срублено (декор, без взаимодействия)
+    const stumpMat = new THREE.MeshStandardMaterial({ color: 0x8a6a44, roughness: 1, flatShading: true });
+    this.imStump = new THREE.InstancedMesh(stumpGeo, stumpMat, trees.length);
+    this.imStump.castShadow = true;
+    this.imStump.receiveShadow = true;
+    this.stumpIdx = new Map(trees.map((t, i) => [t.id, i]));
+    this.propGroup.add(this.imStump);
+    this._refreshAllStumps();
+
+    this._scatterDetails();
+  }
+
+  // ---------- мелочь: трава и камешки (статичные, без теней) ----------
+  _scatterDetails() {
+    const rand = mulberry32(this.seed ^ 0x9e3779b9);
+    const blades = [];
+    const pebbles = [];
+    const okSpot = (x, z) => {
+      const h = heightAt(x, z, this.seed);
+      if (h < 0.7 || h > 10.5) return null;
+      if (slopeAt(x, z, this.seed) > 0.55) return null; // не лезем на скалы
+      return h;
+    };
+    // равномерно по острову
+    for (let k = 0; k < 30000 && blades.length < 3200; k++) {
+      const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * ISLAND_RADIUS * 0.92;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const h = okSpot(x, z);
+      if (h === null) continue;
+      blades.push([x, h, z, rand() * Math.PI * 2, 0.55 + rand() * 0.6, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.3]);
+      if (pebbles.length < 90 && rand() < 0.05) pebbles.push([x, h, z, rand() * Math.PI, 0.5 + rand() * 0.8]);
+    }
+    // плотный травяной покров вокруг спавна — стартовая зона выглядит «живой»
+    const sp = this.props.spawn;
+    let dense = 0;
+    for (let k = 0; k < 30000 && dense < 4200; k++) {
+      const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 24;
+      const x = sp.x + Math.cos(a) * r, z = sp.z + Math.sin(a) * r;
+      if (Math.hypot(x, z) > ISLAND_RADIUS * 0.94) continue;
+      const h = okSpot(x, z);
+      if (h === null) continue;
+      blades.push([x, h, z, rand() * Math.PI * 2, 0.55 + rand() * 0.65, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.3]);
+      dense++;
+    }
+    // «карточки» травы — крест-накрест с текстурой прорисованных травинок:
+    // дают густоту при малом числе полигонов
+    const cards = [];
+    const addCards = (count, pick) => {
+      let made = 0;
+      for (let k = 0; k < count * 6 && made < count; k++) {
+        const spot = pick();
+        if (!spot) continue;
+        const h = okSpot(spot[0], spot[1]);
+        if (h === null) continue;
+        cards.push([spot[0], h, spot[1], rand() * Math.PI * 2, 0.62 + rand() * 0.55, 0, 0]);
+        made++;
+      }
+    };
+    addCards(3600, () => {
+      const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * ISLAND_RADIUS * 0.9;
+      return [Math.cos(a) * r, Math.sin(a) * r];
+    });
+    addCards(4200, () => {
+      const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 34;
+      const x = sp.x + Math.cos(a) * r, z = sp.z + Math.sin(a) * r;
+      return Math.hypot(x, z) > ISLAND_RADIUS * 0.94 ? null : [x, z];
+    });
+    const mkStatic = (geo, mat, items, colorFn, noShadow) => {
+      const im = new THREE.InstancedMesh(geo, mat, items.length);
+      const d = new THREE.Object3D();
+      const col = new THREE.Color();
+      items.forEach((it, i) => {
+        d.position.set(it[0], it[1], it[2]);
+        d.rotation.set(it[5] || 0, it[3], it[6] || 0);
+        d.scale.setScalar(it[4]);
+        d.updateMatrix();
+        im.setMatrixAt(i, d.matrix);
+        im.setColorAt(i, colorFn(it, i, col));
+      });
+      im.castShadow = !noShadow;
+      im.receiveShadow = !noShadow;
+      this.propGroup.add(im);
+      return im;
+    };
+    // пучок из3 плоских лезвий (дёшево и пышно), верх темнее у основания
+    const parts = [];
+    for (let b = 0; b < 3; b++) {
+      const p = new THREE.PlaneGeometry(0.055, 0.42, 1, 1);
+      p.translate(0, 0.21, 0);
+      const pa = p.attributes.position;
+      for (let i = 0; i < pa.count; i++) {
+        if (pa.getY(i) > 0.18) pa.setX(i, pa.getX(i) * 0.08); // верх — в остриё
+      }
+      const shade = [];
+      for (let i = 0; i < pa.count; i++) {
+        const t = Math.max(0, Math.min(1, pa.getY(i) / 0.42));
+        const v = 0.62 + t * 0.5; // основание темнее, кончик светлее
+        shade.push(v, v, v);
+      }
+      p.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
+      p.rotateY((b / 3) * Math.PI * 2 + b * 0.35);
+      p.rotateZ((b - 1) * 0.12);
+      parts.push(p);
+    }
+    const tuftGeo = mergeGeometries(parts);
+    mkStatic(
+      tuftGeo,
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, side: THREE.DoubleSide, vertexColors: true }),
+      blades,
+      (it, i, c) => c.setHSL(0.24 + ((i * 17) % 10) * 0.011, 0.52 + ((i * 7) % 6) * 0.04, 0.32 + ((i * 13) % 8) * 0.03),
+      true
+    );
+    // текстура карточки: травинки, нарисованные на canvas (своя отрисовка)
+    const gc = document.createElement('canvas');
+    gc.width = 128; gc.height = 128;
+    const gg = gc.getContext('2d');
+    for (let i = 0; i < 22; i++) {
+      const x = 5 + i * 5.6 + ((i * 37) % 5);
+      const h = 44 + ((i * 53) % 74);
+      const bend = ((i * 29) % 31) - 15;
+      const w = 2.6 + ((i * 17) % 3);
+      const hue = 96 + ((i * 23) % 42);
+      const lig = 52 + ((i * 13) % 16);
+      gg.fillStyle = `hsl(${hue},54%,${lig}%)`;
+      gg.beginPath();
+      gg.moveTo(x - w, 128);
+      gg.quadraticCurveTo(x - w * 0.35 + bend * 0.5, 128 - h * 0.6, x + bend, 128 - h);
+      gg.quadraticCurveTo(x + w * 0.35 + bend * 0.5, 128 - h * 0.6, x + w, 128);
+      gg.closePath();
+      gg.fill();
+      // блик на верхней части
+      gg.strokeStyle = `hsla(${hue + 14},62%,${lig + 20}%,0.75)`;
+      gg.lineWidth = 1.3;
+      gg.beginPath();
+      gg.moveTo(x + bend * 0.5, 128 - h * 0.55);
+      gg.lineTo(x + bend, 128 - h + 3);
+      gg.stroke();
+    }
+    const cardTex = new THREE.CanvasTexture(gc);
+    cardTex.colorSpace = THREE.SRGBColorSpace;
+    const cardMat = new THREE.MeshStandardMaterial({
+      map: cardTex, transparent: false, alphaTest: 0.42,
+      side: THREE.DoubleSide, roughness: 1, color: 0xffffff,
+    });
+    const q1 = new THREE.PlaneGeometry(0.58, 0.4);
+    q1.translate(0, 0.2, 0);
+    const q2 = q1.clone();
+    q2.rotateY(Math.PI / 2);
+    const cardGeo = mergeGeometries([q1, q2]);
+    // почти белый тон — цвет даёт сама текстура (без двойного затемнения)
+    mkStatic(cardGeo, cardMat, cards,
+      (it, i, c) => c.setHSL(0.26, 0.08, 1.0 + ((i * 7) % 3) * 0.03), true);
+
+    const pebGeo = new THREE.DodecahedronGeometry(0.12, 0);
+    mkStatic(pebGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), pebbles,
+      (it, i, c) => c.setHSL(0.1, 0.08, 0.52 + (i % 5) * 0.05), true);
+  }
+
+  // пересобрать вкрапления руды (скрыть добытые, показать восстановленные)
+  _refreshOreBlobs() {
+    if (!this.oreBlobs || !this.oreList) return;
+    const d = new THREE.Object3D();
+    const col = new THREE.Color();
+    let i = 0;
+    for (const it of this.oreList) {
+      const gone = this.nodesGone && this.nodesGone.has(it.id);
+      for (let b = 0; b < 4; b++) {
+        const a = it.rot + b * 1.7 + it.s;
+        const off = 0.46 * it.s;
+        d.position.set(
+          it.x + Math.cos(a) * off,
+          it.y + (0.4 + 0.3 * Math.abs(Math.sin(b * 2.3 + it.s))) * it.s,
+          it.z + Math.sin(a) * off
+        );
+        const sc = gone ? 0.0001 : it.s * (0.22 + 0.1 * ((b + Math.floor(it.s * 10)) % 3));
+        d.scale.setScalar(sc);
+        d.rotation.set(a, a * 0.7, 0);
+        d.updateMatrix();
+        this.oreBlobs.setMatrixAt(i, d.matrix);
+        this.oreBlobs.setColorAt(i, col.set(it.ore === 'sulfur' ? 0xf7de66 : 0xe08850));
+        i++;
+      }
+    }
+    this.oreBlobs.instanceMatrix.needsUpdate = true;
+    if (this.oreBlobs.instanceColor) this.oreBlobs.instanceColor.needsUpdate = true;
+  }
+
+  _refreshAllStumps() {
+    if (!this.imStump) return;
+    const d = new THREE.Object3D();
+    const trees = this.props.trees;
+    trees.forEach((t, i) => {
+      const gone = this.nodesGone && this.nodesGone.has(t.id);
+      d.position.set(t.x, t.y, t.z);
+      d.rotation.set(0, t.rot, 0);
+      d.scale.setScalar(gone ? t.s : 0.0001);
+      d.updateMatrix();
+      this.imStump.setMatrixAt(i, d.matrix);
+    });
+    this.imStump.instanceMatrix.needsUpdate = true;
+  }
+
+  _refreshStump(id) {
+    const i = this.stumpIdx && this.stumpIdx.get(id);
+    if (i === undefined || !this.imStump) return;
+    const t = this.props.trees[i];
+    const d = new THREE.Object3D();
+    const gone = this.nodesGone && this.nodesGone.has(id);
+    d.position.set(t.x, t.y, t.z);
+    d.rotation.set(0, t.rot, 0);
+    d.scale.setScalar(gone ? t.s : 0.0001);
+    d.updateMatrix();
+    this.imStump.setMatrixAt(i, d.matrix);
+    this.imStump.instanceMatrix.needsUpdate = true;
+  }
+
+  _composeProp(dummy, it) {
+    dummy.position.set(it.x, it.y, it.z);
+    dummy.rotation.set(0, it.rot, 0);
+    const gone = this.nodesGone && this.nodesGone.has(it.id);
+    const sh = this.shake.get(it.id);
+    let s = gone ? 0.0001 : it.s;
+    let jx = 0, jz = 0;
+    if (sh !== undefined) {
+      const k = Math.max(0, 1 - sh / 0.45);
+      jx = Math.sin(sh * 70) * 0.06 * k;
+      jz = Math.cos(sh * 63) * 0.05 * k;
+      dummy.position.x += jx; dummy.position.z += jz;
+    }
+    dummy.scale.set(s, s, s);
+  }
+
+  _refreshPropInstances(id) {
+    const item = this.itemById.get(id);
+    if (!item) return;
+    const dummy = new THREE.Object3D();
+    for (const { mesh, items } of this.propMeshes) {
+      const idx = items.findIndex(x => x.id === id);
+      if (idx >= 0) {
+        this._composeProp(dummy, items[idx]);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(idx, dummy.matrix);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+  }
+
+  setNode(id, hp, gone) {
+    if (!this.nodesGone) this.nodesGone = new Set();
+    const wasGone = this.nodesGone.has(id);
+    if (gone && !wasGone) { this.nodesGone.add(id); this.shake.delete(id); }
+    if (!gone && wasGone) { this.nodesGone.delete(id); }
+    if (gone !== wasGone) {
+      this._refreshPropInstances(id);
+      if (this.stumpIdx && this.stumpIdx.has(id)) this._refreshStump(id);
+      if (this.oreBlobs && (id[0] === 'r')) this._refreshOreBlobs();
+    }
+  }
+
+  shakeNode(id) {
+    this.shake.set(id, 0);
+  }
+
+  // ---------- метки добычки: красный крестик на дереве, искра на камне ----------
+  // Крестик — грубой кистью (как в Rust), искра — золотая звезда с лучами.
+  _markTex(kind) {
+    if (!this._texCache) this._texCache = {};
+    if (this._texCache[kind]) return this._texCache[kind];
+    const S = 256;
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d');
+    if (kind === 'tree') {
+      // Матовая краска по коре: рваные мазки без свечения и «пузырьков».
+      const strokes = [
+        [[48, 43], [79, 75], [111, 107], [148, 145], [209, 213]],
+        [[210, 45], [176, 78], [145, 110], [108, 148], [45, 214]],
+      ];
+      const drawBrush = (points, width, color, jitter = 0) => {
+        g.beginPath();
+        points.forEach(([x, y], i) => {
+          const jx = jitter ? Math.sin(i * 8.31 + points.length) * jitter : 0;
+          const jy = jitter ? Math.cos(i * 6.73 + points.length) * jitter : 0;
+          if (i === 0) g.moveTo(x + jx, y + jy);
+          else g.lineTo(x + jx, y + jy);
+        });
+        g.strokeStyle = color;
+        g.lineWidth = width;
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+        g.stroke();
+      };
+      for (const path of strokes) {
+        drawBrush(path, 37, 'rgba(70,24,17,.72)', 2.5); // вдавленный тёмный край
+        drawBrush(path, 27, 'rgba(166,48,36,.96)', 2.0); // основа охры-красной краски
+        const worn = path.map(([x, y], i) => [x + 2 + i * 0.35, y - 2]);
+        drawBrush(worn, 6, 'rgba(216,91,66,.6)', 1.2); // сухой мазок кисти
+      }
+      // Небольшие пропуски пигмента показывают фактуру коры сквозь краску.
+      g.globalCompositeOperation = 'destination-out';
+      g.strokeStyle = 'rgba(0,0,0,.35)';
+      g.lineWidth = 3;
+      for (const [x, y, dx, dy] of [[83,78,8,5],[129,124,-7,8],[176,178,7,-6],[166,89,-6,7],[94,166,6,-5]]) {
+        g.beginPath(); g.moveTo(x,y); g.lineTo(x+dx,y+dy); g.stroke();
+      }
+      g.globalCompositeOperation = 'source-over';
+    } else {
+      // золотая искра: яркое ядро + четыре длинных луча + коротые диагонали
+      const star = (rot, len, wid, a) => {
+        g.save();
+        g.translate(S / 2, S / 2);
+        g.rotate(rot);
+        const lg = g.createLinearGradient(-len, 0, len, 0);
+        lg.addColorStop(0, 'rgba(255,190,60,0)');
+        lg.addColorStop(0.5, `rgba(255,236,170,${a})`);
+        lg.addColorStop(1, 'rgba(255,190,60,0)');
+        g.fillStyle = lg;
+        g.beginPath();
+        g.moveTo(-len, 0);
+        g.quadraticCurveTo(0, -wid, len, 0);
+        g.quadraticCurveTo(0, wid, -len, 0);
+        g.fill();
+        g.restore();
+      };
+      const glow = g.createRadialGradient(S / 2, S / 2, 2, S / 2, S / 2, 74);
+      glow.addColorStop(0, 'rgba(255,255,235,1)');
+      glow.addColorStop(0.18, 'rgba(255,224,120,0.92)');
+      glow.addColorStop(0.5, 'rgba(255,180,50,0.34)');
+      glow.addColorStop(1, 'rgba(255,170,40,0)');
+      g.fillStyle = glow;
+      g.fillRect(0, 0, S, S);
+      star(-0.18, 118, 12, 0.95);   // главные лучи (горизонталь)
+      star(Math.PI / 2 - 0.18, 104, 11, 0.9); // вертикаль
+      star(Math.PI / 4, 52, 7, 0.6);          // диагонали
+      star(-Math.PI / 4, 52, 7, 0.6);
+      // огненное ядро
+      const core = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, 20);
+      core.addColorStop(0, 'rgba(255,255,255,1)');
+      core.addColorStop(0.55, 'rgba(255,246,200,0.95)');
+      core.addColorStop(1, 'rgba(255,210,90,0)');
+      g.fillStyle = core;
+      g.fillRect(0, 0, S, S);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this._texCache[kind] = tex;
+    return tex;
+  }
+
+  _markSurface(id, mk, kind) {
+    const source = this.nodeInstances && this.nodeInstances.get(id);
+    if (!source) return null;
+    const { mesh, index, item } = source;
+
+    // Raycast по конкретному экземпляру InstancedMesh: получаем нормаль и точку
+    // прямо на его полигоне, а не на воображаемой точке перед ним.
+    const instance = new THREE.Matrix4();
+    mesh.getMatrixAt(index, instance);
+    // Убираем временный сдвиг тряски из матрицы декали. Дальше сам маркер
+    // получает тот же небольшой сдвиг, что и дерево/камень, — без двойного ухода.
+    const shake = this.shake.get(id);
+    if (shake !== undefined) {
+      const k = Math.max(0, 1 - shake / 0.45);
+      instance.elements[12] -= Math.sin(shake * 70) * 0.06 * k;
+      instance.elements[14] -= Math.cos(shake * 63) * 0.05 * k;
+    }
+    mesh.updateWorldMatrix(true, false);
+    const worldMatrix = new THREE.Matrix4().multiplyMatrices(mesh.matrixWorld, instance);
+    const proxy = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    proxy.matrixAutoUpdate = false;
+    proxy.matrix.copy(worldMatrix);
+    proxy.updateMatrixWorld(true);
+
+    const s = item.s || 1;
+    const originY = kind === 'tree'
+      ? mk[1]
+      : item.y + THREE.MathUtils.clamp((mk[1] - item.y) / s, 0.2, 0.58) * s;
+    const center = new THREE.Vector3(item.x, originY, item.z);
+    const direction = new THREE.Vector3(mk[0] - item.x, 0, mk[2] - item.z);
+    if (direction.lengthSq() < 1e-6) direction.set(0, 0, 1);
+    direction.normalize();
+    // Стартуем снаружи и целимся внутрь: так луч проходит лицевую сторону
+    // меша и одинаково работает для открытого цилиндра и скалистых инстансов.
+    const rayOrigin = center.clone().addScaledVector(direction, 2.4 * s);
+    const ray = new THREE.Raycaster(rayOrigin, direction.clone().negate(), 0, 2.4 * s);
+    const hit = ray.intersectObject(proxy, false)[0];
+    proxy.material.dispose();
+    if (!hit || !hit.face) return null;
+
+    const normalMatrix = new THREE.Matrix3().getNormalMatrix(worldMatrix);
+    const normal = hit.face.normal.clone().applyMatrix3(normalMatrix).normalize();
+    const position = hit.point.clone().addScaledVector(normal, 0.0025 * s);
+    const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+    const orientation = new THREE.Euler().setFromQuaternion(quaternion, 'XYZ');
+    const size = kind === 'tree'
+      ? new THREE.Vector3(0.46 * s, 0.54 * s, 0.085 * s)
+      : new THREE.Vector3(0.48 * s, 0.50 * s, 0.24 * s);
+    const geometry = new DecalGeometry(proxy, position, orientation, size);
+    if (!geometry.attributes.position || geometry.attributes.position.count < 3) {
+      geometry.dispose();
+      return null;
+    }
+    return geometry;
+  }
+
+  setNodeMark(id, mk) {
+    const rec = this.marks.get(id);
+    if (!mk) {
+      if (rec) { rec.mesh.visible = false; rec.mesh.position.set(0, 0, 0); }
+      return;
+    }
+    const kind = id[0] === 't' ? 'tree' : id[0] === 'r' ? 'rock' : null;
+    if (!kind) return;
+    const geometry = this._markSurface(id, mk, kind);
+    if (!geometry) {
+      if (rec) rec.mesh.visible = false;
+      return;
+    }
+
+    let marker = rec;
+    if (!marker) {
+      const material = new THREE.MeshBasicMaterial({
+        map: this._markTex(kind), transparent: true, depthTest: true, depthWrite: false,
+        side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3,
+        blending: kind === 'rock' ? THREE.AdditiveBlending : THREE.NormalBlending,
+      });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.renderOrder = 5;
+      mesh.userData.nodeId = id;
+      this.markGroup.add(mesh);
+      marker = { mesh, material, kind };
+      this.marks.set(id, marker);
+    } else {
+      marker.mesh.geometry.dispose();
+      marker.mesh.geometry = geometry;
+      marker.mesh.position.set(0, 0, 0);
+      marker.mesh.visible = true;
+    }
+  }
+
+  // трассер стрелы лука (shot от сервера)
+  addTracer(from, to) {
+    const geo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(from[0], from[1], from[2]),
+      new THREE.Vector3(to[0], to[1], to[2]),
+    ]);
+    const mat = new THREE.LineBasicMaterial({ color: 0xf5e6c0, transparent: true, opacity: 0.9 });
+    const line = new THREE.Line(geo, mat);
+    this.markGroup.add(line);
+    this.tracers.push({ line, t: 0 });
+  }
+
+  // ---------- постройки ----------
+  fYOf(b) {
+    if (b.type === 'foundation' && Number.isFinite(b.y)) return b.y;
+    const key = `${b.i},${b.j}`;
+    if (this.foundations.has(key)) return this.foundations.get(key);
+    const c = cellCenter(b.i, b.j);
+    return heightAt(c.x, c.z, this.seed);
+  }
+
+  _foundationMesh(b, grade) {
+    const g = new THREE.Group();
+    const c = cellCenter(b.i, b.j);
+    const thickness = FOUNDATION_THICKNESS;
+    const top = FOUNDATION_TOP;
+    const bodyMat = grade === 'twig' ? MATS.twig : grade === 'wood' ? MATS.plank : grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.rustMetal : MATS.hqm;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(CELL, thickness, CELL), bodyMat);
+    body.position.y = top - thickness / 2;
+    body.castShadow = true; body.receiveShadow = true;
+    g.add(body);
+
+    const beamMat = grade === 'twig' ? MATS.twigDark : grade === 'wood' ? MATS.plankDark : grade === 'stone' ? MATS.stoneMortar : grade === 'metal' ? MATS.metal : MATS.hqm;
+    const beamY = top - 0.04;
+    const beams = [];
+    if (grade === 'twig' || grade === 'wood') {
+      for (const z of [-1.38, 1.38]) beams.push({ x: 0, y: beamY, z, w: CELL, h: 0.14, d: 0.14 });
+      for (const x of [-1.38, 1.38]) beams.push({ x, y: beamY, z: 0, w: 0.14, h: 0.14, d: CELL });
+      for (let z = -1.18; z <= 1.18; z += 0.34) beams.push({ x: 0, y: top + 0.012, z, w: CELL - 0.12, h: 0.035, d: grade === 'twig' ? 0.045 : 0.16 });
+      if (grade === 'twig') {
+        boxInstances(g, beamMat, beams);
+        const braces = [];
+        for (const side of [-1, 1]) {
+          braces.push({ ax: -1.3, ay: top - 0.35, az: side * 1.28, bx: 1.3, by: top - 0.08, bz: side * 1.28, r: 0.055 });
+          braces.push({ ax: 1.3, ay: top - 0.35, az: side * 1.28, bx: -1.3, by: top - 0.08, bz: side * 1.28, r: 0.055 });
+        }
+        rodInstances(g, MATS.twig, braces);
+      } else boxInstances(g, beamMat, beams);
+    } else {
+      const trims = [];
+      for (const z of [-1.42, 1.42]) trims.push({ x: 0, y: beamY, z, w: CELL, h: 0.14, d: 0.14 });
+      for (const x of [-1.42, 1.42]) trims.push({ x, y: beamY, z: 0, w: 0.14, h: 0.14, d: CELL });
+      boxInstances(g, beamMat, trims);
+      if (grade === 'metal' || grade === 'hqm') {
+        const bolts = [];
+        for (const x of [-1.28, 1.28]) for (const z of [-1.28, 1.28]) bolts.push({ x, y: top + 0.04, z, w: 0.1, h: 0.05, d: 0.1 });
+        boxInstances(g, MATS.hqm, bolts);
+      }
+    }
+
+    // На склоне тонкие опоры закрывают зазор под приподнятой площадкой.
+    if (b.id !== 'ghost') {
+      const supports = [];
+      const bottom = top - thickness;
+      for (const [dx, dz] of [[-1.22, -1.22], [1.22, -1.22], [-1.22, 1.22], [1.22, 1.22]]) {
+        const ground = heightAt(c.x + dx, c.z + dz, this.seed);
+        if (bottom - ground < 0.22) continue;
+        supports.push({ ax: dx, ay: ground + 0.04 - b.y, az: dz,
+          bx: dx, by: bottom - b.y, bz: dz, r: grade === 'twig' ? 0.075 : 0.11 });
+      }
+      rodInstances(g, grade === 'twig' ? MATS.twigDark : grade === 'wood' ? MATS.plankDark : beamMat, supports);
+    }
+    g.position.set(c.x, b.y, c.z);
+    return g;
+  }
+
+  _floorMesh(b, grade) {
+    const g = new THREE.Group();
+    const t = floorTransform(b.i, b.j, b.level || 1, this.fYOf(b));
+    const mat = grade === 'twig' ? MATS.twig : grade === 'wood' ? MATS.plank : grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.rustMetal : MATS.hqm;
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(CELL, FLOOR_THICKNESS, CELL), mat);
+    slab.position.y = -FLOOR_THICKNESS / 2;
+    slab.castShadow = true; slab.receiveShadow = true;
+    g.add(slab);
+    if (grade === 'twig' || grade === 'wood') {
+      const beams = [];
+      for (let x = -1.3; x <= 1.3; x += 0.43) beams.push({ x, y: -0.11, z: 0, w: grade === 'twig' ? 0.07 : 0.12, h: 0.1, d: CELL - 0.1 });
+      boxInstances(g, grade === 'twig' ? MATS.twigDark : MATS.plankDark, beams);
+    } else if (grade === 'metal' || grade === 'hqm') {
+      const seams = [];
+      for (let z = -1.25; z <= 1.25; z += 0.42) seams.push({ x: 0, y: 0.01, z, w: CELL, h: 0.025, d: 0.035 });
+      boxInstances(g, grade === 'metal' ? MATS.metal : MATS.hqm, seams);
+    }
+    g.position.set(t.x, t.centerY, t.z);
+    return g;
+  }
+
+  makeBuildMesh(b) {
+    const grade = ['twig', 'wood', 'stone', 'metal', 'hqm'].includes(b.grade) ? b.grade : 'twig';
+    let g;
+    if (b.type === 'foundation') {
+      g = this._foundationMesh(b, grade);
+    } else if (b.type === 'floor') {
+      g = this._floorMesh(b, grade);
+    } else if (b.type === 'wall' || b.type === 'doorframe' || b.type === 'windowframe') {
+      const t = wallTransform(b.i, b.j, b.edge, b.level || 0, this.fYOf(b));
+      if (!t) return null;
+      g = new THREE.Group();
+      addGradePanels(g, b.type, grade);
+      g.position.set(t.x, t.centerY, t.z);
+      g.rotation.y = t.rotY;
+    } else if (b.type === 'door') {
+      const t = wallTransform(b.i, b.j, b.edge, b.level || 0, this.fYOf(b));
+      if (!t) return null;
+      g = new THREE.Group();
+      const pivot = new THREE.Group();
+      pivot.position.x = -(CELL / 2 - 0.3);
+      const doorMaterial = grade === 'twig' ? MATS.twig : grade === 'wood' ? MATS.door
+        : grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.rustMetal : MATS.hqm;
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(CELL - 0.6, WALL_H - 0.5, 0.14), doorMaterial);
+      panel.position.x = (CELL - 0.6) / 2;
+      panel.castShadow = true; panel.receiveShadow = true;
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), MATS.metal);
+      knob.position.set(CELL - 0.9, 0, 0.12);
+      pivot.add(panel, knob);
+      pivot.rotation.y = b.open ? -1.85 : 0;
+      g.add(pivot);
+      g.position.set(t.x, t.centerY, t.z);
+      g.rotation.y = t.rotY;
+      this.doorAnims.set(b.id, { pivot, target: b.open ? -1.85 : 0 });
+    } else if (b.type === 'box') {
+      const t = boxTransform(b.i, b.j, this.fYOf(b));
+      g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(BOX_W, BOX_H, BOX_D), MATS.box);
+      body.position.y = BOX_H / 2;
+      body.castShadow = true; body.receiveShadow = true;
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(BOX_W + 0.06, 0.1, BOX_D + 0.06), MATS.plankDark);
+      lid.position.y = BOX_H + 0.02;
+      lid.castShadow = true;
+      g.add(body, lid);
+      g.position.set(t.x, t.bottom, t.z);
+    }
+    if (!g) return null;
+    g.traverse(o => { o.userData.build = b; o.userData.isBuild = true; });
+    g.userData.build = b;
+    return g;
+  }
+
+  _registerBuild(b) {
+    if (b.type === 'foundation') this.foundations.set(`${b.i},${b.j}`, b.y);
+  }
+
+  syncBuilds(list) {
+    this.buildGroup.clear();
+    this.foundations.clear();
+    this.doorAnims.clear();
+    this.builds = [];
+    const order = { foundation: 0, floor: 1, wall: 2, doorframe: 2, windowframe: 2, door: 3, box: 4 };
+    const sorted = [...(list || [])].sort((a, b) => (order[a.type] ?? 9) - (order[b.type] ?? 9));
+    for (const b of sorted) this.addBuild(b, false);
+  }
+
+  addBuild(b, broadcast = true) {
+    if (!b || !b.id) return;
+    if (this.builds.some(x => x.id === b.id)) { this.updateBuild(b); return; }
+    this.builds.push(b);
+    this._registerBuild(b);
+    const mesh = this.makeBuildMesh(b);
+    if (mesh) this.buildGroup.add(mesh);
+    if (broadcast && b.type === 'foundation') this.syncBuilds(this.builds.slice());
+  }
+
+  updateBuild(b) {
+    const index = this.builds.findIndex(x => x.id === b.id);
+    if (index < 0) { this.addBuild(b, false); return; }
+    const next = this.builds.slice();
+    next[index] = b;
+    this.syncBuilds(next);
+  }
+
+  removeBuild(id) {
+    if (!this.builds.some(b => b.id === id)) return;
+    this.syncBuilds(this.builds.filter(b => b.id !== id));
+  }
+
+  setDoor(id, open) {
+    const b = this.builds.find(x => x.id === id);
+    if (b) b.open = open;
+    const anim = this.doorAnims.get(id);
+    if (anim) anim.target = open ? -1.85 : 0;
+  }
+
+  // ---------- рейкасты ----------
+  raycastGround(raycaster) {
+    const hits = raycaster.intersectObject(this.terrain, false);
+    return hits.length ? hits[0] : null;
+  }
+
+  raycastBuilds(raycaster, maxDist = 8) {
+    const hits = raycaster.intersectObjects(this.buildGroup.children, true);
+    return hits.length && hits[0].distance <= maxDist ? hits[0] : null;
+  }
+
+  // во что целится игрок (дерево/камень/постройка)
+  raycastInteract(raycaster, maxDist = 4.6) {
+    const hits = raycaster.intersectObjects([...this.propGroup.children, ...this.buildGroup.children], true);
+    for (const h of hits) {
+      if (h.distance > maxDist) continue;
+      const o = h.object;
+      if (o.isInstancedMesh && o.userData.nodeIds && h.instanceId !== undefined) {
+        const id = o.userData.nodeIds[h.instanceId];
+        if (this.nodesGone && this.nodesGone.has(id)) continue;
+        return { kind: 'node', id, dist: h.distance, point: h.point };
+      }
+      if (o.userData.build) {
+        return { kind: 'build', build: o.userData.build, dist: h.distance, point: h.point };
+      }
+    }
+    return null;
+  }
+
+  // ---------- коллизии ----------
+  getCircles() {
+    const out = [];
+    if (!this.nodesGone) this.nodesGone = new Set();
+    for (const it of this.props.trees) {
+      if (this.nodesGone.has(it.id)) continue;
+      out.push({ x: it.x, z: it.z, r: 0.34 * it.s + 0.12 });
+    }
+    for (const it of this.props.rocks) {
+      if (this.nodesGone.has(it.id)) continue;
+      out.push({ x: it.x, z: it.z, r: 0.6 * it.s + 0.1 });
+    }
+    return out;
+  }
+
+  getAABBs() {
+    const out = [];
+    for (const b of this.builds) {
+      const a = buildAABB(b, this.fYOf(b));
+      if (a) out.push(a);
+    }
+    return out;
+  }
+
+  // высота опоры под точкой (фундамент/стена/ящик)
+  groundStructures(x, z) {
+    const out = [];
+    for (const b of this.builds) {
+      const a = buildAABB(b, this.fYOf(b));
+      if (!a) continue;
+      if (x > a.x0 - 0.06 && x < a.x1 + 0.06 && z > a.z0 - 0.06 && z < a.z1 + 0.06) {
+        out.push({ top: a.y1, kind: a.kind });
+      }
+    }
+    return out;
+  }
+
+  // ---------- анимации ----------
+  update(dt) {
+    // волна воды и дрейф облаков
+    const t = performance.now() / 1000;
+    this.water.position.y = Math.sin(t * 0.85) * 0.07;
+    if (this.clouds) {
+      for (const c of this.clouds.children) {
+        c.position.x += dt * 1.1;
+        if (c.position.x > 330) c.position.x = -330;
+      }
+    }
+    // тряска объектов после удара; запечённая метка едет вместе с корой.
+    if (this.shake.size) {
+      for (const [id, s] of [...this.shake]) {
+        const ns = s + dt;
+        const rec = this.marks.get(id);
+        if (ns > 0.45) {
+          this.shake.delete(id);
+          this._refreshPropInstances(id);
+          if (rec) rec.mesh.position.set(0, 0, 0);
+        } else {
+          this.shake.set(id, ns);
+          this._refreshPropInstances(id);
+          if (rec) {
+            const k = Math.max(0, 1 - ns / 0.45);
+            rec.mesh.position.set(Math.sin(ns * 70) * 0.06 * k, 0, Math.cos(ns * 63) * 0.05 * k);
+          }
+        }
+      }
+    }
+    // Краска остаётся матовой; золотая искра чуть пульсирует на поверхности руды.
+    if (this.marks.size) {
+      for (const rec of this.marks.values()) {
+        if (!rec.mesh.visible || rec.kind !== 'rock') continue;
+        rec.material.opacity = 0.78 + Math.sin(t * 6) * 0.18;
+      }
+    }
+    // затухание трассеров стрел
+    for (let i = this.tracers.length - 1; i >= 0; i--) {
+      const tr = this.tracers[i];
+      tr.t += dt;
+      tr.line.material.opacity = Math.max(0, 0.9 * (1 - tr.t / 0.28));
+      if (tr.t > 0.28) {
+        this.markGroup.remove(tr.line);
+        tr.line.geometry.dispose();
+        tr.line.material.dispose();
+        this.tracers.splice(i, 1);
+      }
+    }
+    // двери
+    for (const [, a] of this.doorAnims) {
+      if (Math.abs(a.pivot.rotation.y - a.target) > 0.01) {
+        a.pivot.rotation.y += (a.target - a.pivot.rotation.y) * Math.min(1, dt * 9);
+      }
+    }
+  }
+
+  heightAt(x, z) { return heightAt(x, z, this.seed); }
+}
