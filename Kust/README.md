@@ -17,9 +17,12 @@ node server/index.js    # сервер на http://localhost:8090
 ## Тесты
 
 ```bash
-npm run test:server     # 12 серверных тестов (валидация, антидюп, сохранение)
+npm run test:server     # серверная логика и сохранения
+npm run test:avatar     # пропорции модели и ориентация по всем направлениям
 npm run test:browser    # браузерные: офлайн + онлайн (два игрока)
 ```
+
+Для крупного скриншота сетевой модели: запусти веб-версию на `http://localhost:8090`, затем выполни `node tests/player-model-shot.mjs`. Изображение сохранится в `tests/.tmp-data-avatar-preview/`.
 
 ## Публичная веб-версия
 
