@@ -8,7 +8,7 @@ import { SEED, heightAt, slopeAt, generateProps, ISLAND_RADIUS, mulberry32 } fro
 import {
   CELL, FOUNDATION_TOP, FOUNDATION_THICKNESS, FLOOR_THICKNESS, WALL_H, WALL_T, BOX_W, BOX_H, BOX_D,
   cellCenter, wallTransform, floorTransform, boxTransform, foundationYAt, buildAABB,
-  isFoundationType, triangleFoundationLocalVertices, pointInPolygon,
+  isFoundationType, triangleFoundationLocalVertices, triangleFoundationPosition, pointInPolygon,
 } from '../shared/build.js';
 
 // Процедурная деревянная текстура: доски с волокном, сучками и зазорами.
@@ -59,13 +59,36 @@ function surfaceTexture(kind) {
   c.width = c.height = 256;
   const g = c.getContext('2d');
   if (kind === 'twig') {
-    g.fillStyle = '#a99570'; g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 420; i++) {
-      const x = (i * 73 + (i * i) % 61) % 256;
-      const y = (i * 47 + (i * 11) % 37) % 256;
-      g.strokeStyle = `rgba(${i % 2 ? '70,55,35' : '231,214,170'},${0.12 + (i % 5) * 0.035})`;
-      g.lineWidth = 0.5 + (i % 4) * 0.35;
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x + 4 + (i % 17), y + ((i % 7) - 3)); g.stroke();
+    g.fillStyle = '#ad9164'; g.fillRect(0, 0, 256, 256);
+    // Short, layered reeds rather than isolated specks: a woven thatch mat.
+    for (let row = 0; row < 18; row++) {
+      const y = row * 15;
+      for (let strand = 0; strand < 18; strand++) {
+        const x = (strand * 17 + (row % 2) * 8) % 256;
+        const len = 10 + ((strand * 13 + row * 7) % 24);
+        const lift = ((strand + row) % 5) - 2;
+        const light = (strand + row * 3) % 4 === 0;
+        g.strokeStyle = light
+          ? `rgba(235,211,159,${0.25 + (strand % 3) * 0.08})`
+          : `rgba(73,55,32,${0.15 + (strand % 4) * 0.045})`;
+        g.lineWidth = 1 + ((strand * 5 + row) % 4) * 0.45;
+        g.beginPath();
+        g.moveTo(x - 2, y + lift);
+        g.quadraticCurveTo(x + len * 0.5, y + lift - 3 + (strand % 5), x + len, y + lift + 1);
+        g.stroke();
+      }
+    }
+    for (let y = 12; y < 256; y += 32) {
+      g.strokeStyle = 'rgba(63,47,28,.38)'; g.lineWidth = 2.4;
+      g.beginPath(); g.moveTo(0, y); g.lineTo(256, y + 1); g.stroke();
+      g.strokeStyle = 'rgba(237,215,171,.24)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(0, y + 3); g.lineTo(256, y + 4); g.stroke();
+    }
+    for (let x = 18; x < 256; x += 64) {
+      g.strokeStyle = 'rgba(69,49,29,.34)'; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(x - 2, 0); g.lineTo(x + 1, 256); g.stroke();
+      g.strokeStyle = 'rgba(231,207,158,.3)'; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 3, 256); g.stroke();
     }
   } else if (kind === 'stone') {
     g.fillStyle = '#6f716d'; g.fillRect(0, 0, 256, 256);
@@ -220,7 +243,9 @@ function addGradePanels(parent, type, grade) {
   for (const r of regions) {
     const width = r.x1 - r.x0, height = r.y1 - r.y0;
     if (grade === 'twig') {
-      for (const z of [-0.085, 0.085]) addPanelBox(parent, MATS.twig, r.x0 + 0.045, r.x1 - 0.045, r.y0 + 0.04, r.y1 - 0.04, z, 0.035);
+      // Сплошная сердцевина перекрывает просветы между прутьями и по кромкам;
+      // фактуру и каркас оставляем поверх неё для читаемого вида соломы.
+      addPanelBox(parent, MATS.twig, r.x0 - 0.025, r.x1 + 0.025, r.y0 - 0.025, r.y1 + 0.025, 0, 0.18);
       for (let y = r.y0 + 0.12; y < r.y1 - 0.05; y += 0.2) {
         for (const z of [-0.12, 0.12]) {
           const inset = ((Math.floor((y + 2) * 13) % 3) - 1) * 0.045;
@@ -1118,23 +1143,21 @@ export class World {
       boxInstances(g, MATS.hqm, vertices.map(v => ({ x: v.x, y: FOUNDATION_TOP + 0.035, z: v.z, w: 0.11, h: 0.05, d: 0.11 })));
     }
 
+    const pose = triangleFoundationPosition(b.i, b.j, b.rotation || 0);
     if (b.id !== 'ghost') {
       const supports = [];
-      const center = cellCenter(b.i, b.j);
-      const rotation = (b.rotation || 0) * Math.PI / 3;
-      const c = Math.cos(rotation), s = Math.sin(rotation);
+      const c = Math.cos(pose.angle), s = Math.sin(pose.angle);
       const bottom = FOUNDATION_TOP - FOUNDATION_THICKNESS;
       for (const v of vertices) {
         const dx = v.x * c + v.z * s, dz = -v.x * s + v.z * c;
-        const ground = heightAt(center.x + dx, center.z + dz, this.seed) - b.y;
+        const ground = heightAt(pose.x + dx, pose.z + dz, this.seed) - b.y;
         if (bottom - ground < 0.22) continue;
         supports.push({ ax: v.x, ay: ground + 0.04, az: v.z, bx: v.x, by: bottom, bz: v.z, r: grade === 'twig' ? 0.07 : 0.095 });
       }
       rodInstances(g, grade === 'twig' ? MATS.twigDark : grade === 'wood' ? MATS.plankDark : beamMat, supports);
     }
-    const center = cellCenter(b.i, b.j);
-    g.position.set(center.x, b.y, center.z);
-    g.rotation.y = ((b.rotation || 0) % 6) * Math.PI / 3;
+    g.position.set(pose.x, b.y, pose.z);
+    g.rotation.y = pose.angle;
     return g;
   }
 
@@ -1255,10 +1278,31 @@ export class World {
       const body = new THREE.Mesh(new THREE.BoxGeometry(BOX_W, BOX_H, BOX_D), MATS.box);
       body.position.y = BOX_H / 2;
       body.castShadow = true; body.receiveShadow = true;
+      g.add(body);
+      const trim = [];
+      for (const x of [-BOX_W / 2 + 0.055, BOX_W / 2 - 0.055]) {
+        for (const z of [-BOX_D / 2 + 0.055, BOX_D / 2 - 0.055]) {
+          trim.push({ x, y: BOX_H / 2, z, w: 0.09, h: BOX_H, d: 0.09 });
+        }
+      }
+      for (const y of [0.12, BOX_H - 0.11]) {
+        for (const z of [-BOX_D / 2 - 0.012, BOX_D / 2 + 0.012]) trim.push({ x: 0, y, z, w: BOX_W + 0.05, h: 0.075, d: 0.035 });
+        for (const x of [-BOX_W / 2 - 0.012, BOX_W / 2 + 0.012]) trim.push({ x, y, z: 0, w: 0.035, h: 0.075, d: BOX_D + 0.05 });
+      }
+      boxInstances(g, MATS.plankDark, trim);
       const lid = new THREE.Mesh(new THREE.BoxGeometry(BOX_W + 0.06, 0.1, BOX_D + 0.06), MATS.plankDark);
       lid.position.y = BOX_H + 0.02;
-      lid.castShadow = true;
-      g.add(body, lid);
+      lid.castShadow = true; lid.receiveShadow = true;
+      g.add(lid);
+      const lidBoards = [];
+      for (const z of [-0.29, -0.1, 0.1, 0.29]) lidBoards.push({ x: 0, y: BOX_H + 0.075, z, w: BOX_W + 0.08, h: 0.035, d: 0.12 });
+      boxInstances(g, MATS.box, lidBoards);
+      const latch = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.2, 0.045), MATS.metal);
+      latch.position.set(0, BOX_H * 0.82, BOX_D / 2 + 0.02);
+      latch.castShadow = true; g.add(latch);
+      const rivets = [];
+      for (const x of [-0.34, 0.34]) rivets.push({ x, y: 0.12, z: BOX_D / 2 + 0.018, w: 0.045, h: 0.045, d: 0.025 });
+      boxInstances(g, MATS.hqm, rivets);
       g.position.set(t.x, t.bottom, t.z);
     }
     if (!g) return null;

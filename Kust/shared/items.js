@@ -41,7 +41,7 @@ export const RECIPES = [
   { id: 'r_spear',      out: { id: 'spear', count: 1 }, cost: [{ id: 'wood', count: 15 }, { id: 'stone', count: 5 }] },
   { id: 'r_bow',        out: { id: 'bow', count: 1 }, cost: [{ id: 'wood', count: 25 }, { id: 'stone', count: 5 }] },
   { id: 'r_arrow',      out: { id: 'arrow', count: 3 }, cost: [{ id: 'wood', count: 2 }, { id: 'stone', count: 1 }] },
-  { id: 'r_sledge',     out: { id: 'sledge', count: 1 }, cost: [{ id: 'wood', count: 10 }, { id: 'iron_ore', count: 4 }] },
+  { id: 'r_sledge',     out: { id: 'sledge', count: 1 }, cost: [{ id: 'wood', count: 10 }] },
   { id: 'r_bolt',       out: { id: 'bolt', count: 1 }, cost: [{ id: 'wood', count: 15 }, { id: 'iron_ore', count: 10 }] },
   { id: 'r_bullet',     out: { id: 'bullet', count: 6 }, cost: [{ id: 'iron_ore', count: 3 }] },
   { id: 'r_build_plan', out: { id: 'build_plan', count: 1 }, cost: [{ id: 'wood', count: 10 }] },

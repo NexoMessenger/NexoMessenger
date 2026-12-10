@@ -6,43 +6,12 @@ import { ITEMS, RECIPES, HOTBAR_SIZE } from '../shared/items.js';
 import { countItem } from '../shared/inventory.js';
 import { BUILD_GRADES, buildGradeIndex, FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT } from '../shared/build.js';
 import { createPlayerModel } from './remote.js';
+import { iconFor } from './item-icons.js';
 
 const QUICK_CRAFT_RECIPES = ['r_hatchet', 'r_pickaxe', 'r_spear', 'r_bow', 'r_arrow', 'r_build_plan'];
 
 const HOLD_MS = window.__HOLD_MS || 550; // длительность зелёного круга (тестовый хук)
 const RING_C = 2 * Math.PI * 19; // длина окружности кольца действия
-
-const ICONS = {
-  wood: `<svg class="icon" viewBox="0 0 32 32"><rect x="4" y="12" width="24" height="10" rx="4" fill="#8a5a2b"/><ellipse cx="8" cy="17" rx="3" ry="5" fill="#c99a63"/><ellipse cx="8" cy="17" rx="1.3" ry="2.4" fill="#8a5a2b"/><rect x="12" y="7" width="18" height="8" rx="3.5" fill="#9a6a35"/><ellipse cx="29" cy="11" rx="2.6" ry="3.6" fill="#c99a63"/></svg>`,
-  stone: `<svg class="icon" viewBox="0 0 32 32"><path d="M5 23 L9 11 L19 6 L28 14 L25 25 Z" fill="#9a9a95"/><path d="M9 11 L17 15 L28 14 M17 15 L15 26" stroke="#77777" stroke-width="1.6" fill="none"/><path d="M5 23 L15 26 L25 25" stroke="#777777" stroke-width="1.6" fill="none"/></svg>`,
-  rock: `<svg class="icon" viewBox="0 0 32 32"><defs><linearGradient id="rockShade" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c4c3b9"/><stop offset=".52" stop-color="#777d7c"/><stop offset="1" stop-color="#41484a"/></linearGradient></defs><path d="M4 21 8 13l3-6 7 1 5-3 6 7-2 10-8 5-9-1Z" fill="url(#rockShade)" stroke="#353c3e" stroke-width="1.3"/><path d="m8 13 7 2 3-7m-3 7 4 10m-4-10 9-3m-9 3-8 6m8-6-4 8" fill="none" stroke="#d0d0c6" stroke-opacity=".62" stroke-width="1.2"/><path d="m7 20 5-2m9-9 3 2" stroke="#e8e4d7" stroke-opacity=".75" stroke-width="1.5"/></svg>`,
-  torch: `<svg class="icon" viewBox="0 0 32 32"><path d="M9 25 19 12l4 3-10 13z" fill="#8e542c" stroke="#392a20" stroke-width="1.2"/><path d="m18 14 3-5 5-3-1 6-3 5z" fill="#e87525" stroke="#8f3e18" stroke-width="1"/><path d="m21 13 2-5 2-1-1 5-2 3z" fill="#ffd46c"/><path d="m17 17 3 2m-5 1 3 2" stroke="#d0ad83" stroke-width="1.4"/></svg>`,
-  foundation: `<svg class="icon" viewBox="0 0 32 32"><path d="M4 17 L16 10 L28 17 L16 24 Z" fill="#a58f70"/><path d="M4 17 L16 24 L28 17 L28 21 L16 28 L4 21 Z" fill="#7a6650"/><path d="M10 13.5 L22 20.5 M22 13.5 L10 20.5" stroke="#8a7458" stroke-width="1.2"/></svg>`,
-  foundation_triangle: `<svg class="icon" viewBox="0 0 32 32"><path d="M16 5 28 25H4Z" fill="#aa9271"/><path d="M4 25v3l12 3 12-3v-3M16 5v3" fill="#76634d" stroke="#6c5944" stroke-width="1.2"/><path d="m16 5 0 20M16 25l12 0M16 25 4 25" fill="none" stroke="#7b684f" stroke-width="1.1"/></svg>`,
-  floor: `<svg class="icon" viewBox="0 0 32 32"><path d="M4 13 16 6l12 7-12 7z" fill="#c0a980"/><path d="M4 13v7l12 7 12-7v-7l-12 7z" fill="#8c7458"/><path d="m10 10 12 7m-5-10 12 7m-22 3 12 7m-6-4 12-7" stroke="#694e39" stroke-width="1.4"/></svg>`,
-  wall: `<svg class="icon" viewBox="0 0 32 32"><rect x="5" y="6" width="22" height="20" rx="1" fill="#a58f70"/><path d="M5 12.7h22M5 19.3h22M13 6v6.7M21 12.7v6.6M13 19.3V26" stroke="#7a6650" stroke-width="1.6"/></svg>`,
-  doorframe: `<svg class="icon" viewBox="0 0 32 32"><path d="M5 6h22v20H5z" fill="#a58f70"/><rect x="10" y="11" width="12" height="15" fill="#101418"/><path d="M5 11h5M22 11h5" stroke="#7a6650" stroke-width="1.4"/><rect x="9" y="9" width="14" height="3" fill="#7a6650"/></svg>`,
-  windowframe: `<svg class="icon" viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="1" fill="#9f896a"/><rect x="9" y="9" width="14" height="14" fill="#273844"/><path d="M16 9v14M9 16h14" stroke="#dac49b" stroke-width="2"/></svg>`,
-  door: `<svg class="icon" viewBox="0 0 32 32"><rect x="8" y="5" width="16" height="22" rx="1" fill="#7a5636"/><rect x="10" y="7" width="12" height="8" fill="#8d6743"/><rect x="10" y="17" width="12" height="8" fill="#8d6743"/><circle cx="21" cy="16" r="1.6" fill="#d8d8d8"/></svg>`,
-  box: `<svg class="icon" viewBox="0 0 32 32"><rect x="5" y="13" width="22" height="13" fill="#a5825a"/><rect x="4" y="9" width="24" height="6" rx="1" fill="#7a6650"/><path d="M9 13v13M23 13v13" stroke="#8a6a44" stroke-width="1.6"/><rect x="14" y="15" width="4" height="4" fill="#555"/></svg>`,
-  hatchet: `<svg class="icon" viewBox="0 0 32 32"><rect x="14.5" y="6" width="3.4" height="22" rx="1.5" fill="#8a5a2b" transform="rotate(18 16 16)"/><path d="M9 7c4-2 9-1.5 12.5 1.5L18 14c-2.5-2-5.5-2.5-8.5-1.5z" fill="#9a9a95"/><path d="M9 7c-1.5 2-1.5 4.5 0.5 6.5" stroke="#777" stroke-width="1.6" fill="none"/></svg>`,
-  pickaxe: `<svg class="icon" viewBox="0 0 32 32"><rect x="14.6" y="8" width="3.2" height="20" rx="1.5" fill="#8a5a2b" transform="rotate(-14 16 16)"/><path d="M5 12c4.5-4.5 12.5-6.5 21-3.5-4-3-9.5-3.5-14-1C9 9 6.5 10.5 5 12z" fill="#9a9a95"/><path d="M5 12c1.5 1.2 3.4 2 5.5 2.4" stroke="#777" stroke-width="1.5" fill="none"/></svg>`,
-  spear: `<svg class="icon" viewBox="0 0 32 32"><rect x="15" y="9" width="2.4" height="20" rx="1.2" fill="#8a5a2b" transform="rotate(30 16 16)"/><path d="M23.5 3.5l3.5 3.5-3 3-3.5-3.5z" fill="#9a9a95"/><path d="M21.5 7.5l3 3" stroke="#777" stroke-width="1.4"/></svg>`,
-  bow: `<svg class="icon" viewBox="0 0 32 32"><path d="M11 4c8 4.5 8 19.5 0 24" stroke="#8a5a2b" stroke-width="3.4" fill="none" stroke-linecap="round"/><path d="M11 4L11 28" stroke="#d8d8d8" stroke-width="1.3"/><path d="M10 16h13" stroke="#9a8a6a" stroke-width="2.2" stroke-linecap="round"/><path d="M20 13.4l5 2.6-5 2.6z" fill="#c9c9c4"/></svg>`,
-  arrow: `<svg class="icon" viewBox="0 0 32 32"><path d="M7 25L23 9" stroke="#9a8a6a" stroke-width="2.4" stroke-linecap="round"/><path d="M19 7h6v6" stroke="#d8d8d8" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 25l.8-4.6 3.8.8z" fill="#e8e8e8"/></svg>`,
-  berries: `<svg class="icon" viewBox="0 0 32 32"><circle cx="12" cy="19" r="5.5" fill="#c0392b"/><circle cx="20.5" cy="17" r="4.5" fill="#e74c3c"/><circle cx="16.5" cy="23" r="4" fill="#a93226"/><path d="M16 12c0-3 2-5 5-5.5" stroke="#3f7a3a" stroke-width="2" fill="none"/><ellipse cx="21" cy="6.5" rx="3" ry="1.6" fill="#3f7a3a"/></svg>`,
-  sledge: `<svg class="icon" viewBox="0 0 32 32"><rect x="14.7" y="8" width="3" height="21" rx="1.4" fill="#8a5a2b" transform="rotate(14 16 16)"/><rect x="9" y="4" width="15" height="8" rx="1.5" fill="#777772" transform="rotate(14 16 16)"/><rect x="9" y="4" width="15" height="2.4" rx="1" fill="#9a9a95" transform="rotate(14 16 16)"/></svg>`,
-  build_plan: `<svg class="icon" viewBox="0 0 32 32"><path d="M8 4h14l4 4v20H8z" fill="#167fc4" stroke="#8ed5ff" stroke-width="1.5"/><path d="M22 4v5h5M11 13h12M11 17h8M11 21h12" fill="none" stroke="#d9f5ff" stroke-width="1.7" stroke-linecap="round"/><path d="M4 8v20h20" fill="none" stroke="#45b9ff" stroke-width="1.4"/></svg>`,
-  metal_fragments: `<svg class="icon" viewBox="0 0 32 32"><path d="m5 20 5-11 8 2 4-5 6 8-3 10-9 3-8-2z" fill="#89949b" stroke="#454c52" stroke-width="1.4"/><path d="m10 9 4 7 8-1m-8 1-2 9m2-9 8-7" fill="none" stroke="#d6dce0" stroke-width="1.3"/></svg>`,
-  hq_metal: `<svg class="icon" viewBox="0 0 32 32"><path d="m5 20 5-11 8 2 4-5 6 8-3 10-9 3-8-2z" fill="#c5c7ca" stroke="#555e66" stroke-width="1.4"/><path d="m10 9 4 7 8-1m-8 1-2 9m2-9 8-7" fill="none" stroke="#f7f9fa" stroke-width="1.3"/></svg>`,
-  bolt: `<svg class="icon" viewBox="0 0 32 32"><rect x="3" y="15" width="17" height="5" rx="1.5" fill="#6b4522"/><rect x="14" y="12" width="15" height="4" rx="1" fill="#3d4148"/><rect x="17" y="8" width="8" height="2.6" rx="1.2" fill="#2a2d33"/><rect x="12" y="19" width="4" height="5" rx="1" fill="#2a2d33"/><circle cx="27" cy="14" r="1" fill="#c9c9c4"/></svg>`,
-  bullet: `<svg class="icon" viewBox="0 0 32 32"><rect x="8" y="12" width="5" height="14" rx="1.5" fill="#c9a24a"/><path d="M8 12 L10.5 5 L13 12 Z" fill="#8a8f96"/><rect x="15" y="10" width="5" height="16" rx="1.5" fill="#c9a24a"/><path d="M15 10 L17.5 3 L20 10 Z" fill="#8a8f96"/><rect x="22" y="13" width="5" height="11" rx="1.5" fill="#c9a24a"/><path d="M22 13 L24.5 6 L27 13 Z" fill="#8a8f96"/></svg>`,
-  sulfur_ore: `<svg class="icon" viewBox="0 0 32 32"><path d="M4 24 L8 12 L18 7 L28 15 L25 26 Z" fill="#b9a052"/><path d="M9 13 L16 17 L27 15 M16 17 L14 27" stroke="#8f7a3a" stroke-width="1.6" fill="none"/><circle cx="13" cy="14" r="2.4" fill="#f0d45a"/><circle cx="20" cy="19" r="2" fill="#e8c84a"/><circle cx="10" cy="21" r="1.7" fill="#f5dd7a"/></svg>`,
-  iron_ore: `<svg class="icon" viewBox="0 0 32 32"><path d="M4 24 L8 12 L18 7 L28 15 L25 26 Z" fill="#8d7a70"/><path d="M9 13 L16 17 L27 15 M16 17 L14 27" stroke="#6f5e55" stroke-width="1.6" fill="none"/><circle cx="13" cy="14" r="2.4" fill="#cc7a44"/><circle cx="20" cy="19" r="2" fill="#b06a3a"/><circle cx="10" cy="21" r="1.7" fill="#e09a6a"/></svg>`,
-};
-ICONS.default = ICONS.wood;
-
-function iconFor(id) { return ICONS[id] || `<svg class="icon" viewBox="0 0 32 32"><rect x="6" y="6" width="20" height="20" rx="3" fill="#666"/></svg>`; }
 
 const RADIAL_ICON_PATHS = {
   foundation: '<path d="m5 12 11-6 11 6-11 6-11-6Z M5 12v8l11 6 11-6v-8 M16 18v8"/>',
@@ -62,6 +31,7 @@ const RADIAL_ICON_PATHS = {
   default: '<circle cx="16" cy="16" r="10"/>',
 };
 function radialIconFor(id) {
+  if (ITEMS[id]) return iconFor(id).replace('class="icon"', 'class="icon radial-item-icon"');
   const path = RADIAL_ICON_PATHS[id] || RADIAL_ICON_PATHS.default;
   return `<svg class="radial-line-icon" viewBox="0 0 32 32" aria-hidden="true">${path}</svg>`;
 }
@@ -305,7 +275,6 @@ export class UI {
   _bindHudButtons() {
     this.$('btn-inv').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.toggleInv(); });
     this.$('btn-menu').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.api.openMenu(); });
-    this.$('btn-build').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.api.toggleBuildMenu(); });
     this.$('inv-close').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.closeInv(); });
     this.$('box-close').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.closeInv(); });
   }
@@ -334,6 +303,7 @@ export class UI {
     this.buildWheelMode = null;
     this.buildWheelTarget = null;
     this.radialWheelSelection = null;
+    this.setBuildMenuOpen(false);
   }
 
   _selectRadialOption(option, index) {
@@ -352,6 +322,7 @@ export class UI {
     this.buildWheelMode = mode;
     this.radialWheelSubtitle = subtitle;
     this.radialWheelEl.dataset.mode = mode;
+    this.setBuildMenuOpen(true);
     this.buildWheelEl.classList.remove('hidden');
     this.buildWheelEl.setAttribute('aria-hidden', 'false');
     const centerTitle = this.radialCenterEl.querySelector('strong');
@@ -428,16 +399,15 @@ export class UI {
   }
 
   openBuildWheel() {
-    const pieces = ['foundation', 'foundation_triangle', 'floor', 'wall', 'doorframe', 'windowframe', 'door', 'box'];
+    const pieces = ['foundation', 'foundation_triangle', 'floor', 'wall', 'doorframe', 'windowframe', 'door'];
     const descriptions = {
       foundation: 'Квадратное основание · план строительства',
-      foundation_triangle: 'Треугольное основание · 60°',
+      foundation_triangle: 'Треугольное основание · точный стык с квадратом',
       floor: 'Перекрытие между опорами',
       wall: 'Глухая стена',
       doorframe: 'Основа для двери',
       windowframe: 'Оконный проём',
       door: 'Установить в проём',
-      box: 'Ящик на фундаменте',
     };
     const options = pieces.map(id => ({
       id,
@@ -518,7 +488,11 @@ export class UI {
 
   setActionLabel(text) {
     const el = this.$('action-label');
-    if (text) el.textContent = text; else el.textContent = '';
+    const button = this.$('btn-action');
+    const label = text || 'Взаимодействие';
+    el.textContent = text || '';
+    button.title = label;
+    button.setAttribute('aria-label', label);
   }
 
   // ================= ХОТБАР =================
@@ -1054,7 +1028,7 @@ export class UI {
     this.buildPlanMode = !!planMode;
     this.buildLiftSteps = Math.max(0, Number(liftSteps) || 0);
     this.buildLiftAllowed = !!liftAllowed;
-    const btn = this.$('btn-build');
+    const btn = this.$('btn-action');
     if (btn) btn.classList.toggle('active', !!itemId || this.buildPlanMode);
     if (!itemId && !this.buildPlanMode) this.closeBuildWheel();
     this.renderBuildBar();
@@ -1063,15 +1037,24 @@ export class UI {
   setBuildHint(t) { this.buildHint = t; }
 
   setBuildMenuOpen(open) {
-    this.$('btn-build').classList.toggle('active', open);
+    this.$('btn-action')?.classList.toggle('active', open || !!this.buildItem || this.buildPlanMode);
   }
 
   // ================= прочее =================
   bindActionButton(downCb, upCb) {
     const btn = this.$('btn-action');
-    btn.addEventListener('pointerdown', (e) => { e.stopPropagation(); downCb(); });
-    btn.addEventListener('pointerup', (e) => { e.stopPropagation(); upCb(); });
-    btn.addEventListener('pointercancel', () => upCb());
+    let routed = false;
+    btn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      routed = downCb(e) === true;
+    });
+    const release = (e) => {
+      e?.stopPropagation();
+      upCb(e, routed);
+      routed = false;
+    };
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
   }
 
   bindJump(cb) {

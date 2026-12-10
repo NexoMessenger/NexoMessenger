@@ -5,7 +5,7 @@ import {
   CELL, PLACE_RANGE, wallKey, cellCenter, wallTransform, floorTransform, boxTransform,
   resolveFoundationPlacement, foundationHeightRange, MAX_SLOPE, FOUNDATION_LIFT_STEP,
   MAX_FOUNDATION_LIFT, MAX_BUILD_LEVEL, distanceToCell, distanceToWall, normalizeWallPlacement,
-  isFoundationType,
+  isFoundationType, triangleFoundationAttachment, triangleFoundationPosition,
 } from '../shared/build.js';
 import { slopeAt } from '../shared/worldgen.js';
 
@@ -181,15 +181,19 @@ export class BuildSystem {
         const slopeOk = foundationHeightRange(i, j, this.seed) <= MAX_SLOPE && slopeAt(c.x, c.z, this.seed) <= 1.6;
         const placement = resolveFoundationPlacement(i, j, this.seed, this.world.builds, this.liftSteps);
         let rotation = 0;
+        let trianglePose = null;
         if (type === 'foundation_triangle') {
           const dx = hit.point.x - c.x, dz = hit.point.z - c.z;
           if (Math.hypot(dx, dz) > 0.04) rotation = ((Math.round(Math.atan2(dx, dz) / (Math.PI / 3)) % 6) + 6) % 6;
-          rotY = rotation * Math.PI / 3;
+          const attachment = triangleFoundationAttachment(i, j, this.world.builds, hit.point);
+          if (attachment) rotation = attachment.rotation;
+          trianglePose = triangleFoundationPosition(i, j, rotation);
+          rotY = trianglePose.angle;
         }
         valid = !occupied && rangeOk && slopeOk;
         plan = { item: this.itemId, i, j, lift: placement.connected ? 0 : this.liftSteps };
         if (type === 'foundation_triangle') plan.rotation = rotation;
-        pos = new THREE.Vector3(c.x, placement.y, c.z);
+        pos = new THREE.Vector3(trianglePose?.x ?? c.x, placement.y, trianglePose?.z ?? c.z);
       }
     } else if (type === 'box') {
       const hit = this.world.raycastGround(this._ray);
