@@ -174,41 +174,56 @@ body.menu-open { touch-action: pan-y; }
   pointer-events: auto; background: rgba(7,10,12,.36); backdrop-filter: blur(2px);
 }
 #radial-wheel {
-  position: relative; width: min(78vmin, 430px); aspect-ratio: 1; border-radius: 50%;
-  border: 2px solid rgba(255,255,255,.76);
-  background: radial-gradient(circle, rgba(35,41,40,.98) 0 28%, rgba(244,239,226,.97) 28.5% 100%);
-  box-shadow: 0 18px 55px rgba(0,0,0,.55), inset 0 0 0 10px rgba(67,54,43,.12);
+  position: relative; width: min(84vmin, 460px); aspect-ratio: 1; border-radius: 50%; overflow: hidden;
+  border: 3px solid rgba(255,250,238,.95);
+  background: radial-gradient(circle, #252b2a 0 22.4%, #cbbfae 22.7% 23.3%, #eee8dc 23.6% 100%);
+  box-shadow: 0 20px 58px rgba(0,0,0,.58), inset 0 0 0 9px rgba(78,62,47,.15);
 }
-#radial-wheel::before { content: ''; position: absolute; inset: 4%; border: 1px solid rgba(91,65,48,.34); border-radius: 50%; pointer-events: none; }
+#radial-wheel::before { content: ''; position: absolute; inset: 2.2%; border: 1px solid rgba(91,65,48,.42); border-radius: 50%; pointer-events: none; z-index: 2; }
+#radial-sectors { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; overflow: visible; }
+.radial-sector { fill: #eee8dc; stroke: rgba(112,91,72,.62); stroke-width: 5; cursor: pointer; transition: fill .12s ease, opacity .12s ease; }
+.radial-sector.empty { pointer-events: none; }
+.radial-sector:hover, .radial-sector:focus { fill: #e3dbce; outline: none; }
+.radial-sector.selected { fill: #b9493b; stroke: #963a32; }
+.radial-sector.warning.selected { fill: #b43e36; }
+.radial-sector.disabled { fill: #b7b3ad; opacity: .52; cursor: default; }
 #radial-center {
-  position: absolute; left: 50%; top: 50%; width: 38%; min-width: 116px; transform: translate(-50%,-50%);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
-  color: #f4eee3; text-align: center; pointer-events: none;
+  position: absolute; z-index: 3; left: 50%; top: 50%; width: 43%; aspect-ratio: 1; min-width: 108px; min-height: 108px;
+  transform: translate(-50%,-50%); box-sizing: border-box; padding: 18px 13px 15px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid rgba(226,219,205,.42); border-radius: 50%;
+  background: radial-gradient(circle at 38% 30%, rgba(55,62,61,.98), rgba(26,31,31,.99) 72%);
+  color: #f2eee6; text-align: center; box-shadow: 0 4px 15px rgba(0,0,0,.25); pointer-events: none;
 }
-#radial-center strong { font-size: clamp(14px, 3.5vmin, 20px); line-height: 1.1; }
-#radial-center span { font-size: clamp(9px, 2.2vmin, 12px); line-height: 1.25; color: #c9cfca; }
-#radial-center .radial-close { pointer-events: auto; margin-top: 4px; padding: 5px 10px; border: 1px solid rgba(255,255,255,.22); border-radius: 14px; background: rgba(0,0,0,.16); color: #d8dfdc; font-size: 10px; cursor: pointer; }
+#radial-center strong { max-width: 90%; font-size: clamp(12px, 3.1vmin, 17px); line-height: 1.08; letter-spacing: .025em; }
+#radial-center span { max-width: 88%; font-size: clamp(8px, 2.15vmin, 11px); line-height: 1.2; color: #c6c9c5; }
+#radial-center .radial-close { pointer-events: auto; position: absolute; top: 7%; right: 15%; width: 22px; height: 22px; padding: 0;
+  display: grid; place-items: center; border: 1px solid rgba(255,255,255,.24); border-radius: 50%;
+  background: rgba(0,0,0,.22); color: #d9d8d1; font-size: 17px; line-height: 1; cursor: pointer;
+}
 .radial-option {
-  position: absolute; width: 26%; height: 21%; min-width: 72px; min-height: 58px; padding: 5px 4px;
-  transform: translate(-50%,-50%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  border: 1px solid rgba(177,77,55,.32); border-radius: 14px; background: rgba(255,252,246,.92);
-  color: #b34332; box-shadow: 0 3px 10px rgba(47,31,24,.16); cursor: pointer; touch-action: manipulation;
+  position: absolute; z-index: 1; width: 23%; height: 19%; padding: 2px 4px;
+  transform: translate(-50%,-50%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border: 0; border-radius: 8px; background: transparent; color: #594a3e;
+  text-align: center; cursor: pointer; touch-action: manipulation;
 }
-.radial-option .icon { width: 32px; height: 32px; flex: 0 0 auto; }
-.radial-option .radial-label { max-width: 100%; font-size: clamp(9px, 2.3vmin, 12px); line-height: 1.05; text-align: center; color: #573e35; }
-.radial-option .radial-cost { font-size: 9px; line-height: 1; color: #78695e; }
-.radial-option:hover, .radial-option:active { background: #fff; border-color: #d35841; transform: translate(-50%,-50%) scale(1.06); }
-.radial-option.disabled { opacity: .35; filter: grayscale(1); cursor: default; }
-.radial-option.warning { border-color: rgba(187,54,39,.6); color: #cb382d; }
-.radial-option.current { box-shadow: 0 0 0 2px #d2a66d, 0 3px 10px rgba(47,31,24,.18); }
+.radial-option .radial-line-icon { width: clamp(22px, 7vmin, 34px); height: clamp(22px, 7vmin, 34px); flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.45; stroke-linecap: round; stroke-linejoin: round; }
+.radial-option .radial-label { max-width: 100%; font-size: clamp(8px, 2.2vmin, 11px); line-height: 1.05; font-weight: 650; text-align: center; color: inherit; text-shadow: 0 1px rgba(255,255,255,.22); }
+.radial-option:hover, .radial-option:focus-visible { outline: 1px solid rgba(99,70,52,.45); outline-offset: 2px; background: rgba(255,255,255,.16); }
+.radial-option.selected { color: #fff7ed; }
+.radial-option.selected .radial-label { color: #fff7ed; text-shadow: 0 1px 3px rgba(65,16,12,.35); }
+.radial-option.warning { color: #a84237; }
+.radial-option.disabled { opacity: .38; filter: grayscale(1); cursor: default; }
+.radial-option.disabled:hover, .radial-option.disabled:focus-visible { outline: none; background: transparent; }
 #hint, #action-label, #inv-tip, #sleep-hint { display: none !important; }
 
 @media (max-width: 560px) {
   #build-bar { max-width: calc(100vw - 18px); gap: 5px; padding: 6px; }
   #build-bar .piece-name { min-width: 62px; font-size: 10px; }
   #build-bar .build-act { margin-left: 0; padding: 9px 10px; }
-  .radial-option { min-width: 62px; min-height: 52px; border-radius: 12px; }
-  .radial-option .icon { width: 26px; height: 26px; }
+  #radial-wheel { width: min(90vmin, 460px); }
+  .radial-option { width: 24%; height: 20%; }
+  .radial-option .radial-line-icon { width: 26px; height: 26px; }
 }
 
 /* ===== оверлеи ===== */

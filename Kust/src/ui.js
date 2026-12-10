@@ -18,6 +18,7 @@ const ICONS = {
   rock: `<svg class="icon" viewBox="0 0 32 32"><defs><linearGradient id="rockShade" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c4c3b9"/><stop offset=".52" stop-color="#777d7c"/><stop offset="1" stop-color="#41484a"/></linearGradient></defs><path d="M4 21 8 13l3-6 7 1 5-3 6 7-2 10-8 5-9-1Z" fill="url(#rockShade)" stroke="#353c3e" stroke-width="1.3"/><path d="m8 13 7 2 3-7m-3 7 4 10m-4-10 9-3m-9 3-8 6m8-6-4 8" fill="none" stroke="#d0d0c6" stroke-opacity=".62" stroke-width="1.2"/><path d="m7 20 5-2m9-9 3 2" stroke="#e8e4d7" stroke-opacity=".75" stroke-width="1.5"/></svg>`,
   torch: `<svg class="icon" viewBox="0 0 32 32"><path d="M9 25 19 12l4 3-10 13z" fill="#8e542c" stroke="#392a20" stroke-width="1.2"/><path d="m18 14 3-5 5-3-1 6-3 5z" fill="#e87525" stroke="#8f3e18" stroke-width="1"/><path d="m21 13 2-5 2-1-1 5-2 3z" fill="#ffd46c"/><path d="m17 17 3 2m-5 1 3 2" stroke="#d0ad83" stroke-width="1.4"/></svg>`,
   foundation: `<svg class="icon" viewBox="0 0 32 32"><path d="M4 17 L16 10 L28 17 L16 24 Z" fill="#a58f70"/><path d="M4 17 L16 24 L28 17 L28 21 L16 28 L4 21 Z" fill="#7a6650"/><path d="M10 13.5 L22 20.5 M22 13.5 L10 20.5" stroke="#8a7458" stroke-width="1.2"/></svg>`,
+  foundation_triangle: `<svg class="icon" viewBox="0 0 32 32"><path d="M16 5 28 25H4Z" fill="#aa9271"/><path d="M4 25v3l12 3 12-3v-3M16 5v3" fill="#76634d" stroke="#6c5944" stroke-width="1.2"/><path d="m16 5 0 20M16 25l12 0M16 25 4 25" fill="none" stroke="#7b684f" stroke-width="1.1"/></svg>`,
   floor: `<svg class="icon" viewBox="0 0 32 32"><path d="M4 13 16 6l12 7-12 7z" fill="#c0a980"/><path d="M4 13v7l12 7 12-7v-7l-12 7z" fill="#8c7458"/><path d="m10 10 12 7m-5-10 12 7m-22 3 12 7m-6-4 12-7" stroke="#694e39" stroke-width="1.4"/></svg>`,
   wall: `<svg class="icon" viewBox="0 0 32 32"><rect x="5" y="6" width="22" height="20" rx="1" fill="#a58f70"/><path d="M5 12.7h22M5 19.3h22M13 6v6.7M21 12.7v6.6M13 19.3V26" stroke="#7a6650" stroke-width="1.6"/></svg>`,
   doorframe: `<svg class="icon" viewBox="0 0 32 32"><path d="M5 6h22v20H5z" fill="#a58f70"/><rect x="10" y="11" width="12" height="15" fill="#101418"/><path d="M5 11h5M22 11h5" stroke="#7a6650" stroke-width="1.4"/><rect x="9" y="9" width="14" height="3" fill="#7a6650"/></svg>`,
@@ -42,6 +43,39 @@ const ICONS = {
 ICONS.default = ICONS.wood;
 
 function iconFor(id) { return ICONS[id] || `<svg class="icon" viewBox="0 0 32 32"><rect x="6" y="6" width="20" height="20" rx="3" fill="#666"/></svg>`; }
+
+const RADIAL_ICON_PATHS = {
+  foundation: '<path d="m5 12 11-6 11 6-11 6-11-6Z M5 12v8l11 6 11-6v-8 M16 18v8"/>',
+  foundation_triangle: '<path d="m16 5 12 21H4L16 5Z M4 26v3l12 2 12-2v-3 M16 5v3"/>',
+  floor: '<path d="m4 13 12-7 12 7-12 7-12-7Z M4 13v7l12 7 12-7v-7 M10 10l12 14 M16 9v17 M22 10 10 23"/>',
+  wall: '<path d="M6 5h20v22H6z M6 12h20 M6 20h20 M13 5v7m8 0v8m-8 0v7"/>',
+  doorframe: '<path d="M6 27V5h20v22 M10 27V12h12v15 M10 12h12"/>',
+  windowframe: '<path d="M5 5h22v22H5z M5 16h22 M16 5v22"/>',
+  door: '<path d="M8 27V5l16-2v24H8Z M19 16h.1"/>',
+  box: '<path d="m5 10 11-6 11 6v16H5V10Z M5 10l11 6 11-6 M16 16v10 M11 7l11 6"/>',
+  upgrade: '<path d="M16 27V6 M9 13l7-7 7 7 M6 27h20"/>',
+  demolish: '<path d="m7 23 13-13 M16 7l6 6 M6 25l-2 3 3-2 M19 10l3-3 4 4-3 3"/>',
+  wood: '<path d="M5 11h22v10H5z M8 11v10 M24 11v10 M8 11c0-3 4-5 8-5s8 2 8 5 M8 21c0 3 4 5 8 5s8-2 8-5"/>',
+  stone: '<path d="m5 23 3-11 8-6 9 4 3 10-8 6-11-1-4-2Z M8 12l9 4 11-2 M17 16l-1 10"/>',
+  metal_fragments: '<path d="M7 25V7h18v18H7Z M10 11h12 M10 16h12 M10 21h12"/>',
+  hq_metal: '<path d="M16 4 26 10v12l-10 6L6 22V10l10-6Z M16 4v12l10-6 M16 16 6 10 M16 16v12"/>',
+  default: '<circle cx="16" cy="16" r="10"/>',
+};
+function radialIconFor(id) {
+  const path = RADIAL_ICON_PATHS[id] || RADIAL_ICON_PATHS.default;
+  return `<svg class="radial-line-icon" viewBox="0 0 32 32" aria-hidden="true">${path}</svg>`;
+}
+
+function annularSectorPath(index, count) {
+  const cx = 500, cy = 500, outer = 490, inner = 225;
+  const start = -Math.PI / 2 + index * Math.PI * 2 / count;
+  const end = -Math.PI / 2 + (index + 1) * Math.PI * 2 / count;
+  const point = (r, a) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+  const [x1, y1] = point(outer, start), [x2, y2] = point(outer, end);
+  const [x3, y3] = point(inner, end), [x4, y4] = point(inner, start);
+  const largeArc = end - start > Math.PI ? 1 : 0;
+  return `M ${x1} ${y1} A ${outer} ${outer} 0 ${largeArc} 1 ${x2} ${y2} L ${x3} ${y3} A ${inner} ${inner} 0 ${largeArc} 0 ${x4} ${y4} Z`;
+}
 
 export class UI {
   constructor(api) {
@@ -70,7 +104,9 @@ export class UI {
     this.toastsEl = this.$('toasts');
     this.buildWheelEl = this.$('build-wheel');
     this.radialWheelEl = this.$('radial-wheel');
+    this.radialSectorsEl = this.$('radial-sectors');
     this.radialCenterEl = this.$('radial-center');
+    this.radialWheelSelection = null;
     this.selSlot = 0;
     this._flashTimer = 0;
     this.avatarScene = null;
@@ -103,8 +139,8 @@ export class UI {
     const invFoodFill = this.$('inv-food-fill');
     if (invHpFill) invHpFill.style.width = hp + '%';
     if (invFoodFill) invFoodFill.style.width = food + '%';
-    if (this.$('inv-hp-num')) this.$('inv-hp-num').textContent = hp;
-    if (this.$('inv-food-num')) this.$('inv-food-num').textContent = food;
+    if (this.$('inv-hp-num')) this.$('inv-hp-num').textContent = `${hp}%`;
+    if (this.$('inv-food-num')) this.$('inv-food-num').textContent = `${food}%`;
   }
 
   damageFlash() {
@@ -281,6 +317,9 @@ export class UI {
       if (e.target === this.buildWheelEl) { e.preventDefault(); this.closeBuildWheel(); }
       else e.stopPropagation();
     });
+    this.buildWheelEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); this.closeBuildWheel(); }
+    });
   }
 
   isBuildWheelOpen() { return !!this.buildWheelEl && !this.buildWheelEl.classList.contains('hidden'); }
@@ -290,47 +329,86 @@ export class UI {
       this.buildWheelEl.classList.add('hidden');
       this.buildWheelEl.setAttribute('aria-hidden', 'true');
     }
+    this.radialSectorsEl?.replaceChildren();
+    this.radialWheelEl?.querySelectorAll('.radial-option').forEach(el => el.remove());
     this.buildWheelMode = null;
     this.buildWheelTarget = null;
+    this.radialWheelSelection = null;
+  }
+
+  _selectRadialOption(option, index) {
+    if (!option || option.disabled) return;
+    this.radialWheelSelection = index;
+    this.radialSectorsEl?.querySelectorAll('.radial-sector').forEach((el, i) => el.classList.toggle('selected', i === index));
+    this.radialWheelEl?.querySelectorAll('.radial-option').forEach((el, i) => el.classList.toggle('selected', i === index));
+    const title = this.radialCenterEl?.querySelector('strong');
+    const detail = this.radialCenterEl?.querySelector('span');
+    if (title) title.textContent = option.centerTitle || option.label;
+    if (detail) detail.textContent = option.description || option.cost || this.radialWheelSubtitle || '';
   }
 
   _drawRadialWheel(mode, title, subtitle, options) {
     if (!this.buildWheelEl || !this.radialWheelEl || !this.radialCenterEl) return;
     this.buildWheelMode = mode;
+    this.radialWheelSubtitle = subtitle;
+    this.radialWheelEl.dataset.mode = mode;
     this.buildWheelEl.classList.remove('hidden');
     this.buildWheelEl.setAttribute('aria-hidden', 'false');
-    this.radialCenterEl.querySelector('strong').textContent = title;
-    this.radialCenterEl.querySelector('span').textContent = subtitle;
+    const centerTitle = this.radialCenterEl.querySelector('strong');
+    const centerDetail = this.radialCenterEl.querySelector('span');
+    if (centerTitle) centerTitle.textContent = title;
+    if (centerDetail) centerDetail.textContent = subtitle;
     this.radialCenterEl.querySelector('.radial-close')?.remove();
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'radial-close';
-    close.textContent = 'Закрыть';
+    close.setAttribute('aria-label', 'Закрыть круговое меню');
+    close.textContent = '×';
     close.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.closeBuildWheel(); });
     this.radialCenterEl.appendChild(close);
+    this.radialSectorsEl?.replaceChildren();
     this.radialWheelEl.querySelectorAll('.radial-option').forEach(el => el.remove());
 
     const count = options.length;
+    const sectorCount = count === 1 ? 2 : count;
     options.forEach((option, index) => {
-      const angle = count === 2
-        ? (index === 0 ? -Math.PI / 2 : Math.PI / 2)
-        : -Math.PI / 2 + index * Math.PI * 2 / Math.max(1, count);
-      const radius = count > 5 ? 36 : 33;
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', annularSectorPath(index, sectorCount));
+      path.setAttribute('class', `radial-sector${option.warning ? ' warning' : ''}${option.disabled ? ' disabled' : ''}`);
+      path.setAttribute('role', 'button');
+      path.setAttribute('tabindex', option.disabled ? '-1' : '0');
+      path.setAttribute('aria-label', [option.label, option.description || option.cost].filter(Boolean).join(', '));
+      path.dataset.option = option.id;
+      path.addEventListener('pointerenter', () => this._selectRadialOption(option, index));
+      path.addEventListener('focus', () => this._selectRadialOption(option, index));
+      path.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!option.disabled) option.onSelect?.();
+      });
+      path.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (!option.disabled) option.onSelect?.();
+        }
+      });
+      this.radialSectorsEl?.appendChild(path);
+
+      const angle = -Math.PI / 2 + (index + 0.5) * Math.PI * 2 / sectorCount;
+      const radius = 35.5;
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'radial-option';
+      button.className = `radial-option${option.warning ? ' warning' : ''}${option.disabled ? ' disabled' : ''}`;
       button.dataset.mode = mode;
       button.dataset.option = option.id;
-      if (option.warning) button.classList.add('warning');
-      if (option.current) button.classList.add('current');
-      if (option.disabled) button.classList.add('disabled');
       button.disabled = !!option.disabled;
       button.style.left = `${50 + Math.cos(angle) * radius}%`;
       button.style.top = `${50 + Math.sin(angle) * radius}%`;
-      button.innerHTML = `${iconFor(option.icon || option.id)}<span class="radial-label"></span><span class="radial-cost"></span>`;
-      button.querySelector('.radial-label').textContent = option.label;
-      button.querySelector('.radial-cost').textContent = option.cost || '';
-      button.setAttribute('aria-label', [option.label, option.cost].filter(Boolean).join(', '));
+      button.innerHTML = `${radialIconFor(option.icon || option.id)}<span class="radial-label"></span>`;
+      button.querySelector('.radial-label').textContent = option.shortLabel || option.label;
+      button.setAttribute('aria-label', [option.label, option.description || option.cost].filter(Boolean).join(', '));
+      button.addEventListener('pointerenter', () => this._selectRadialOption(option, index));
+      button.addEventListener('focus', () => this._selectRadialOption(option, index));
       button.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -338,18 +416,38 @@ export class UI {
       });
       this.radialWheelEl.appendChild(button);
     });
+    if (count === 1) {
+      const empty = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      empty.setAttribute('d', annularSectorPath(1, 2));
+      empty.setAttribute('class', 'radial-sector empty');
+      empty.setAttribute('aria-hidden', 'true');
+      this.radialSectorsEl?.appendChild(empty);
+    }
+    const firstEnabled = Math.max(0, options.findIndex(option => !option.disabled));
+    if (options[firstEnabled]) this._selectRadialOption(options[firstEnabled], firstEnabled);
   }
 
   openBuildWheel() {
-    const pieces = ['foundation', 'floor', 'wall', 'doorframe', 'windowframe', 'door', 'box'];
+    const pieces = ['foundation', 'foundation_triangle', 'floor', 'wall', 'doorframe', 'windowframe', 'door', 'box'];
+    const descriptions = {
+      foundation: 'Квадратное основание · план строительства',
+      foundation_triangle: 'Треугольное основание · 60°',
+      floor: 'Перекрытие между опорами',
+      wall: 'Глухая стена',
+      doorframe: 'Основа для двери',
+      windowframe: 'Оконный проём',
+      door: 'Установить в проём',
+      box: 'Ящик на фундаменте',
+    };
     const options = pieces.map(id => ({
       id,
       icon: id,
       label: ITEMS[id]?.name || id,
-      cost: 'План',
+      description: descriptions[id],
+      cost: 'План строительства',
       onSelect: () => { this.closeBuildWheel(); this.api.buildPick(id); },
     }));
-    this._drawRadialWheel('build', 'Постройка', 'Выберите элемент', options);
+    this._drawRadialWheel('build', 'План строительства', 'Выберите элемент постройки', options);
   }
 
   openHammerWheel(build) {
@@ -365,23 +463,22 @@ export class UI {
         const entries = Object.entries(next.cost || {});
         const affordable = entries.every(([id, count]) => countItem(this.inv, id) >= count);
         const cost = entries.map(([id, count]) => `${count} ${ITEMS[id]?.name || id}`).join(' · ');
-        const materialIcon = next.id === 'wood' ? 'wood' : next.id === 'stone' ? 'stone' : next.id === 'metal' ? 'metal_fragments' : 'hq_metal';
         options.push({
-          id: next.id, icon: materialIcon, label: `Улучшить · ${next.short}`,
-          cost: affordable ? cost : `Не хватает · ${cost}`,
+          id: next.id, icon: 'upgrade', label: `Улучшить · ${next.short}`,
+          description: affordable ? `До уровня «${next.label}» · ${cost}` : `Не хватает ресурсов · ${cost}`,
           disabled: !affordable,
           onSelect: () => { this.closeBuildWheel(); this.api.buildUpgrade(build.id, next.id); },
         });
       } else {
-        options.push({ id: current.id, icon: 'hq_metal', label: 'Максимальный уровень', cost: current.label, disabled: true, current: true });
+        options.push({ id: current.id, icon: 'hq_metal', label: 'Максимальный уровень', description: current.label, disabled: true, current: true });
       }
     }
     options.push({
-      id: 'demolish', icon: 'sledge', label: 'Снести постройку', cost: 'Удалить связанные части', warning: true,
+      id: 'demolish', icon: 'demolish', label: 'Снести постройку', description: 'Удалить постройку и зависимые части', warning: true,
       onSelect: () => { this.closeBuildWheel(); this.api.buildDemolish(build.id); },
     });
     const name = ITEMS[build.type]?.name || 'Постройка';
-    this._drawRadialWheel('hammer', 'Киянка', `${name} · ${current.label}`, options);
+    this._drawRadialWheel('hammer', name, `${current.label} · выберите действие`, options);
     return true;
   }
 
@@ -514,7 +611,7 @@ export class UI {
 
       const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 20);
       camera.position.set(0, 1.02, -4.2);
-      camera.lookAt(0, 0.62, 0);
+      camera.lookAt(0, 0.56, 0);
 
       this.avatarRenderer = renderer;
       this.avatarScene = scene;
@@ -548,22 +645,24 @@ export class UI {
   }
 
   _bindTabs() {
-    this.invOverlay.querySelectorAll('[data-tab]').forEach(t => {
-      t.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const craft = t.dataset.tab === 'craft';
-        this.invOverlay.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', (x.dataset.tab === 'craft') === craft));
-        this.$('quick-craft-more').classList.toggle('active', craft && t.id === 'quick-craft-more');
-        this.$('craft-section').classList.toggle('hidden', !craft);
-        this.$('inv-section').classList.toggle('hidden', craft);
-        this.$('inv-panel').classList.toggle('crafting', craft);
-        if (craft) this.renderCraft();
-        else {
-          this.renderQuickCraft();
-          this._renderAvatarPreview();
-        }
-      });
+    const toggle = this.$('inventory-craft-toggle');
+    if (!toggle) return;
+    toggle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const craft = toggle.dataset.tab === 'craft';
+      toggle.dataset.tab = craft ? 'inv' : 'craft';
+      toggle.textContent = craft ? 'ИНВЕНТАРЬ' : 'СОЗДАНИЕ';
+      toggle.title = craft ? 'Вернуться в инвентарь' : 'Открыть список рецептов';
+      toggle.setAttribute('aria-expanded', String(craft));
+      this.$('craft-section').classList.toggle('hidden', !craft);
+      this.$('inv-section').classList.toggle('hidden', craft);
+      this.$('inv-panel').classList.toggle('crafting', craft);
+      if (craft) this.renderCraft();
+      else {
+        this.renderQuickCraft();
+        this._renderAvatarPreview();
+      }
     });
   }
 
@@ -572,6 +671,14 @@ export class UI {
     this.closeBuildWheel();
     this.invOverlay.classList.remove('hidden');
     document.body.classList.add('inventory-open');
+    const toggle = this.$('inventory-craft-toggle');
+    toggle.dataset.tab = 'craft';
+    toggle.textContent = 'СОЗДАНИЕ';
+    toggle.title = 'Открыть список рецептов';
+    toggle.setAttribute('aria-expanded', 'false');
+    this.$('craft-section').classList.add('hidden');
+    this.$('inv-section').classList.remove('hidden');
+    this.$('inv-panel').classList.remove('crafting');
     this._updateInventoryPlayerName();
     this.renderInv();
     this.renderQuickCraft();
@@ -900,7 +1007,7 @@ export class UI {
     if (this.buildPlanMode) {
       const grade = document.createElement('span');
       grade.className = 'lift-value';
-      grade.textContent = this.buildItem === 'foundation' ? 'Ветки' : 'План';
+      grade.textContent = ['foundation', 'foundation_triangle'].includes(this.buildItem) ? 'Ветки' : 'План';
       bar.appendChild(grade);
     } else {
       const count = document.createElement('span');
@@ -909,7 +1016,7 @@ export class UI {
       bar.appendChild(count);
     }
 
-    if (this.buildPlanMode && this.buildItem === 'foundation') {
+    if (this.buildPlanMode && ['foundation', 'foundation_triangle'].includes(this.buildItem)) {
       const maxSteps = Math.round(MAX_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP);
       const down = document.createElement('button');
       down.type = 'button'; down.className = 'hud-btn lift-control'; down.textContent = '−';

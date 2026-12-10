@@ -20,6 +20,7 @@ export const ITEMS = {
   sulfur_ore:  { id: 'sulfur_ore',  name: 'Серная руда',  stack: 1000, color: '#d9b64a' },
   iron_ore:    { id: 'iron_ore',    name: 'Железная руда',stack: 1000, color: '#b06a3a' },
   foundation:  { id: 'foundation',  name: 'Фундамент',    stack: 20,   color: '#7a6a52', place: 'foundation' },
+  foundation_triangle: { id: 'foundation_triangle', name: 'Треугольный фундамент', stack: 20, color: '#8a755d', place: 'foundation_triangle' },
   floor:       { id: 'floor',       name: 'Пол',          stack: 20,   color: '#a58f70', place: 'floor' },
   wall:        { id: 'wall',        name: 'Стена',        stack: 20,   color: '#8a7a60', place: 'wall' },
   doorframe:   { id: 'doorframe',   name: 'Дверной проём',stack: 20,   color: '#8a7a60', place: 'doorframe' },
@@ -47,13 +48,14 @@ export const RECIPES = [
   { id: 'r_metal_fragments', out: { id: 'metal_fragments', count: 50 }, cost: [{ id: 'iron_ore', count: 10 }] },
   { id: 'r_hq_metal',   out: { id: 'hq_metal', count: 5 }, cost: [{ id: 'metal_fragments', count: 40 }, { id: 'sulfur_ore', count: 10 }] },
   { id: 'r_foundation', out: { id: 'foundation', count: 1 }, cost: [{ id: 'wood', count: 30 }] },
+  { id: 'r_foundation_triangle', out: { id: 'foundation_triangle', count: 1 }, cost: [{ id: 'wood', count: 30 }] },
   { id: 'r_wall',        out: { id: 'wall', count: 1 }, cost: [{ id: 'wood', count: 20 }] },
   { id: 'r_doorframe',   out: { id: 'doorframe', count: 1 }, cost: [{ id: 'wood', count: 20 }] },
   { id: 'r_door',        out: { id: 'door', count: 1 }, cost: [{ id: 'wood', count: 15 }] },
   { id: 'r_box',         out: { id: 'box', count: 1 }, cost: [{ id: 'wood', count: 25 }] },
 ];
 
-export const INV_SIZE = 24;      // слотов инвентаря игрока
+export const INV_SIZE = 30;      // 24 слота рюкзака + 6 слотов пояса
 export const BOX_SIZE = 24;      // слотов ящика
 export const HOTBAR_SIZE = 6;    // первые слоты = хотбар
 

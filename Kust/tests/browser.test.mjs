@@ -129,7 +129,14 @@ async function holdMouse(page, selector, ms, ringShotAt = null, ringName = null)
     while (Date.now() < deadline) {
       const alive = await page.evaluate((sel) => {
         const el = document.querySelector(sel);
-        return !!(el && el.querySelector('.ring'));
+        if (!el) return false;
+        if (el.querySelector('.ring')) return true;
+        const actionRing = el.querySelector('#action-ring .ring-fg');
+        if (!actionRing) return false;
+        const style = getComputedStyle(actionRing);
+        const dash = Number.parseFloat(style.strokeDasharray);
+        const offset = Number.parseFloat(style.strokeDashoffset);
+        return Number.isFinite(dash) && Number.isFinite(offset) && offset < dash - 0.5;
       }, selector).catch(() => false);
       if (!alive) break;
       await sleep(200);
@@ -287,11 +294,20 @@ async function offlineSuite() {
         avatarVisible: !!avatar && avatar.getBoundingClientRect().width > 0 && avatar.getBoundingClientRect().height > 0,
         avatarRendered: !!avatar && avatar.width > 0 && avatar.height > 0,
         inventorySlots: document.querySelectorAll('#inv-grid .slot').length,
+        beltSlots: document.querySelectorAll('#inv-grid .slot.hotbar-slot').length,
         quickCraftItems: document.querySelectorAll('#quick-craft-grid .quick-craft-item').length,
+        craftToggle: document.getElementById('inventory-craft-toggle')?.textContent.trim(),
+        craftToggleTitle: document.getElementById('inventory-craft-toggle')?.title,
+        inventoryHeading: document.querySelector('.inventory-column-heading span')?.textContent.trim(),
+        quickCraftHeading: document.querySelector('#quick-craft-section .inventory-column-heading')?.textContent.trim(),
       };
     });
     check(inventoryLayout.avatarVisible && inventoryLayout.avatarRendered, 'в инвентаре показана 3D-модель игрока');
-    check(inventoryLayout.inventorySlots === 24 && inventoryLayout.quickCraftItems === 6, 'видны 24 слота и шесть быстрых рецептов');
+    check(inventoryLayout.inventorySlots === 30 && inventoryLayout.beltSlots === 6 && inventoryLayout.quickCraftItems === 6,
+      'видны 24 слота рюкзака, шесть слотов пояса и шесть быстрых рецептов');
+    check(inventoryLayout.craftToggle === 'СОЗДАНИЕ' && inventoryLayout.craftToggleTitle === 'Открыть список рецептов'
+      && inventoryLayout.inventoryHeading === 'ИНВЕНТАРЬ' && inventoryLayout.quickCraftHeading === 'БЫСТРОЕ СОЗДАНИЕ',
+      'подписи инвентаря, быстрого создания и кнопки полностью на русском языке');
     const quickCraftReady = await page.$eval('#quick-craft-grid [data-recipe="r_build_plan"]', el => !el.disabled);
     check(quickCraftReady, 'быстрый крафт активируется при наличии ресурсов');
     await page.$eval('#quick-craft-grid [data-recipe="r_build_plan"]', el => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
@@ -299,11 +315,59 @@ async function offlineSuite() {
     st = await page.evaluate(() => window.__KUST__.state);
     check(invCount(st, 'build_plan') >= 1, 'предмет создаётся прямо из панели быстрого крафта');
     await shot(page, '12-inventory.png');
+    await page.keyboard.press('Escape');
+    await sleep(120);
+
+    const planSlot = st.inv.findIndex(s => s && s.id === 'build_plan');
+    await page.evaluate(i => window.__KUST__.select(i), planSlot);
+    await sleep(180);
+    const buildWheel = await page.evaluate(() => ({
+      open: window.__KUST__.state.buildWheelOpen,
+      mode: document.getElementById('radial-wheel')?.dataset.mode,
+      sectors: document.querySelectorAll('#radial-sectors .radial-sector').length,
+      options: [...document.querySelectorAll('#radial-wheel .radial-option')].map(x => x.textContent.trim()),
+      svg: !!document.querySelector('#radial-sectors[viewBox="0 0 1000 1000"]'),
+    }));
+    check(buildWheel.open && buildWheel.mode === 'build' && buildWheel.sectors === 8
+      && buildWheel.options.some(x => x.includes('Треугольный')) && buildWheel.svg,
+      'план открывает секторное 8-позиционное меню с отдельным треугольным фундаментом');
+    await page.evaluate(() => {
+      document.querySelector('#radial-sectors [data-option="foundation_triangle"]')
+        ?.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }));
+    });
+    const triangleSector = await page.evaluate(() => ({
+      selected: document.querySelector('#radial-sectors .radial-sector.selected')?.dataset.option,
+      center: document.querySelector('#radial-center strong')?.textContent,
+      fill: getComputedStyle(document.querySelector('#radial-sectors .radial-sector.selected')).fill,
+    }));
+    check(triangleSector.selected === 'foundation_triangle' && triangleSector.center.includes('Треугольный')
+      && triangleSector.fill !== 'rgb(238, 232, 220)', 'наведение выделяет выбранный сектор красным и обновляет подпись центра');
+    await shot(page, '12a-rust-build-wheel.png');
+    await page.evaluate(() => document.querySelector('#radial-wheel .radial-option[data-option="foundation_triangle"]')
+      ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    const triangleChoice = await page.evaluate(() => ({
+      open: window.__KUST__.state.buildWheelOpen,
+      active: window.__KUST__.buildSystem().active,
+      plan: window.__KUST__.buildSystem().planMode,
+      piece: window.__KUST__.buildSystem().piece,
+    }));
+    check(!triangleChoice.open && triangleChoice.active && triangleChoice.plan && triangleChoice.piece === 'foundation_triangle',
+      'выбор сектора включает именно синий предпросмотр треугольной основы');
+    await page.evaluate(() => window.__KUST__.select(0));
+    await page.keyboard.press('KeyI');
+    await sleep(160);
 
     await page.evaluate(() => {
-      document.querySelector('.tab[data-tab="craft"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      document.getElementById('inventory-craft-toggle').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     });
     await sleep(200);
+    const craftingOpen = await page.evaluate(() => {
+      const button = document.getElementById('inventory-craft-toggle');
+      return !document.getElementById('craft-section').classList.contains('hidden')
+        && button.textContent.trim() === 'ИНВЕНТАРЬ' && button.title === 'Вернуться в инвентарь'
+        && button.getAttribute('aria-expanded') === 'true';
+    });
+    check(craftingOpen, 'кнопка СОЗДАНИЕ открывает список рецептов и показывает русскую кнопку возврата');
     await shot(page, '13-craft.png');
     await page.evaluate(() => {
       const row = [...document.querySelectorAll('#craft-section .craft-row')]
@@ -318,9 +382,16 @@ async function offlineSuite() {
 
     // вернуться к сетке инвентаря
     await page.evaluate(() => {
-      document.querySelector('.tab[data-tab="inv"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      document.getElementById('inventory-craft-toggle').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     });
     await sleep(200);
+    const inventoryRestored = await page.evaluate(() => {
+      const button = document.getElementById('inventory-craft-toggle');
+      return !document.getElementById('inv-section').classList.contains('hidden')
+        && button.textContent.trim() === 'СОЗДАНИЕ' && button.title === 'Открыть список рецептов'
+        && button.getAttribute('aria-expanded') === 'false';
+    });
+    check(inventoryRestored, 'русская кнопка СОЗДАНИЕ возвращает сетку предметов');
 
     // --- поставить фундамент (на ровном месте у спавна) ---
     await page.keyboard.press('Escape'); // закрыть инвентарь
@@ -341,6 +412,47 @@ async function offlineSuite() {
     check(st.builds.some(b => b.type === 'foundation'), 'фундамент установлен');
     await menuDump(page, 'after-place');
     await shot(page, '14-foundation.png');
+
+    const triangleCell = { i: cell.i + 1, j: cell.j };
+    await page.evaluate(c => {
+      window.__KUST__.give('foundation_triangle', 1);
+      window.__KUST__.place('foundation_triangle', c.i, c.j, undefined, undefined, 2);
+    }, triangleCell);
+    const triangleBuild = await waitEval(page, () => window.__KUST__.state.builds.find(b => b.type === 'foundation_triangle'));
+    check(!!triangleBuild, 'треугольное основание реально размещается через игровой клиент');
+    const triangleMesh = triangleBuild && await page.evaluate(id => {
+      const K = window.__KUST__;
+      const mesh = K.world().buildGroup.children.find(o => o.userData.build?.id === id);
+      const collision = K.world().getAABBs().find(a => a.polygon);
+      return { geometry: mesh?.children.some(o => o.geometry?.type === 'ExtrudeGeometry'), rotation: mesh?.rotation.y, polygon: collision?.polygon?.length };
+    }, triangleBuild.id);
+    check(triangleMesh?.geometry && Math.abs(triangleMesh.rotation - 2 * Math.PI / 3) < 1e-6 && triangleMesh.polygon === 3,
+      'треугольник рисуется 3D-геометрией, поворачивается и получает точный контур коллизии');
+    await page.evaluate(c => {
+      window.__KUST__.give('wall', 1);
+      window.__KUST__.place('wall', c.i, c.j, 4, 0, 2);
+    }, triangleCell);
+    const triangleWall = await waitEval(page, () => window.__KUST__.state.builds.find(b => b.type === 'wall' && b.edge >= 4));
+    check(!!triangleWall, 'к треугольному фундаменту крепится стена по наклонной стороне');
+    await page.evaluate(id => window.__KUST__.aimAtBuild(id), triangleBuild.id);
+    await sleep(180);
+    await shot(page, '14b-triangle-foundation.png');
+
+    const foundationId = st.builds.find(b => b.type === 'foundation')?.id;
+    await page.evaluate(id => window.__KUST__.openHammerWheel(id), foundationId);
+    await sleep(150);
+    const hammerWheel = await page.evaluate(() => ({
+      open: window.__KUST__.state.buildWheelOpen,
+      mode: document.getElementById('radial-wheel')?.dataset.mode,
+      sectors: document.querySelectorAll('#radial-sectors .radial-sector').length,
+      options: [...document.querySelectorAll('#radial-wheel .radial-option')].map(x => x.getAttribute('aria-label')),
+      selected: document.querySelector('#radial-sectors .radial-sector.selected')?.dataset.option,
+    }));
+    check(hammerWheel.open && hammerWheel.mode === 'hammer' && hammerWheel.sectors === 2
+      && hammerWheel.options.some(x => x?.includes('Улучшить')) && hammerWheel.options.some(x => x?.includes('Снести'))
+      && !!hammerWheel.selected, 'киянка использует то же секторное кольцо для улучшения и сноса');
+    await shot(page, '14a-rust-hammer-wheel.png');
+    await page.evaluate(() => window.__KUST__.closeBuildWheel());
 
     // призрак строительства (UI)
     await page.evaluate(() => {
@@ -370,6 +482,15 @@ async function offlineSuite() {
     }
     check(!!box, 'ящик установлен');
     if (!box) throw new Error('ящик не установился — дальше тесты бессмысленны');
+    await page.evaluate(id => window.__KUST__.openHammerWheel(id), box.id);
+    const boxHammer = await page.evaluate(() => ({
+      sectors: document.querySelectorAll('#radial-sectors .radial-sector').length,
+      options: document.querySelectorAll('#radial-wheel .radial-option').length,
+      blank: !!document.querySelector('#radial-sectors .radial-sector.empty'),
+    }));
+    check(boxHammer.sectors === 2 && boxHammer.options === 1 && boxHammer.blank,
+      'киянка сохраняет рабочее кольцо и для постройки только со сносом');
+    await page.evaluate(() => window.__KUST__.closeBuildWheel());
     await page.evaluate((id) => window.__KUST__.openBox(id), box.id);
     await sleep(400);
     const boxOpen = await page.$eval('#box-section', el => !el.classList.contains('hidden'));
@@ -458,7 +579,7 @@ async function offlineSuite() {
       await sleep(450);
     }
     // забиваем инвентарь камнем до отказа
-    await page.evaluate(() => window.__KUST__.give('stone', 24 * 1000));
+    await page.evaluate(() => window.__KUST__.give('stone', 30 * 1000));
     await sleep(300);
     const invFull = await page.evaluate(() => window.__KUST__.state.inv.every(s => !!s));
     check(invFull, 'инвентарь полностью забит');

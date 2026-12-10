@@ -17,6 +17,14 @@ export const BUILD_ACTION_RANGE = 4.5;      // улучшение/снос ки�
 export const MAX_BUILD_LEVEL = 4;
 export const INTERACT_RANGE = 4.2;          // добыча/ящик/дверь
 
+export function isFoundationType(type) {
+  return type === 'foundation' || type === 'foundation_triangle';
+}
+
+export function isFoundationBuild(build) {
+  return !!build && isFoundationType(build.type);
+}
+
 export const BUILD_GRADES = [
   { id: 'twig', label: 'Солома', short: 'Солома', color: '#a78b63', cost: null },
   { id: 'wood', label: 'Дерево', short: 'Дерево', color: '#8c5731', cost: { wood: 100 } },
@@ -74,7 +82,7 @@ function compareFoundation(a, b) {
 function foundationMap(builds) {
   const map = new Map();
   for (const b of builds || []) {
-    if (b && b.type === 'foundation' && Number.isInteger(b.i) && Number.isInteger(b.j)) {
+    if (isFoundationBuild(b) && Number.isInteger(b.i) && Number.isInteger(b.j)) {
       map.set(foundationKey(b.i, b.j), b);
     }
   }
@@ -146,21 +154,75 @@ export function normalizeFoundationHeights(builds, seed) {
   return changed;
 }
 
-// Ребро стены: 0=Север, 1=Восток, 2=Юг, 3=Запад.
-export function edgeLine(i, j, edge) {
+export function triangleFoundationLocalVertices() {
+  const radius = CELL / Math.sqrt(3);
+  return [
+    { x: 0, z: radius },
+    { x: -CELL / 2, z: -radius / 2 },
+    { x: CELL / 2, z: -radius / 2 },
+  ];
+}
+
+export function triangleFoundationVertices(i, j, rotation = 0) {
+  const center = cellCenter(i, j);
+  const angle = (((Math.trunc(rotation) || 0) % 6 + 6) % 6) * Math.PI / 3;
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return triangleFoundationLocalVertices().map(p => ({
+    x: center.x + p.x * c + p.z * s,
+    z: center.z - p.x * s + p.z * c,
+  }));
+}
+
+export function triangleFoundationEdge(i, j, rotation = 0, side = 0) {
+  if (!Number.isInteger(side) || side < 0 || side > 2) return null;
+  const vertices = triangleFoundationVertices(i, j, rotation);
+  return { a: vertices[side], b: vertices[(side + 1) % 3] };
+}
+
+export function pointInPolygon(x, z, vertices, margin = 0) {
+  if (!Array.isArray(vertices) || vertices.length < 3) return false;
+  let inside = false;
+  let minDistanceSq = Infinity;
+  for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
+    const a = vertices[i], b = vertices[j];
+    const crosses = ((a.z > z) !== (b.z > z))
+      && (x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x);
+    if (crosses) inside = !inside;
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const lengthSq = dx * dx + dz * dz;
+    const t = lengthSq ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / lengthSq)) : 0;
+    const ex = x - (a.x + dx * t), ez = z - (a.z + dz * t);
+    minDistanceSq = Math.min(minDistanceSq, ex * ex + ez * ez);
+  }
+  return inside || (margin > 0 && minDistanceSq <= margin * margin) || minDistanceSq < 1e-10;
+}
+
+// Ребро стены: 0=Север, 1=Восток, 2=Юг, 3=Запад;
+// 4–6 — три стороны треугольного фундамента, с поворотом 0–5 по 60°.
+export function edgeLine(i, j, edge, rotation = 0) {
   switch (edge) {
     case 0: return { lineX: i * CELL, lineZ: j * CELL, dir: 'H' };
     case 1: return { lineX: (i + 1) * CELL, lineZ: j * CELL, dir: 'V' };
     case 2: return { lineX: i * CELL, lineZ: (j + 1) * CELL, dir: 'H' };
     case 3: return { lineX: i * CELL, lineZ: j * CELL, dir: 'V' };
-    default: return null;
+    default:
+      if (Number.isInteger(edge) && edge >= 4 && edge <= 6) {
+        const segment = triangleFoundationEdge(i, j, rotation, edge - 4);
+        return segment ? { ...segment, dir: 'T' } : null;
+      }
+      return null;
   }
 }
 
 // Одна линия — одна стена, даже если к ней обращены две клетки.
-export function wallKey(i, j, edge, level = 0) {
-  const line = edgeLine(i, j, edge);
+export function wallKey(i, j, edge, level = 0, rotation = 0) {
+  const line = edgeLine(i, j, edge, rotation);
   if (!line) return null;
+  if (line.dir === 'T') {
+    const pointKey = p => `${Math.round(p.x * 1000)},${Math.round(p.z * 1000)}`;
+    const ends = [pointKey(line.a), pointKey(line.b)].sort();
+    return `T:${level}:${ends.join('|')}`;
+  }
   return `${line.dir}:${line.lineX}:${line.lineZ}:${level}`;
 }
 
@@ -177,23 +239,33 @@ export function neighborCell(i, j, edge) {
 // Выбирает реальную опорную клетку для стены. На общей границе двух
 // фундаментов всегда используется западная/северная клетка, поэтому стык
 // выглядит одинаково независимо от того, с какой стороны на него навели.
-export function normalizeWallPlacement(i, j, edge, builds = [], level = 0) {
-  if (!Number.isInteger(i) || !Number.isInteger(j) || !Number.isInteger(edge) || edge < 0 || edge > 3
+export function normalizeWallPlacement(i, j, edge, builds = [], level = 0, rotation = 0) {
+  if (!Number.isInteger(i) || !Number.isInteger(j) || !Number.isInteger(edge) || edge < 0 || edge > 6
     || !Number.isInteger(level) || level < 0) return null;
-  const neighbor = neighborCell(i, j, edge);
-  if (!neighbor) return null;
+  const triangleEdge = edge >= 4;
+  const normalizedRotation = ((Math.trunc(rotation) || 0) % 6 + 6) % 6;
+  if (triangleEdge && (!Number.isInteger(rotation) || rotation < 0 || rotation > 5)) return null;
+  const neighbor = triangleEdge ? null : neighborCell(i, j, edge);
   const supportTypes = new Set(['wall', 'doorframe', 'windowframe']);
   const supportOn = targetLevel => (builds || []).find(b => b && supportTypes.has(b.type)
-    && wallKey(b.i, b.j, b.edge, b.level || 0) === wallKey(i, j, edge, targetLevel));
+    && wallKey(b.i, b.j, b.edge, b.level || 0, b.rotation || 0)
+      === wallKey(i, j, edge, targetLevel, normalizedRotation));
   const existing = supportOn(level);
-  if (existing) return { i: existing.i, j: existing.j, edge: existing.edge };
+  if (existing) return { i: existing.i, j: existing.j, edge: existing.edge, ...(existing.edge >= 4 ? { rotation: existing.rotation || 0 } : {}) };
   if (level > 0) {
     const below = supportOn(level - 1);
-    if (below) return { i: below.i, j: below.j, edge: below.edge };
+    if (below) return { i: below.i, j: below.j, edge: below.edge, ...(below.edge >= 4 ? { rotation: below.rotation || 0 } : {}) };
   }
-  const hasFoundation = (x, z) => (builds || []).some(b => b && b.type === 'foundation' && b.i === x && b.j === z);
-  const here = hasFoundation(i, j);
-  const there = hasFoundation(neighbor[0], neighbor[1]);
+
+  if (triangleEdge) {
+    const foundation = (builds || []).find(b => b && b.type === 'foundation_triangle' && b.i === i && b.j === j);
+    if (!foundation || (foundation.rotation || 0) !== normalizedRotation) return null;
+    return { i, j, edge, rotation: normalizedRotation };
+  }
+
+  const hasSquareFoundation = (x, z) => (builds || []).some(b => b && b.type === 'foundation' && b.i === x && b.j === z);
+  const here = hasSquareFoundation(i, j);
+  const there = hasSquareFoundation(neighbor[0], neighbor[1]);
   if (!here && !there) return null;
   const opposite = (edge + 2) % 4;
   if (here && there) {
@@ -205,17 +277,30 @@ export function normalizeWallPlacement(i, j, edge, builds = [], level = 0) {
   return here ? { i, j, edge } : { i: neighbor[0], j: neighbor[1], edge: opposite };
 }
 
-export function wallTransform(i, j, edge, level = 0, fY = 0) {
-  const line = edgeLine(i, j, edge);
+export function wallTransform(i, j, edge, level = 0, fY = 0, rotation = 0) {
+  const line = edgeLine(i, j, edge, rotation);
   if (!line) return null;
   const top = fY + FOUNDATION_TOP;
   const centerY = top + WALL_H / 2 + level * WALL_H;
   if (line.dir === 'H') {
     const inset = edge === 0 ? WALL_T / 2 : -WALL_T / 2;
-    return { x: i * CELL + CELL / 2, z: line.lineZ + inset, rotY: 0, centerY };
+    return { x: i * CELL + CELL / 2, z: line.lineZ + inset, rotY: 0, centerY, length: CELL };
   }
-  const inset = edge === 1 ? -WALL_T / 2 : WALL_T / 2;
-  return { x: line.lineX + inset, z: j * CELL + CELL / 2, rotY: Math.PI / 2, centerY };
+  if (line.dir === 'V') {
+    const inset = edge === 1 ? -WALL_T / 2 : WALL_T / 2;
+    return { x: line.lineX + inset, z: j * CELL + CELL / 2, rotY: Math.PI / 2, centerY, length: CELL };
+  }
+  const dx = line.b.x - line.a.x, dz = line.b.z - line.a.z;
+  const length = Math.hypot(dx, dz) || CELL;
+  const midX = (line.a.x + line.b.x) / 2, midZ = (line.a.z + line.b.z) / 2;
+  const center = cellCenter(i, j);
+  const inwardX = center.x - midX, inwardZ = center.z - midZ;
+  const inwardLength = Math.hypot(inwardX, inwardZ) || 1;
+  return {
+    x: midX + inwardX / inwardLength * WALL_T / 2,
+    z: midZ + inwardZ / inwardLength * WALL_T / 2,
+    rotY: Math.atan2(-dz, dx), centerY, length,
+  };
 }
 
 export function floorTransform(i, j, level = 1, fY = 0) {
@@ -235,10 +320,16 @@ export function distanceToCell(pos, i, j) {
   return Math.hypot(pos[0] - x, pos[2] - z);
 }
 
-export function distanceToWall(pos, i, j, edge) {
-  const line = edgeLine(i, j, edge);
-  const t = wallTransform(i, j, edge, 0, 0);
+export function distanceToWall(pos, i, j, edge, rotation = 0) {
+  const line = edgeLine(i, j, edge, rotation);
+  const t = wallTransform(i, j, edge, 0, 0, rotation);
   if (!line || !t) return Infinity;
+  if (line.dir === 'T') {
+    const dx = line.b.x - line.a.x, dz = line.b.z - line.a.z;
+    const lengthSq = dx * dx + dz * dz;
+    const u = lengthSq ? Math.max(0, Math.min(1, ((pos[0] - line.a.x) * dx + (pos[2] - line.a.z) * dz) / lengthSq)) : 0;
+    return Math.hypot(pos[0] - (line.a.x + dx * u), pos[2] - (line.a.z + dz * u));
+  }
   if (line.dir === 'H') {
     const x = Math.max(i * CELL, Math.min((i + 1) * CELL, pos[0]));
     return Math.hypot(pos[0] - x, pos[2] - t.z);
@@ -254,16 +345,30 @@ export function buildAABB(b, fY) {
     const top = fY + FOUNDATION_TOP;
     return { x0, x1: x0 + CELL, z0, z1: z0 + CELL, y0: top - FOUNDATION_THICKNESS, y1: top, kind: 'slab' };
   }
+  if (b.type === 'foundation_triangle') {
+    const polygon = triangleFoundationVertices(b.i, b.j, b.rotation || 0);
+    const top = fY + FOUNDATION_TOP;
+    return {
+      x0: Math.min(...polygon.map(p => p.x)), x1: Math.max(...polygon.map(p => p.x)),
+      z0: Math.min(...polygon.map(p => p.z)), z1: Math.max(...polygon.map(p => p.z)),
+      y0: top - FOUNDATION_THICKNESS, y1: top, kind: 'slab', polygon,
+    };
+  }
   if (b.type === 'floor') {
     const t = floorTransform(b.i, b.j, b.level || 1, fY);
     return { x0: b.i * CELL, x1: (b.i + 1) * CELL, z0: b.j * CELL, z1: (b.j + 1) * CELL, y0: t.top - FLOOR_THICKNESS, y1: t.top, kind: 'floor' };
   }
   if (b.type === 'wall' || b.type === 'doorframe' || b.type === 'windowframe' || b.type === 'door') {
     if (b.type === 'door' && b.open) return null;
-    const t = wallTransform(b.i, b.j, b.edge, b.level || 0, fY);
+    const t = wallTransform(b.i, b.j, b.edge, b.level || 0, fY, b.rotation || 0);
     if (!t) return null;
-    const halfLen = CELL / 2, halfT = WALL_T / 2;
+    const halfLen = (t.length || CELL) / 2, halfT = WALL_T / 2;
     const y0 = t.centerY - WALL_H / 2, y1 = t.centerY + WALL_H / 2;
+    if (b.edge >= 4) {
+      const halfX = Math.abs(Math.cos(t.rotY)) * halfLen + Math.abs(Math.sin(t.rotY)) * halfT;
+      const halfZ = Math.abs(Math.sin(t.rotY)) * halfLen + Math.abs(Math.cos(t.rotY)) * halfT;
+      return { x0: t.x - halfX, x1: t.x + halfX, z0: t.z - halfZ, z1: t.z + halfZ, y0, y1, kind: 'wall' };
+    }
     if (b.edge === 0 || b.edge === 2) {
       return { x0: t.x - halfLen, x1: t.x + halfLen, z0: t.z - halfT, z1: t.z + halfT, y0, y1, kind: 'wall' };
     }

@@ -1,26 +1,28 @@
-/* Rust-inspired in-game inventory: player preview, six-slot quick craft and item grid. */
-body.inventory-open #hud { visibility: hidden; opacity: 0; }
+/* Kust inventory overlay — compact Rust-style composition from the supplied 516×400 reference. */
+body.inventory-open #hud {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
 
 #inv-overlay.inventory-overlay {
   z-index: 30;
   align-items: stretch;
   justify-content: center;
   overflow: hidden;
-  background: rgba(13, 15, 16, .53);
-  backdrop-filter: blur(2.6px) saturate(.78);
-  -webkit-backdrop-filter: blur(2.6px) saturate(.78);
+  background: rgba(103, 105, 106, .42);
+  backdrop-filter: blur(2px) grayscale(.82) brightness(.86);
+  -webkit-backdrop-filter: blur(2px) grayscale(.82) brightness(.86);
 }
 
 #inv-overlay.inventory-overlay #inv-panel {
-  width: min(1280px, 100vw);
+  position: relative;
+  width: 100vw;
   height: 100vh;
   height: 100dvh;
   max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: clamp(5px, 1vh, 11px);
   overflow: hidden;
-  padding: clamp(7px, 1.4vw, 18px) clamp(8px, 1.8vw, 24px);
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -28,109 +30,96 @@ body.inventory-open #hud { visibility: hidden; opacity: 0; }
   touch-action: pan-y;
 }
 
+/* Small centered CRAFTING/exit control from the reference image. */
 .inventory-topbar {
-  position: relative;
-  z-index: 5;
-  display: grid;
-  grid-template-columns: minmax(54px, 1fr) auto minmax(34px, 1fr);
+  position: absolute;
+  z-index: 12;
+  top: 0;
+  left: calc(50% + 2.5%);
+  display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 30px;
-  color: #e5e5df;
-}
-.inventory-topbar-mark {
-  color: rgba(229, 231, 224, .64);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: .2em;
-}
-.inventory-topbar .panel-title.tabs {
-  justify-content: center;
-  gap: clamp(8px, 1.8vw, 22px);
-  margin: 0;
-}
-.inventory-topbar .tab {
-  padding: 5px 4px 4px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: rgba(222, 225, 222, .66);
-  font: inherit;
-  font-size: clamp(9px, 1.25vw, 11px);
-  letter-spacing: .16em;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.inventory-topbar .tab.active {
-  border-color: #d99b5b;
-  color: #fff;
-}
-.inventory-topbar .inventory-close {
-  justify-self: end;
-  width: 32px;
+  justify-content: space-between;
+  width: 138px;
   height: 26px;
-  margin: 0;
-  border: 1px solid rgba(222, 225, 222, .26);
-  border-radius: 2px;
-  background: rgba(201, 205, 201, .14);
-  color: #e7e8e3;
-  font-size: 17px;
-  line-height: 1;
+  padding: 0 6px 0 26px;
+  transform: translateX(-50%);
+  background: rgba(170, 174, 172, .38);
+  color: #e5e6e2;
+}
+.inventory-top-title {
+  flex: 0 0 65px;
+  width: 65px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 700 9px/1 'Segoe UI', Roboto, Arial, sans-serif;
+  letter-spacing: .06em;
+  text-align: center;
   cursor: pointer;
   touch-action: manipulation;
 }
-.inventory-topbar .inventory-close:hover,
-.inventory-topbar .inventory-close:focus-visible {
-  border-color: rgba(230, 174, 112, .75);
-  background: rgba(230, 174, 112, .16);
-  outline: none;
+.inventory-top-title:hover,
+.inventory-top-title:focus-visible { color: #fff; outline: none; }
+.inventory-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 19px;
+  width: 19px;
+  height: 19px;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: #e5e6e2;
+  cursor: pointer;
+  touch-action: manipulation;
 }
+.inventory-close svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+.inventory-close:hover,
+.inventory-close:focus-visible { color: #fff; outline: none; }
 
 #inv-overlay #inv-section {
-  display: flex;
-  flex: 1 1 auto;
+  position: absolute;
+  inset: 0;
   min-width: 0;
   min-height: 0;
 }
 #inv-layout {
-  display: grid;
-  flex: 1 1 auto;
+  position: absolute;
+  inset: 0;
   min-width: 0;
   min-height: 0;
-  grid-template-columns: minmax(118px, .9fr) minmax(220px, 1.48fr) minmax(128px, .9fr);
-  gap: clamp(7px, 1.4vw, 18px);
 }
-#inv-layout > .inventory-column {
-  align-self: end;
-  width: 100%;
-  padding-bottom: 8vh;
-}
-#inv-layout > #quick-craft-section {
-  align-self: end;
-  width: 100%;
-  padding-bottom: 0;
-}
-#quick-craft-section .inventory-column-heading { min-height: 18px; margin-bottom: 0; padding-bottom: 2px; }
 
-/* Left-side player viewport and the two real character meters. */
+/* Player at the left edge; keep the model in a tall transparent viewport. */
 #inv-avatar-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(58px, 1.18fr) minmax(42px, .82fr);
-  align-items: stretch;
+  position: absolute;
+  z-index: 2;
+  inset: 0;
   min-width: 0;
   min-height: 0;
+  overflow: visible;
+  pointer-events: none;
 }
 #inv-avatar-stage {
-  position: relative;
-  top: -37px;
-  height: calc(100% + 37px);
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  background: linear-gradient(110deg, rgba(190, 194, 190, .08), rgba(25, 29, 29, .06) 78%, transparent);
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: min(14vw, 18vh, 140px);
+  height: 100%;
+  min-width: 56px;
+  overflow: visible;
+  background: transparent;
 }
 #inventory-avatar-canvas {
   position: absolute;
@@ -141,133 +130,149 @@ body.inventory-open #hud { visibility: hidden; opacity: 0; }
   height: 100%;
   cursor: grab;
   touch-action: none;
+  pointer-events: auto;
 }
 #inventory-avatar-canvas:active { cursor: grabbing; }
 .inv-avatar-ground {
   position: absolute;
   z-index: 0;
   left: 50%;
-  bottom: 8%;
+  bottom: 28%;
   width: 72%;
-  height: 13px;
+  height: 12px;
   transform: translateX(-50%);
   border-radius: 50%;
-  background: rgba(5, 7, 7, .42);
+  background: rgba(5, 7, 7, .38);
   filter: blur(6px);
   pointer-events: none;
 }
 #inv-player-name {
   position: absolute;
   z-index: 4;
-  top: 3px;
-  left: clamp(52px, 44%, 112px);
-  max-width: calc(100% - clamp(52px, 44%, 112px) - 3px);
+  top: 10%;
+  left: min(10.1vw, 14vh, 220px);
+  max-width: 31%;
   overflow: hidden;
-  padding: 3px 5px;
-  border-left: 2px solid #cb8851;
-  background: rgba(8, 10, 11, .5);
-  color: #e4e6e0;
-  font-size: clamp(8px, 1vw, 10px);
+  padding: 2px 4px;
+  border-left: 1px solid rgba(220, 222, 218, .72);
+  background: rgba(8, 10, 11, .2);
+  color: #ecece8;
+  font-size: clamp(7px, 1.05vw, 10px);
   font-weight: 600;
+  line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
+  pointer-events: none;
 }
 #inv-avatar-stage.avatar-unavailable::after {
   position: absolute;
   z-index: 2;
   inset: 45% 4px auto;
   color: rgba(238, 239, 235, .6);
-  content: 'MODEL';
+  content: 'МОДЕЛЬ';
   font-size: 9px;
   letter-spacing: .15em;
   text-align: center;
 }
+
+/* Four compact percentage rows beside the character, as in the source UI. */
 #inv-character-stats {
-  position: relative;
-  top: 15px;
-  z-index: 2;
-  align-self: center;
+  position: absolute;
+  top: 51.75%;
+  left: min(10.9vw, 18vh, 170px);
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  padding: 0 0 0 3px;
+  gap: 2px;
+  width: min(21.4vw, 28vh, 150px);
+  min-width: 72px;
+  pointer-events: none;
 }
 .inv-stat-row {
+  position: relative;
   display: grid;
-  grid-template-columns: 11px minmax(0, 1fr) 17px;
+  grid-template-columns: minmax(0, 1fr) 14px;
   align-items: center;
   gap: 3px;
-  min-width: 0;
-  padding: 4px 3px;
-  background: rgba(31, 34, 34, .62);
-  color: #e5e7e2;
+  width: 100%;
+  height: 20px;
+  padding: 0 8px 0 4px;
+  overflow: hidden;
+  background: rgba(18, 20, 21, .52);
+  color: rgba(235, 236, 232, .86);
 }
+.inv-stat-value {
+  position: relative;
+  z-index: 1;
+  justify-self: end;
+  font-size: 8px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.inv-stat-meter {
+  position: absolute;
+  right: 18px;
+  bottom: 2px;
+  left: 4px;
+  height: 2px;
+  overflow: hidden;
+  background: rgba(235, 237, 232, .1);
+}
+.inv-stat-meter span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: rgba(208, 211, 205, .32);
+}
+.inv-stat-row.food .inv-stat-meter span { background: rgba(188, 181, 135, .42); }
+.inv-stat-row.comfort .inv-stat-meter span { background: rgba(193, 205, 209, .42); }
 .inv-stat-icon {
-  color: #87c98f;
+  position: relative;
+  z-index: 1;
+  justify-self: end;
+  color: rgba(221, 224, 219, .7);
   font-size: 11px;
   line-height: 1;
   text-align: center;
 }
-.inv-stat-row.food .inv-stat-icon { color: #d5bc73; }
-.inv-stat-meter {
-  display: block;
-  height: 5px;
-  overflow: hidden;
-  background: rgba(220, 225, 220, .17);
-}
-.inv-stat-meter span {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: #79b983;
-  transition: width .18s ease;
-}
-.inv-stat-row.food .inv-stat-meter span { background: #d2b86a; }
-.inv-stat-row b {
-  color: #d9ded9;
-  font-size: 8px;
-  font-weight: 600;
-  text-align: right;
-}
+.inv-stat-row.food .inv-stat-icon { color: rgba(222, 220, 198, .76); }
 
-/* Inventory cells: backpack above, the six playable slots along the bottom. */
-.inventory-column,
-#quick-craft-section {
+/* Low-centered six-column inventory. First 24 cells are the pack, last row is the belt. */
+.inventory-column {
+  position: absolute;
+  top: 48.8%;
+  left: 32.2%;
   display: flex;
   flex-direction: column;
+  width: min(39.7vw, 57vh, 480px);
   min-width: 0;
-  min-height: 0;
+  padding-left: 1px;
 }
 .inventory-column-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  min-height: 25px;
-  margin-bottom: 4px;
-  padding: 0 2px 4px;
-  border-bottom: 1px solid rgba(224, 226, 221, .18);
-  color: #e7e8e3;
-  font-size: clamp(9px, 1.25vw, 11px);
+  height: 13px;
+  min-height: 13px;
+  margin: 0;
+  padding: 0 1px 1px;
+  border: 0;
+  color: rgba(240, 240, 236, .94);
+  font-size: clamp(9px, 1.22vw, 11px);
   font-weight: 700;
-  letter-spacing: .16em;
+  letter-spacing: .04em;
   line-height: 1;
+  text-transform: uppercase;
   white-space: nowrap;
 }
-.inventory-column-heading small {
-  color: rgba(219, 222, 216, .58);
-  font-size: 8px;
-  font-weight: 500;
-  letter-spacing: .04em;
-}
+.inventory-column-heading small { display: none; }
 #inv-grid.slot-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   align-content: start;
-  gap: clamp(3px, .5vw, 5px);
+  gap: clamp(2px, .58vw, 3px);
+  width: 100%;
   min-width: 0;
-  padding: 2px 0;
+  padding: 0;
 }
 #inv-grid .slot,
 #box-grid .slot {
@@ -278,192 +283,155 @@ body.inventory-open #hud { visibility: hidden; opacity: 0; }
   height: auto;
   aspect-ratio: 1;
   overflow: hidden;
-  border: 1px solid rgba(199, 204, 198, .2);
-  border-radius: 2px;
-  background: linear-gradient(145deg, rgba(35, 38, 38, .76), rgba(20, 23, 23, .74));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035), inset 0 0 7px rgba(0, 0, 0, .3);
+  border: 1px solid rgba(198, 201, 196, .2);
+  border-radius: 0;
+  background: rgba(63, 64, 64, .82);
+  box-shadow: none;
 }
 #inv-grid .slot .icon,
 #box-grid .slot .icon {
-  width: 74%;
-  height: 74%;
+  width: 78%;
+  height: 78%;
 }
 #inv-grid .slot .count,
 #box-grid .slot .count {
   right: 2px;
-  bottom: 1px;
-  font-size: clamp(8px, 1vw, 10px);
+  bottom: 0;
+  font-size: clamp(7px, .9vw, 9px);
 }
 #inv-grid .slot.hotbar-slot {
-  border-top: 2px solid rgba(204, 164, 116, .45);
+  margin-top: 0;
+  border-top-color: rgba(223, 225, 220, .3);
+  background: rgba(34, 36, 35, .86);
 }
 #inv-grid .slot.selected-inventory {
-  border-color: rgba(94, 157, 204, .94);
-  background: linear-gradient(145deg, rgba(39, 86, 120, .72), rgba(20, 46, 68, .82));
-  box-shadow: inset 0 0 12px rgba(69, 143, 197, .24), 0 0 5px rgba(76, 147, 196, .22);
+  border-color: rgba(75, 159, 228, .98);
+  background: rgba(33, 116, 189, .88);
+  box-shadow: none;
 }
 #inv-grid .slot.drag-over,
 #box-grid .slot.drag-over {
   border-color: #70d59a;
   background: rgba(41, 81, 55, .82);
 }
-#inv-tip { display: none !important; }
+#inv-tip,
+#inv-slot-count { display: none !important; }
 
-/* Quick craft is the compact icon panel on the right of the Rust-style layout. */
+/* Quick Craft: free-floating item icons at the far right, without modern card tiles. */
+#quick-craft-section {
+  position: absolute;
+  top: 62%;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(26.7vw, 35vh, 220px);
+  min-width: 0;
+}
+#quick-craft-section .inventory-column-heading {
+  justify-content: flex-start;
+  height: 12px;
+  min-height: 12px;
+  margin: 0 0 2px;
+  padding: 0;
+  color: rgba(243, 243, 240, .94);
+  font-size: clamp(9px, 1.25vw, 11px);
+  letter-spacing: .05em;
+}
 #quick-craft-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 32px;
   align-content: start;
-  gap: clamp(4px, .7vw, 7px);
+  gap: 3px 4px;
   min-width: 0;
-  padding: 3px 0;
+  padding: 0;
 }
 .quick-craft-item {
   position: relative;
   display: grid;
   place-items: center;
   min-width: 0;
-  padding: 3px;
-  aspect-ratio: 1;
-  border: 1px solid rgba(211, 215, 210, .14);
-  border-radius: 3px;
-  background: rgba(24, 27, 27, .38);
-  color: #e7e8e2;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #e8e8e3;
   cursor: pointer;
   touch-action: manipulation;
-  transition: border-color .14s ease, background .14s ease, opacity .14s ease;
 }
 .quick-craft-item .icon {
-  width: 78%;
-  height: 78%;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55));
+  width: min(34px, 100%);
+  height: min(34px, 100%);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .65));
 }
 .quick-craft-item:hover:not(:disabled),
-.quick-craft-item:focus-visible {
-  border-color: rgba(224, 151, 83, .78);
-  background: rgba(108, 68, 35, .45);
-  outline: none;
-}
-.quick-craft-item:disabled {
-  opacity: .42;
-  filter: grayscale(.7);
-  cursor: default;
-}
+.quick-craft-item:focus-visible { filter: brightness(1.18); outline: none; }
+.quick-craft-item:disabled { opacity: .78; cursor: default; }
 .quick-craft-count {
   position: absolute;
-  right: 2px;
+  right: 3px;
   bottom: 1px;
-  color: #fff;
-  font-size: 8px;
+  color: #f4f4ef;
+  font-size: 7px;
   font-weight: 700;
   text-shadow: 0 1px 3px #000;
 }
-.quick-craft-more {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  padding: 4px 2px;
-  border: 0;
-  background: transparent;
-  color: rgba(230, 188, 142, .78);
-  font: inherit;
-  font-size: 8px;
-  letter-spacing: .1em;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.quick-craft-more span { font-size: 12px; }
-.quick-craft-more:hover,
-.quick-craft-more:focus-visible,
-.quick-craft-more.active { color: #ffe0b8; outline: none; }
 
-/* The full recipe list remains available from the CRAFTING tab. */
+/* The full recipe list remains accessible from the small CRAFTING tab. */
 #inv-overlay #craft-section {
-  flex: 1 1 auto;
+  position: absolute;
+  z-index: 8;
+  top: 34px;
+  right: 3%;
+  bottom: 4%;
+  left: 32%;
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 0 clamp(0px, 1.2vw, 14px) 8px;
+  padding: 3px 7px 8px;
+  background: rgba(13, 16, 17, .62);
   scrollbar-color: rgba(220, 220, 212, .32) transparent;
   scrollbar-width: thin;
 }
 #inv-overlay #craft-section .craft-row {
-  min-height: 46px;
-  padding: 6px 5px;
-  border-bottom-color: rgba(220, 224, 218, .14);
-  background: rgba(8, 10, 10, .13);
+  min-height: 42px;
+  padding: 5px 4px;
+  border-bottom-color: rgba(220, 224, 218, .12);
+  background: transparent;
 }
-#inv-overlay #craft-section .craft-row .icon { width: 30px; height: 30px; }
-#inv-overlay #craft-section .craft-row .cr-name { font-size: 12px; }
-#inv-overlay #craft-section .craft-row .cr-cost { flex-wrap: wrap; gap: 3px 8px; font-size: 10px; }
-#inv-overlay #craft-section .craft-row button { padding: 6px 10px; font-size: 11px; }
+#inv-overlay #craft-section .craft-row .icon { width: 28px; height: 28px; }
+#inv-overlay #craft-section .craft-row .cr-name { font-size: 11px; }
+#inv-overlay #craft-section .craft-row .cr-cost { flex-wrap: wrap; gap: 2px 7px; font-size: 9px; }
+#inv-overlay #craft-section .craft-row button { padding: 5px 9px; font-size: 10px; }
 
-/* Keep chest/corpse transfers intact: temporarily prioritize both slot grids. */
-#inv-overlay #inv-panel.with-box {
-  width: min(1280px, 100vw);
-  display: grid;
-  grid-template-columns: minmax(145px, .82fr) minmax(0, 1.7fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: clamp(6px, 1vh, 10px) clamp(8px, 1.4vw, 18px);
-}
-#inv-overlay #inv-panel.with-box .inventory-topbar { grid-column: 1 / -1; grid-row: 1; }
+/* Keep storage/corpse transfers functional when a container is open. */
 #inv-overlay #inv-panel.with-box #box-section {
-  grid-column: 1;
-  grid-row: 2;
-  min-width: 0;
-  min-height: 0;
+  position: absolute;
+  z-index: 4;
+  top: 15%;
+  left: 2%;
+  display: block;
+  width: 29%;
+  max-height: 75%;
   overflow: auto;
 }
-#inv-overlay #inv-panel.with-box #inv-section { grid-column: 2; grid-row: 2; min-width: 0; }
-#inv-overlay #inv-panel.with-box #inv-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
-#inv-overlay #inv-panel.with-box #inv-layout > .inventory-column { align-self: stretch; padding-bottom: 0; }
-#inv-overlay #inv-panel.with-box #inv-avatar-card,
-#inv-overlay #inv-panel.with-box #quick-craft-section { display: none; }
-#inv-overlay #inv-panel.with-box #craft-section { grid-column: 1 / -1; grid-row: 2; }
+#inv-overlay #inv-panel.with-box #box-section .panel-title {
+  margin-bottom: 7px;
+  font-size: 10px;
+}
+#inv-overlay #inv-panel.with-box #box-grid.slot-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
+#inv-overlay #inv-panel.with-box #inv-avatar-card { display: none; }
+#inv-overlay #inv-panel.with-box .inventory-column { left: 33%; width: 40%; }
+#inv-overlay #inv-panel.with-box #quick-craft-section { left: 74%; width: 24%; }
 #inv-overlay #inv-panel.with-box.crafting #box-section { display: none; }
 
-@media (max-width: 560px) {
-  #inv-overlay.inventory-overlay #inv-panel { padding: 6px; }
-  .inventory-topbar { grid-template-columns: minmax(30px, 1fr) auto minmax(28px, 1fr); gap: 4px; min-height: 26px; }
-  .inventory-topbar-mark { font-size: 7px; letter-spacing: .12em; }
-  .inventory-topbar .panel-title.tabs { gap: 8px; }
-  .inventory-topbar .tab { padding: 4px 2px 3px; font-size: 8px; letter-spacing: .12em; }
-  .inventory-topbar .inventory-close { width: 28px; height: 24px; font-size: 15px; }
-  #inv-layout {
-    grid-template-columns: minmax(110px, 1.1fr) minmax(180px, 1.4fr) minmax(105px, 1fr);
-    gap: 5px;
-  }
-  #inv-avatar-card { grid-template-columns: minmax(58px, 1.15fr) minmax(46px, .85fr); }
-  #inv-character-stats { top: 15px; padding: 0 0 0 1px; gap: 3px; }
-  .inv-stat-row { grid-template-columns: 9px minmax(0, 1fr) 14px; gap: 2px; padding: 3px 2px; }
-  .inv-stat-icon { font-size: 9px; }
-  .inv-stat-row b { font-size: 7px; }
-  .inventory-column-heading { min-height: 22px; font-size: 8px; letter-spacing: .11em; }
-  .inventory-column-heading small { font-size: 7px; }
-  #inv-grid.slot-grid { gap: 3px; }
-  #quick-craft-grid { gap: 3px; }
-  .quick-craft-more { font-size: 7px; }
-  #inv-overlay #inv-panel.with-box { grid-template-columns: minmax(104px, .72fr) minmax(0, 1.4fr); gap: 5px; }
-}
-
-@media (max-width: 560px) and (orientation: portrait) {
+@media (max-width: 420px) and (orientation: portrait) {
   #inv-overlay.inventory-overlay { overflow-y: auto; }
   #inv-overlay.inventory-overlay #inv-panel { min-height: 100vh; min-height: 100dvh; height: auto; overflow: visible; }
-  #inv-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: minmax(220px, 40vh) minmax(125px, auto);
-    align-content: start;
-    overflow: auto;
-  }
-  #inv-layout > .inventory-column,
-  #inv-layout > #quick-craft-section { align-self: stretch; padding-bottom: 0; }
-  #inv-avatar-card { grid-column: 1; grid-row: 1; }
-  #inv-layout > .inventory-column { grid-column: 2; grid-row: 1; }
-  #quick-craft-section { grid-column: 1 / -1; grid-row: 2; }
-  #quick-craft-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  #inv-overlay #inv-panel.with-box { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  #inv-overlay #inv-panel.with-box #box-section { grid-column: 1; grid-row: 2; max-height: 32vh; }
-  #inv-overlay #inv-panel.with-box #inv-section { grid-column: 1; grid-row: 3; }
+  #inv-avatar-stage { width: 22%; height: 50vh; }
+  #inv-player-name { left: 24%; top: 8%; max-width: 48%; }
+  #inv-character-stats { top: 31%; left: 23%; width: 30%; }
+  .inventory-column { top: 51%; left: 3%; width: 60%; }
+  #quick-craft-section { top: 51%; left: 66%; width: 31%; }
+  #inv-overlay #craft-section { left: 3%; right: 3%; }
 }
