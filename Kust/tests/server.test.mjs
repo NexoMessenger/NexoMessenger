@@ -8,7 +8,8 @@ import { SEED, findSpawn, heightAt } from '../shared/worldgen.js';
 import {
   cellCenter, wallKey, wallTransform, buildAABB, normalizeWallPlacement,
   normalizeFoundationHeights, foundationYAt, foundationHeightRange,
-  triangleFoundationVertices, pointInPolygon,
+  triangleFoundationVertices, pointInPolygon, resolveTriangleFoundationPlacement,
+  normalizeTriangleFoundationAttachments,
 } from '../shared/build.js';
 
 function makeGame() {
@@ -266,6 +267,62 @@ test('треугольный фундамент: установка, треуг�
   assert.equal(game.builds.length, 0, 'снос треугольной основы удаляет стену и стоящий на ней ящик');
 });
 
+test('старые треугольные фундаменты с квадратным соседом мигрируют на общий край', () => {
+  const builds = [
+    { id: 'b1', type: 'foundation', i: 0, j: 0 },
+    { id: 'b2', type: 'foundation_triangle', i: 1, j: 0, rotation: 2 },
+    { id: 'b3', type: 'wall', i: 1, j: 0, edge: 4, rotation: 2 },
+  ];
+  assert.equal(resolveTriangleFoundationPlacement(1, 0, 2, builds).rotation, 6);
+  assert.equal(normalizeTriangleFoundationAttachments(builds).length, 1);
+  assert.equal(builds[1].rotation, 6);
+  assert.equal(builds[2].rotation, 6, 'стена остаётся привязана к изменившемуся ребру');
+});
+
+test('треугольный фундамент стыкуется с квадратным без щели и солома получает 10 HP', () => {
+  const { game, invOf } = makeGame();
+  const player = game.addPlayer('p1', 'Строитель');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  addItem(invOf('p1'), 'build_plan', 1);
+  player.selSlot = invOf('p1').findIndex(s => s && s.id === 'build_plan');
+
+  game.handle('p1', { t: 'place', item: 'foundation', i, j, blueprint: true });
+  const square = game.builds.find(b => b.type === 'foundation');
+  assert.ok(square, 'квадратное основание построено');
+  assert.equal(square.hp, 10);
+  assert.equal(square.maxHp, 10);
+
+  game.handle('p1', { t: 'place', item: 'foundation_triangle', i: i + 1, j, rotation: 2, blueprint: true });
+  const triangle = game.builds.find(b => b.type === 'foundation_triangle');
+  assert.ok(triangle, 'треугольное основание построено рядом');
+  assert.equal(triangle.rotation, 6, 'ориентация автоматически защёлкивается на западную грань квадрата');
+  assert.equal(triangle.y, square.y, 'общая грань находится на одном уровне');
+  assert.equal(triangle.hp, 10);
+
+  const boundaryX = (i + 1) * 3;
+  const shared = triangleFoundationVertices(triangle.i, triangle.j, triangle.rotation)
+    .filter(point => Math.abs(point.x - boundaryX) < 1e-6)
+    .map(point => point.z)
+    .sort((a, b) => a - b);
+  assert.equal(shared.length, 2, 'у треугольника есть полная грань на границе клетки');
+  assert.ok(Math.abs(shared[0] - j * 3) < 1e-6 && Math.abs(shared[1] - (j + 1) * 3) < 1e-6,
+    'обе вершины общей стороны точно совпадают с краями квадрата');
+
+  game.handle('p1', { t: 'place', item: 'box', i, j, blueprint: true });
+  assert.equal(game.builds.some(b => b.type === 'box'), false, 'ящик нельзя построить синим планом');
+  assert.equal(countItem(invOf('p1'), 'box'), 0);
+});
+
+test('рецепты: киянка делается только из дерева, ящик остаётся отдельным крафтом', () => {
+  const sledge = RECIPES.find(recipe => recipe.id === 'r_sledge');
+  const box = RECIPES.find(recipe => recipe.id === 'r_box');
+  assert.deepEqual(sledge?.cost, [{ id: 'wood', count: 10 }]);
+  assert.equal(box?.out.id, 'box');
+  assert.ok(box.cost.some(cost => cost.id === 'wood'));
+});
+
 test('строительство: слишком далеко — отказ', () => {
   const { game, invOf, lastToast } = makeGame();
   game.addPlayer('p1', 'Т');
@@ -397,14 +454,16 @@ test('киянка: снос фундамента удаляет зависим�
   teleportToCell(game, 'p1', i, j);
   addItem(invOf('p1'), 'build_plan', 1);
   addItem(invOf('p1'), 'sledge', 1);
+  addItem(invOf('p1'), 'box', 1);
   p.selSlot = invOf('p1').findIndex(s => s && s.id === 'build_plan');
   for (const piece of [
     { item: 'foundation', i, j },
     { item: 'wall', i, j, edge: 1, level: 0 },
     { item: 'doorframe', i, j, edge: 0, level: 0 },
     { item: 'door', i, j, edge: 0, level: 0 },
-    { item: 'box', i, j },
   ]) game.handle('p1', { t: 'place', ...piece, blueprint: true });
+  p.selSlot = invOf('p1').findIndex(s => s && s.id === 'box');
+  game.handle('p1', { t: 'place', item: 'box', i, j, blueprint: false });
   const foundation = game.builds.find(b => b.type === 'foundation');
   assert.equal(game.builds.length, 5);
   assert.equal(game.boxes.size, 1);
@@ -426,9 +485,11 @@ test('снос ящика закрывает контейнер всем отк�
   teleportToCell(game, 'p2', i, j);
   addItem(invOf('p1'), 'build_plan', 1);
   addItem(invOf('p1'), 'sledge', 1);
+  addItem(invOf('p1'), 'box', 1);
   owner.selSlot = invOf('p1').findIndex(s => s && s.id === 'build_plan');
   game.handle('p1', { t: 'place', item: 'foundation', i, j, blueprint: true });
-  game.handle('p1', { t: 'place', item: 'box', i, j, blueprint: true });
+  owner.selSlot = invOf('p1').findIndex(s => s && s.id === 'box');
+  game.handle('p1', { t: 'place', item: 'box', i, j, blueprint: false });
   const box = game.builds.find(b => b.type === 'box');
   assert.ok(box);
 
@@ -943,18 +1004,17 @@ test('болтовка: без патронов не стреляет, с пат
   assert.ok(broadcasts.some(s => s.msg.t === 'shot'), 'трассер выстрела болтовки');
 });
 
-test('киянка: крафтится из дерева и железной руды, бьет в45', () => {
+test('киянка: крафтится из дерева и бьет в45', () => {
   const { game, invOf } = makeGame();
   game.addPlayer('p1', 'Мастер');
   const p = game.players.get('p1');
 
-  // рецепт киянки существует и требует железную руду
+  // рецепт киянки существует и использует только дерево
   const rec = RECIPES.find(r => r.id === 'r_sledge');
   assert.ok(rec, 'рецепт киянки есть');
-  assert.ok(rec.cost.some(c => c.id === 'iron_ore'), 'в составе есть железная руда');
+  assert.deepEqual(rec.cost, [{ id: 'wood', count: 10 }], 'в составе только дерево');
 
   addItem(invOf('p1'), 'wood', 10);
-  addItem(invOf('p1'), 'iron_ore', 4);
   game.handle('p1', { t: 'craft', recipe: 'r_sledge' });
   assert.equal(countItem(invOf('p1'), 'sledge'), 1, 'киянка скрафчена');
 

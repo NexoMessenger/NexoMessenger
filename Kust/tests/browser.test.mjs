@@ -328,9 +328,10 @@ async function offlineSuite() {
       options: [...document.querySelectorAll('#radial-wheel .radial-option')].map(x => x.textContent.trim()),
       svg: !!document.querySelector('#radial-sectors[viewBox="0 0 1000 1000"]'),
     }));
-    check(buildWheel.open && buildWheel.mode === 'build' && buildWheel.sectors === 8
-      && buildWheel.options.some(x => x.includes('Треугольный')) && buildWheel.svg,
-      'план открывает секторное 8-позиционное меню с отдельным треугольным фундаментом');
+    check(buildWheel.open && buildWheel.mode === 'build' && buildWheel.sectors === 7
+      && buildWheel.options.some(x => x.includes('Треугольный'))
+      && !buildWheel.options.some(x => x.includes('Ящик')) && buildWheel.svg,
+      'план открывает 7-позиционное меню без ящика и с отдельным треугольным фундаментом');
     await page.evaluate(() => {
       document.querySelector('#radial-sectors [data-option="foundation_triangle"]')
         ?.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }));
@@ -422,16 +423,30 @@ async function offlineSuite() {
     check(!!triangleBuild, 'треугольное основание реально размещается через игровой клиент');
     const triangleMesh = triangleBuild && await page.evaluate(id => {
       const K = window.__KUST__;
+      const triangle = K.world().builds.find(b => b.id === id);
+      const square = K.world().builds.find(b => b.type === 'foundation');
       const mesh = K.world().buildGroup.children.find(o => o.userData.build?.id === id);
       const collision = K.world().getAABBs().find(a => a.polygon);
-      return { geometry: mesh?.children.some(o => o.geometry?.type === 'ExtrudeGeometry'), rotation: mesh?.rotation.y, polygon: collision?.polygon?.length };
+      const boundaryX = (square.i + 1) * 3;
+      const shared = collision?.polygon.filter(p => Math.abs(p.x - boundaryX) < 1e-6).map(p => p.z).sort((a, b) => a - b);
+      return {
+        geometry: mesh?.children.some(o => o.geometry?.type === 'ExtrudeGeometry'),
+        rotation: mesh?.rotation.y,
+        code: triangle?.rotation,
+        polygon: collision?.polygon?.length,
+        shared,
+        expected: [square.j * 3, (square.j + 1) * 3],
+      };
     }, triangleBuild.id);
-    check(triangleMesh?.geometry && Math.abs(triangleMesh.rotation - 2 * Math.PI / 3) < 1e-6 && triangleMesh.polygon === 3,
-      'треугольник рисуется 3D-геометрией, поворачивается и получает точный контур коллизии');
-    await page.evaluate(c => {
+    check(triangleMesh?.geometry && Math.abs(triangleMesh.rotation - Math.PI / 2) < 1e-6
+      && triangleMesh.code === 6 && triangleMesh.polygon === 3
+      && triangleMesh.shared?.length === 2
+      && triangleMesh.shared.every((z, index) => Math.abs(z - triangleMesh.expected[index]) < 1e-6),
+      'треугольник защёлкивается на квадрате без щели и сохраняет точную коллизию');
+    await page.evaluate(({ c, rotation }) => {
       window.__KUST__.give('wall', 1);
-      window.__KUST__.place('wall', c.i, c.j, 4, 0, 2);
-    }, triangleCell);
+      window.__KUST__.place('wall', c.i, c.j, 4, 0, rotation);
+    }, { c: triangleCell, rotation: triangleBuild.rotation });
     const triangleWall = await waitEval(page, () => window.__KUST__.state.builds.find(b => b.type === 'wall' && b.edge >= 4));
     check(!!triangleWall, 'к треугольному фундаменту крепится стена по наклонной стороне');
     await page.evaluate(id => window.__KUST__.aimAtBuild(id), triangleBuild.id);
@@ -439,7 +454,51 @@ async function offlineSuite() {
     await shot(page, '14b-triangle-foundation.png');
 
     const foundationId = st.builds.find(b => b.type === 'foundation')?.id;
-    await page.evaluate(id => window.__KUST__.openHammerWheel(id), foundationId);
+    await page.evaluate(() => {
+      const K = window.__KUST__;
+      K.give('foundation', 1);
+      K.select(K.state.inv.findIndex(item => item && item.id === 'foundation'));
+    });
+    await sleep(180);
+    await page.evaluate(() => document.getElementById('btn-action')
+      .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    await sleep(120);
+    const foundationWheel = await page.evaluate(() => ({
+      open: window.__KUST__.state.buildWheelOpen,
+      mode: document.getElementById('radial-wheel')?.dataset.mode,
+      hasBox: [...document.querySelectorAll('#radial-wheel .radial-option')].some(option => option.dataset.option === 'box'),
+    }));
+    check(foundationWheel.open && foundationWheel.mode === 'build' && !foundationWheel.hasBox,
+      'с выбранным фундаментом кнопка-крюк открывает план без ящика');
+    await page.evaluate(() => window.__KUST__.closeBuildWheel());
+
+    const hammerLoadout = await page.evaluate(id => {
+      const K = window.__KUST__;
+      K.give('wood', 100);
+      K.give('sledge', 1);
+      const inv = K.game().players.get('me').inv;
+      const source = inv.findIndex(item => item && item.id === 'sledge');
+      let slot = source;
+      if (source >= 6) {
+        slot = inv.slice(0, 6).findIndex(item => !item);
+        if (slot < 0) slot = 5;
+        [inv[slot], inv[source]] = [inv[source], inv[slot]];
+      }
+      K.select(slot);
+      K.aimAtBuild(id);
+      const player = K.game().players.get('me');
+      return { slot, held: player.inv[player.selSlot]?.id, wood: K.state.inv
+        .reduce((sum, item) => sum + (item?.id === 'wood' ? item.count : 0), 0) };
+    }, foundationId);
+    check(hammerLoadout.slot < 6 && hammerLoadout.held === 'sledge' && hammerLoadout.wood >= 100,
+      'для улучшения киянка и 100 дерева размещены в доступном инвентаре');
+    const hammerTargeted = await waitEval(page, id => {
+      const target = window.__KUST__.state.target;
+      return target?.kind === 'build' && target.id === id;
+    }, foundationId);
+    check(hammerTargeted, 'киянка наводится на выбранный фундамент');
+    await page.evaluate(() => document.getElementById('btn-action')
+      .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     await sleep(150);
     const hammerWheel = await page.evaluate(() => ({
       open: window.__KUST__.state.buildWheelOpen,
@@ -447,24 +506,48 @@ async function offlineSuite() {
       sectors: document.querySelectorAll('#radial-sectors .radial-sector').length,
       options: [...document.querySelectorAll('#radial-wheel .radial-option')].map(x => x.getAttribute('aria-label')),
       selected: document.querySelector('#radial-sectors .radial-sector.selected')?.dataset.option,
+      woodEnabled: !!document.querySelector('#radial-wheel .radial-option[data-option="wood"]')
+        && !document.querySelector('#radial-wheel .radial-option[data-option="wood"]').disabled,
     }));
     check(hammerWheel.open && hammerWheel.mode === 'hammer' && hammerWheel.sectors === 2
       && hammerWheel.options.some(x => x?.includes('Улучшить')) && hammerWheel.options.some(x => x?.includes('Снести'))
-      && !!hammerWheel.selected, 'киянка использует то же секторное кольцо для улучшения и сноса');
+      && hammerWheel.woodEnabled && !!hammerWheel.selected, 'контекстная кнопка с киянкой открывает улучшение/снос');
     await shot(page, '14a-rust-hammer-wheel.png');
+    await page.evaluate(id => document.querySelector('#radial-wheel .radial-option[data-option="wood"]')
+      ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), foundationId);
+    const upgradedWood = await waitEval(page, id => {
+      const build = window.__KUST__.game()?.builds.find(b => b.id === id);
+      return build?.grade === 'wood';
+    }, foundationId);
+    if (!upgradedWood) {
+      const debug = await page.evaluate(id => {
+        const K = window.__KUST__, p = K.game()?.players.get('me');
+        return {
+          grade: K.game()?.builds.find(b => b.id === id)?.grade,
+          serverHeld: p?.inv[p.selSlot]?.id,
+          wood: p?.inv.reduce((n, item) => n + (item?.id === 'wood' ? item.count : 0), 0),
+          toasts: [...document.querySelectorAll('.toast')].map(el => el.textContent),
+        };
+      }, foundationId);
+      console.log('  debug hammer upgrade:', JSON.stringify(debug));
+    }
+    check(!!upgradedWood, 'киянка улучшает соломенный фундамент до дерева за дерево');
     await page.evaluate(() => window.__KUST__.closeBuildWheel());
 
-    // призрак строительства (UI)
+    // призрак строительства (UI) через ту же контекстную кнопку
     await page.evaluate(() => {
-      document.getElementById('btn-build').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      const K = window.__KUST__;
+      K.select(K.state.inv.findIndex(item => item && item.id === 'foundation'));
     });
+    await sleep(160);
+    await page.evaluate(() => document.getElementById('btn-action')
+      .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     await sleep(400);
     await shot(page, '15-build-ghost.png');
     const hint = await page.$eval('#hint', el => el.textContent);
     check(true, `подсказка строительства: "${hint}"`);
-    await page.evaluate(() => {
-      document.getElementById('btn-build').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-    });
+    await page.evaluate(() => document.getElementById('btn-action')
+      .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     await sleep(200);
 
     // --- ящик: сначала скрафтить (25 дерева), потом поставить на фундамент ---

@@ -39,8 +39,11 @@ const WOOD_GRAIN = makeGrainTexture();
 const STONE_GRAIN = makeStoneTexture();
 
 const MAT = {
-  wood: new THREE.MeshStandardMaterial({ color: 0xffffff, map: WOOD_GRAIN, roughness: 0.95, flatShading: true }),
+  wood: new THREE.MeshStandardMaterial({ color: 0xffffff, map: WOOD_GRAIN, roughness: 0.88, flatShading: true }),
   woodDark: new THREE.MeshStandardMaterial({ color: 0xa28a70, map: WOOD_GRAIN, roughness: 0.95, flatShading: true }),
+  woodEnd: new THREE.MeshStandardMaterial({ color: 0xc89b66, roughness: 0.92, flatShading: true }),
+  rope: new THREE.MeshStandardMaterial({ color: 0xb99b70, roughness: 1, flatShading: true }),
+  straw: new THREE.MeshStandardMaterial({ color: 0xb99a61, roughness: 1, flatShading: true }),
   torchWood: new THREE.MeshStandardMaterial({ color: 0xffffff, map: WOOD_GRAIN, roughness: 0.96, flatShading: true }),
   torchWrap: new THREE.MeshStandardMaterial({ color: 0x98836a, roughness: 1, flatShading: true }),
   flameOuter: new THREE.MeshStandardMaterial({ color: 0xff812a, emissive: 0xff4b10, emissiveIntensity: 2.2, transparent: true, opacity: .82, roughness: .38, side: THREE.DoubleSide, depthWrite: false }),
@@ -54,8 +57,12 @@ const MAT = {
   berry: new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.6, flatShading: true }),
   leaf: new THREE.MeshStandardMaterial({ color: 0x3f7a3a, roughness: 0.9, flatShading: true }),
   plank: new THREE.MeshStandardMaterial({ color: 0xa58f70, roughness: 0.95, flatShading: true }),
+  plankDark: new THREE.MeshStandardMaterial({ color: 0x60442d, roughness: 0.98, flatShading: true }),
   gun: new THREE.MeshStandardMaterial({ color: 0x3d4148, roughness: 0.55, metalness: 0.55, flatShading: true }),
   gunDark: new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.6, metalness: 0.5, flatShading: true }),
+  steel: new THREE.MeshStandardMaterial({ color: 0x9da6a9, roughness: 0.38, metalness: 0.72, flatShading: true }),
+  steelDark: new THREE.MeshStandardMaterial({ color: 0x4a5155, roughness: 0.5, metalness: 0.68, flatShading: true }),
+  hqMetal: new THREE.MeshStandardMaterial({ color: 0xd0d8df, roughness: 0.22, metalness: 0.92, flatShading: true }),
   brass: new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.4, metalness: 0.7, flatShading: true }),
   sulfur: new THREE.MeshStandardMaterial({ color: 0xd9b64a, roughness: 0.85, flatShading: true }),
   iron: new THREE.MeshStandardMaterial({ color: 0xb06a3a, roughness: 0.85, flatShading: true }),
@@ -85,6 +92,29 @@ function armTo(to, from = [0.5, -0.62, 0.42], sleeve = MAT.sleeve) {
 function fist() {
   const g = new THREE.Group();
   g.add(armTo([0.02, -0.02, 0.04], [0.5, -0.6, 0.45]));
+  return g;
+}
+
+function addBox(g, material, size, position, rotation = [0, 0, 0]) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+  mesh.position.set(...position);
+  mesh.rotation.set(...rotation);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  g.add(mesh);
+  return mesh;
+}
+
+function addCylinder(g, material, radiusTop, radiusBottom, length, position, segments = 9, rotation = [0, 0, 0]) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radiusTop, radiusBottom, length, segments), material);
+  mesh.position.set(...position);
+  mesh.rotation.set(...rotation);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  g.add(mesh);
+  return mesh;
+}
+
+function addHeldArm(g, to = [0, -0.08, 0.02]) {
+  g.add(armTo(to, [0.5, -0.62, 0.42]));
   return g;
 }
 
@@ -132,29 +162,22 @@ function spear() {
 
 function berries() {
   const g = new THREE.Group();
-  for (let i = 0; i < 4; i++) {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 7, 6), MAT.berry);
-    b.position.set((Math.random() - 0.5) * 0.1, (Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.08);
-    g.add(b);
+  const positions = [[-.045, .025, .012], [.035, .03, .015], [0, -.035, .025], [.015, .065, -.02]];
+  positions.forEach(([x, y, z], index) => {
+    const berry = new THREE.Mesh(new THREE.SphereGeometry(.052 - index * .003, 9, 7), MAT.berry);
+    berry.position.set(x, y, z);
+    g.add(berry);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(.009, 5, 4), MAT.torchWrap);
+    glint.position.set(x - .014, y + .018, z + .04);
+    g.add(glint);
+  });
+  for (const angle of [-.8, .6, 2.5]) {
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(.045, .13, 5), MAT.leaf);
+    leaf.position.set(Math.cos(angle) * .045, .105, Math.sin(angle) * .03);
+    leaf.rotation.z = angle - Math.PI / 2;
+    g.add(leaf);
   }
-  const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.05, 5), MAT.leaf);
-  leaf.position.y = 0.07;
-  g.add(leaf);
-  g.add(armTo([0, -0.04, 0.02], [0.5, -0.6, 0.45]));
-  return g;
-}
-
-function planks() {
-  const g = new THREE.Group();
-  for (let i = 0; i < 3; i++) {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.045, 0.14), i % 2 ? MAT.plank : MAT.wood);
-    p.position.y = i * 0.05;
-    p.rotation.y = (i - 1) * 0.16;
-    g.add(p);
-  }
-  g.add(armTo([0, -0.06, 0.02], [0.5, -0.6, 0.45]));
-  g.rotation.x = 0.3;
-  return g;
+  return addHeldArm(g, [-.01, -.04, .02]);
 }
 
 // Лук: вертикальная дуга, тетива и зачатая стрела — видно явно
@@ -232,18 +255,27 @@ function buildPlanModel() {
   return g;
 }
 
-// Киянка: тяжёлая булава на длинной рукояти
+// Киянка: деревянная головка и намотанные рукоять/обхваты — без металлической детали.
 function sledgeModel() {
   const g = new THREE.Group();
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.036, 0.8, 7), MAT.wood);
-  handle.position.y = 0.14;
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.2, 0.17), MAT.stoneDark);
-  head.position.y = 0.56;
-  const band = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.18), MAT.gun);
-  band.position.y = 0.47;
-  g.add(handle, head, band);
-  g.add(armTo([0, -0.24, 0.02], [0.5, -0.6, 0.45]));
-  g.rotation.z = -0.55;
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(.03, .036, .82, 9), MAT.wood);
+  handle.position.y = .12;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(.3, .2, .2), MAT.woodDark);
+  head.position.y = .55;
+  const faceA = new THREE.Mesh(new THREE.BoxGeometry(.035, .17, .17), MAT.woodEnd);
+  faceA.position.set(-.16, .55, 0);
+  const faceB = faceA.clone(); faceB.position.x = .16;
+  g.add(handle, head, faceA, faceB);
+  for (const y of [.37, .73]) {
+    const wrap = new THREE.Mesh(new THREE.TorusGeometry(.045, .009, 5, 10), MAT.rope);
+    wrap.rotation.x = Math.PI / 2; wrap.position.y = y; g.add(wrap);
+  }
+  for (const y of [-.12, -.06, 0]) {
+    const grip = new THREE.Mesh(new THREE.TorusGeometry(.034, .005, 4, 9), MAT.woodDark);
+    grip.rotation.x = Math.PI / 2; grip.position.y = y; g.add(grip);
+  }
+  g.add(armTo([0, -.24, .02], [0.5, -0.6, 0.45]));
+  g.rotation.z = -.55;
   return g;
 }
 
@@ -338,7 +370,7 @@ function torchModel() {
   const wrap = new THREE.Mesh(new THREE.CylinderGeometry(.057, .047, .13, 8), MAT.torchWrap);
   wrap.position.set(0, .38, 0); g.add(wrap);
   for (const y of [.34, .43]) {
-    const tie = new THREE.Mesh(new THREE.TorusGeometry(.052, .008, 5, 9), MAT.woodDark);
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(.052, .008, 5, 9), MAT.rope);
     tie.rotation.x = Math.PI / 2; tie.position.y = y; g.add(tie);
   }
   const outer = new THREE.Mesh(new THREE.ConeGeometry(.086, .31, 7), MAT.flameOuter);
@@ -360,31 +392,210 @@ function torchModel() {
   return g;
 }
 
+function arrowModel() {
+  const g = new THREE.Group();
+  addCylinder(g, MAT.wood, .012, .015, .82, [0, 0, 0], 7);
+  const point = new THREE.Mesh(new THREE.ConeGeometry(.045, .16, 5), MAT.steel);
+  point.position.y = .49;
+  g.add(point);
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, .055, 7), MAT.steelDark);
+  collar.position.y = .4; g.add(collar);
+  for (const rot of [-.35, 0, .35]) {
+    const feather = addBox(g, MAT.torchWrap, [.018, .14, .035], [0, -.34, 0], [0, 0, rot]);
+    feather.position.z = .015;
+  }
+  g.rotation.z = -.38;
+  return addHeldArm(g, [0, -.18, .025]);
+}
+
+function woodResourceModel() {
+  const g = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const x = (i - 1) * .11;
+    const log = addCylinder(g, MAT.wood, .068, .071, .42, [x, (i % 2) * .035, 0], 10, [0, 0, Math.PI / 2]);
+    log.rotation.z = Math.PI / 2;
+    for (const side of [-1, 1]) {
+      const end = addCylinder(g, MAT.woodEnd, .061, .061, .012, [x + side * .214, (i % 2) * .035, 0], 10, [0, 0, Math.PI / 2]);
+      end.rotation.z = Math.PI / 2;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(.039, .004, 4, 12), MAT.woodDark);
+      ring.position.set(x + side * .222, (i % 2) * .035, 0);
+      ring.rotation.y = Math.PI / 2;
+      g.add(ring);
+    }
+  }
+  g.rotation.z = -.08;
+  return addHeldArm(g, [0, -.06, .02]);
+}
+
+function stoneResourceModel() {
+  const g = new THREE.Group();
+  const pieces = [
+    { p: [-.07, .03, 0], s: [.92, .72, .82], r: [.12, .28, -.17] },
+    { p: [.08, -.01, .025], s: [.72, .62, .76], r: [-.16, -.34, .2] },
+    { p: [0, .105, -.025], s: [.48, .43, .52], r: [.22, .12, .06] },
+  ];
+  for (const piece of pieces) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(.11, 0), MAT.stone);
+    rock.position.set(...piece.p); rock.scale.set(...piece.s); rock.rotation.set(...piece.r);
+    g.add(rock);
+  }
+  return addHeldArm(g, [0, -.09, .02]);
+}
+
+function metalFragmentsModel() {
+  const g = new THREE.Group();
+  const pieces = [
+    { p: [-.09, .02, 0], s: [.12, .075, .035], r: [.2, -.15, -.25], m: MAT.steelDark },
+    { p: [.02, .075, -.015], s: [.075, .13, .04], r: [-.2, .4, .5], m: MAT.steel },
+    { p: [.105, -.025, .02], s: [.115, .045, .05], r: [.3, -.35, .35], m: MAT.gun },
+  ];
+  for (const piece of pieces) {
+    const shard = new THREE.Mesh(new THREE.TetrahedronGeometry(.12, 0), piece.m);
+    shard.position.set(...piece.p); shard.scale.set(...piece.s); shard.rotation.set(...piece.r);
+    g.add(shard);
+  }
+  return addHeldArm(g, [0, -.1, .02]);
+}
+
+function hqMetalModel() {
+  const g = new THREE.Group();
+  const main = new THREE.Mesh(new THREE.OctahedronGeometry(.14, 0), MAT.hqMetal);
+  main.scale.set(1.05, .82, .94); main.rotation.set(.2, .35, -.18); g.add(main);
+  const chipA = new THREE.Mesh(new THREE.TetrahedronGeometry(.07, 0), MAT.steel);
+  chipA.position.set(.12, -.025, .045); chipA.rotation.set(.4, -.2, .3); g.add(chipA);
+  const chipB = new THREE.Mesh(new THREE.TetrahedronGeometry(.055, 0), MAT.hqMetal);
+  chipB.position.set(-.095, .08, .035); chipB.rotation.set(-.4, .3, -.2); g.add(chipB);
+  return addHeldArm(g, [0, -.1, .02]);
+}
+
+function squareFoundationModel() {
+  const g = new THREE.Group();
+  addBox(g, MAT.plankDark, [.42, .055, .42], [0, .12, 0]);
+  for (const z of [-.14, -.045, .05, .145]) addBox(g, MAT.plank, [.39, .035, .075], [0, .16, z]);
+  for (const x of [-.18, .18]) addBox(g, MAT.woodDark, [.045, .09, .43], [x, .07, 0]);
+  for (const z of [-.18, .18]) addBox(g, MAT.woodDark, [.43, .09, .045], [0, .07, z]);
+  for (const [x, z] of [[-.18, -.18], [.18, -.18], [-.18, .18], [.18, .18]]) {
+    const nail = new THREE.Mesh(new THREE.SphereGeometry(.018, 6, 5), MAT.steelDark);
+    nail.position.set(x, .19, z); g.add(nail);
+  }
+  return addHeldArm(g, [0, -.05, .025]);
+}
+
+function triangleFoundationModel() {
+  const g = new THREE.Group();
+  const shape = new THREE.Shape();
+  shape.moveTo(0, .22); shape.lineTo(-.22, -.16); shape.lineTo(.22, -.16); shape.closePath();
+  const slabGeo = new THREE.ExtrudeGeometry(shape, { depth: .055, bevelEnabled: false, steps: 1 });
+  slabGeo.translate(0, 0, -.0275);
+  const slab = new THREE.Mesh(slabGeo, MAT.plank);
+  slab.castShadow = true; slab.receiveShadow = true; g.add(slab);
+  for (const y of [-.1, -.01, .08]) addBox(g, MAT.woodDark, [.34, .025, .04], [0, y, .045]);
+  addBox(g, MAT.woodDark, [.045, .035, .29], [0, -.06, .047]);
+  return addHeldArm(g, [0, -.07, .02]);
+}
+
+function floorItemModel() {
+  const g = new THREE.Group();
+  addBox(g, MAT.plankDark, [.42, .045, .4], [0, .08, 0]);
+  for (let z = -.14; z <= .14; z += .09) {
+    addBox(g, MAT.plank, [.4, .035, .078], [0, .11, z]);
+    addBox(g, MAT.woodDark, [.43, .022, .012], [0, .13, z + .04]);
+  }
+  for (const x of [-.17, .17]) addBox(g, MAT.woodDark, [.035, .075, .4], [x, .04, 0]);
+  return addHeldArm(g, [0, -.07, .02]);
+}
+
+function wallItemModel() {
+  const g = new THREE.Group();
+  for (let y = -.16; y <= .16; y += .08) addBox(g, MAT.plank, [.38, .07, .07], [0, y, 0]);
+  for (const x of [-.19, .19]) addBox(g, MAT.woodDark, [.055, .42, .09], [x, 0, .045]);
+  addBox(g, MAT.woodDark, [.42, .05, .1], [0, .18, .04]);
+  addBox(g, MAT.woodDark, [.42, .05, .1], [0, -.18, .04]);
+  return addHeldArm(g, [0, -.1, .02]);
+}
+
+function doorframeModel() {
+  const g = new THREE.Group();
+  for (const x of [-.17, .17]) {
+    addBox(g, MAT.woodDark, [.07, .42, .08], [x, 0, 0]);
+    addBox(g, MAT.plank, [.045, .36, .025], [x + (x < 0 ? .04 : -.04), 0, .045]);
+  }
+  addBox(g, MAT.woodDark, [.42, .075, .08], [0, .19, 0]);
+  addBox(g, MAT.plank, [.34, .035, .025], [0, .16, .045]);
+  return addHeldArm(g, [0, -.12, .02]);
+}
+
+function windowframeModel() {
+  const g = new THREE.Group();
+  for (const x of [-.18, .18]) addBox(g, MAT.woodDark, [.06, .4, .08], [x, 0, 0]);
+  for (const y of [-.18, .18]) addBox(g, MAT.woodDark, [.42, .06, .08], [0, y, 0]);
+  addBox(g, MAT.plank, [.025, .34, .035], [0, 0, .045]);
+  addBox(g, MAT.plank, [.34, .025, .035], [0, 0, .05]);
+  return addHeldArm(g, [0, -.11, .02]);
+}
+
+function doorItemModel() {
+  const g = new THREE.Group();
+  for (let x = -.12; x <= .12; x += .08) addBox(g, MAT.plank, [.075, .4, .045], [x, 0, 0]);
+  addBox(g, MAT.woodDark, [.34, .045, .065], [0, .16, .035]);
+  addBox(g, MAT.woodDark, [.34, .045, .065], [0, -.16, .035]);
+  addBox(g, MAT.woodDark, [.3, .04, .065], [0, -.03, .038], [0, 0, -.5]);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(.025, 8, 6), MAT.brass);
+  knob.position.set(.11, 0, .055); g.add(knob);
+  return addHeldArm(g, [0, -.1, .02]);
+}
+
+function boxItemModel() {
+  const g = new THREE.Group();
+  addBox(g, MAT.plankDark, [.34, .28, .3], [0, 0, 0]);
+  for (let x = -.11; x <= .11; x += .11) {
+    addBox(g, MAT.plank, [.09, .24, .28], [x, 0, .03]);
+    addBox(g, MAT.plank, [.09, .24, .28], [x, 0, -.03]);
+  }
+  for (const x of [-.17, .17]) for (const z of [-.15, .15]) addBox(g, MAT.woodDark, [.04, .3, .04], [x, 0, z]);
+  addBox(g, MAT.woodDark, [.38, .055, .34], [0, .16, 0]);
+  for (const z of [-.12, .12]) addBox(g, MAT.steelDark, [.34, .015, .025], [0, .19, z]);
+  const latch = addBox(g, MAT.steel, [.05, .06, .025], [0, .1, .18]);
+  latch.rotation.x = -.12;
+  return addHeldArm(g, [0, -.15, .02]);
+}
+
 const MODELS = {
-  rock: rockToolModel, torch: torchModel,
-  hatchet, pickaxe, spear, berries, bow: bowModel,
-  sledge: sledgeModel, build_plan: buildPlanModel, bolt: boltModel,
+  wood: woodResourceModel,
+  stone: stoneResourceModel,
+  rock: rockToolModel,
+  torch: torchModel,
+  berries,
+  hatchet,
+  pickaxe,
+  spear,
+  bow: bowModel,
+  arrow: arrowModel,
+  sledge: sledgeModel,
+  build_plan: buildPlanModel,
+  metal_fragments: metalFragmentsModel,
+  hq_metal: hqMetalModel,
+  bolt: boltModel,
+  bullet: bulletModel,
   sulfur_ore: () => oreChunk('sulfur'),
   iron_ore: () => oreChunk('iron'),
-  stone_ore: () => oreChunk('stone'),
-  bullet: bulletModel,
-  foundation: planks, wall: planks, doorframe: planks, door: planks, box: planks,
-  wood: () => {
-    const g = new THREE.Group();
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.42, 8), MAT.wood);
-    m.rotation.z = Math.PI / 2;
-    g.add(m);
-    g.add(armTo([0, -0.03, 0.02], [0.5, -0.6, 0.45]));
-    return g;
-  },
-  stone: () => {
-    const g = new THREE.Group();
-    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11, 0), MAT.stone);
-    g.add(m);
-    g.add(armTo([0, -0.04, 0.02], [0.5, -0.6, 0.45]));
-    return g;
-  },
+  foundation: squareFoundationModel,
+  foundation_triangle: triangleFoundationModel,
+  floor: floorItemModel,
+  wall: wallItemModel,
+  doorframe: doorframeModel,
+  windowframe: windowframeModel,
+  door: doorItemModel,
+  box: boxItemModel,
 };
+
+export const ITEM_MODEL_IDS = Object.freeze(Object.keys(MODELS));
+
+export function createItemModel(id) {
+  const model = (MODELS[id] || fist)();
+  model.userData.itemId = id || null;
+  return model;
+}
 
 export class ViewModel {
   constructor(camera) {
@@ -403,8 +614,7 @@ export class ViewModel {
     if (id === this.curId) return;
     this.curId = id;
     this.holder.clear();
-    const make = MODELS[id] || fist;
-    this.holder.add(make());
+    this.holder.add(createItemModel(id));
   }
 
   swing() { this.swingT = 0; }

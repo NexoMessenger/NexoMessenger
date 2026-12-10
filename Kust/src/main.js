@@ -171,9 +171,13 @@ const ui = new UI({
   toggleBuildMenu() {
     if (!buildsys || !state.driver) return;
     const selected = state.inv[ui.selSlot];
-    if (selected?.id === 'build_plan' || buildsys.planMode) {
+    const selectedBuildItem = !!(selected && ITEMS[selected.id]?.place);
+    if (selected?.id === 'build_plan' || selectedBuildItem || buildsys.planMode) {
       if (ui.isBuildWheelOpen()) ui.closeBuildWheel();
-      else { if (!buildsys.planMode) buildsys.beginPlan(); ui.openBuildWheel(); }
+      else {
+        if (selected?.id === 'build_plan' && !buildsys.planMode) buildsys.beginPlan();
+        ui.openBuildWheel();
+      }
       return;
     }
     if (selected?.id === 'sledge') {
@@ -252,6 +256,18 @@ const ui = new UI({
     if (state.driver) state.driver.send({ t: 'craft', recipe: recipeId });
   },
 });
+
+// Кнопка с крюком остаётся одной контекстной кнопкой: обычные предметы
+// добывают/взаимодействуют при удержании, строительные предметы и киянка
+// открывают свои радиальные интерфейсы одним нажатием.
+ui.bindActionButton(() => {
+  const selected = state.inv[ui.selSlot];
+  if (selected?.id !== 'sledge' && selected?.id !== 'build_plan'
+    && !ITEMS[selected?.id]?.place && !buildsys?.planMode) return false;
+  controls.actionHeld = false;
+  ui.api.toggleBuildMenu();
+  return true;
+}, () => {});
 
 const fullscreenButtons = [...document.querySelectorAll('[data-fullscreen-toggle]')];
 function documentIsFullscreen() {
@@ -1249,7 +1265,8 @@ window.__KUST__ = {
     const b = world.builds.find(x => x.id === id);
     if (player && b) {
       const c = { x: (b.i * 3 + 1.5), z: (b.j * 3 + 1.5) };
-      player.aimAt({ x: c.x, y: world.fYOf(b) + 1.5, z: c.z });
+      const aimY = world.fYOf(b) + (isFoundationType(b.type) ? 0.25 : 1.5);
+      player.aimAt({ x: c.x, y: aimY, z: c.z });
     }
   },
   openHammerWheel(id) {

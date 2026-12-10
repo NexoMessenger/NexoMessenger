@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createPlayerModel, yawFromDirection } from '../src/remote.js';
+import { ITEM_MODEL_IDS, createItemModel } from '../src/viewmodel.js';
+import { itemIconIds, iconFor } from '../src/item-icons.js';
+import { ITEMS } from '../shared/items.js';
 
 function disposeModel(model) {
   const geometries = new Set();
@@ -31,6 +34,29 @@ test('player avatar has a complete, correctly proportioned 3D silhouette', () =>
     assert.ok(avatar.userData.playerHeight >= size.y - 0.05);
   } finally {
     disposeModel(avatar);
+  }
+});
+
+test('every inventory item has a polished interface icon and a shaped 3D hand model', () => {
+  assert.deepEqual([...ITEM_MODEL_IDS].sort(), Object.keys(ITEMS).sort(), 'all item ids have a dedicated view model');
+  assert.deepEqual(itemIconIds().sort(), Object.keys(ITEMS).sort(), 'all item ids have a dedicated interface icon');
+  for (const id of Object.keys(ITEMS)) {
+    assert.match(iconFor(id), /<svg class="icon" viewBox="0 0 48 48"/, `${id} has a vector icon`);
+  }
+  for (const id of Object.keys(ITEMS)) {
+    const model = createItemModel(id);
+    try {
+      const meshes = [];
+      model.traverse(object => { if (object.isMesh) meshes.push(object); });
+      const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+      assert.equal(model.userData.itemId, id);
+      assert.ok(meshes.length >= 2, `${id} should have recognizable model parts`);
+      assert.ok(size.x > .05 && size.y > .05 && size.z > .02, `${id} should occupy a visible volume`);
+      for (const mesh of meshes) mesh.geometry.dispose();
+    } catch (error) {
+      model.traverse(object => object.geometry?.dispose());
+      throw error;
+    }
   }
 });
 

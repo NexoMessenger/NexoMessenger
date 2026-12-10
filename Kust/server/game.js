@@ -16,6 +16,7 @@ import {
   FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT,
   BUILD_GRADES, buildGradeIndex, cellCenter, wallKey,
   foundationHeightRange, resolveFoundationPlacement, normalizeFoundationHeights,
+  resolveTriangleFoundationPlacement, normalizeTriangleFoundationAttachments,
   distanceToCell, distanceToWall, normalizeWallPlacement, isFoundationType, isFoundationBuild,
 } from '../shared/build.js';
 
@@ -587,8 +588,11 @@ export class Game {
       this.toast(pid, 'Выберите сторону клетки'); return;
     }
     if ((item.place === 'foundation_triangle' || (wallPiece && edge >= 4))
-      && (!Number.isInteger(rotation) || rotation < 0 || rotation > 5)) {
+      && (!Number.isInteger(rotation) || rotation < 0 || rotation > 9)) {
       this.toast(pid, 'Неверный поворот треугольной постройки'); return;
+    }
+    if (item.place === 'foundation_triangle') {
+      rotation = resolveTriangleFoundationPlacement(i, j, rotation, this.builds, msg.attachment).rotation;
     }
     if (wallPiece && item.place !== 'door') {
       const placement = normalizeWallPlacement(i, j, edge, this.builds, level, rotation);
@@ -603,6 +607,9 @@ export class Game {
     }
 
     const blueprint = msg.blueprint === true;
+    if (blueprint && item.place === 'box') {
+      this.toast(pid, 'Ящик создаётся отдельным рецептом'); return;
+    }
     if (blueprint && this.heldId(p) !== 'build_plan') {
       this.toast(pid, 'Для строительства нужен план'); return;
     }
@@ -676,9 +683,12 @@ export class Game {
       p.inv.splice(0, p.inv.length, ...slots);
     }
 
+    const grade = item.place === 'door' || item.place === 'box' ? 'wood' : 'twig';
+    const gradeHp = BUILD_GRADES.find(candidate => candidate.id === grade)?.hp;
     const build = {
       id: 'b' + this.nextBuildId++, type: item.place, i, j,
-      owner: pid, builtAt: this.now(), grade: item.place === 'door' || item.place === 'box' ? 'wood' : 'twig',
+      owner: pid, builtAt: this.now(), grade,
+      ...(Number.isFinite(gradeHp) ? { hp: gradeHp, maxHp: gradeHp } : {}),
     };
     if (wallPiece) { build.edge = edge; build.level = level; if (edge >= 4) build.rotation = rotation; }
     if (item.place === 'floor') build.level = level;
@@ -1034,11 +1044,11 @@ export class Game {
     if (Array.isArray(data.builds)) {
       this.builds = data.builds.filter(b => b && typeof b.id === 'string' && typeof b.type === 'string');
       for (const b of this.builds) {
-        if (b.type === 'foundation_triangle' && (!Number.isInteger(b.rotation) || b.rotation < 0 || b.rotation > 5)) {
+        if (b.type === 'foundation_triangle' && (!Number.isInteger(b.rotation) || b.rotation < 0 || b.rotation > 9)) {
           b.rotation = 0;
           migratedBuilds = true;
         }
-        if (b.edge >= 4 && (!Number.isInteger(b.rotation) || b.rotation < 0 || b.rotation > 5)) {
+        if (b.edge >= 4 && (!Number.isInteger(b.rotation) || b.rotation < 0 || b.rotation > 9)) {
           b.rotation = 0;
           migratedBuilds = true;
         }
@@ -1046,7 +1056,13 @@ export class Game {
           b.grade = b.type === 'door' ? 'wood' : 'twig';
           migratedBuilds = true;
         }
+        if (UPGRADABLE_BUILD_TYPES.has(b.type) && b.grade === 'twig') {
+          const strawHp = BUILD_GRADES.find(g => g.id === 'twig')?.hp || 10;
+          if (!Number.isFinite(b.hp) || b.hp <= 0) { b.hp = strawHp; migratedBuilds = true; }
+          if (!Number.isFinite(b.maxHp) || b.maxHp <= 0) { b.maxHp = strawHp; migratedBuilds = true; }
+        }
       }
+      if (normalizeTriangleFoundationAttachments(this.builds).length) migratedBuilds = true;
       const foundations = this.builds.filter(isFoundationBuild);
       const supports = this.builds.filter(b => WALL_SUPPORT_TYPES.has(b.type));
       for (const b of supports.filter(x => (x.level || 0) === 0)) {

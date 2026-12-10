@@ -26,7 +26,7 @@ export function isFoundationBuild(build) {
 }
 
 export const BUILD_GRADES = [
-  { id: 'twig', label: 'Солома', short: 'Солома', color: '#a78b63', cost: null },
+  { id: 'twig', label: 'Солома', short: 'Солома', color: '#a78b63', cost: null, hp: 10 },
   { id: 'wood', label: 'Дерево', short: 'Дерево', color: '#8c5731', cost: { wood: 100 } },
   { id: 'stone', label: 'Камень', short: 'Камень', color: '#8d918e', cost: { stone: 150 } },
   { id: 'metal', label: 'Металл', short: 'Металл', color: '#9b6c4c', cost: { metal_fragments: 100 } },
@@ -163,13 +163,89 @@ export function triangleFoundationLocalVertices() {
   ];
 }
 
-export function triangleFoundationVertices(i, j, rotation = 0) {
+// Rotations 0–5 keep the original 60° preview. Codes 6–9 are the four
+// square-edge snaps: a shared 3 m edge is aligned exactly with the neighbour.
+const TRIANGLE_EDGE_OFFSET = CELL * (0.5 - 1 / (2 * Math.sqrt(3)));
+const TRIANGLE_ATTACHMENT_POSES = {
+  6: { angle: Math.PI / 2, offsetX: -TRIANGLE_EDGE_OFFSET, offsetZ: 0, direction: 'west' },
+  7: { angle: Math.PI * 1.5, offsetX: TRIANGLE_EDGE_OFFSET, offsetZ: 0, direction: 'east' },
+  8: { angle: 0, offsetX: 0, offsetZ: -TRIANGLE_EDGE_OFFSET, direction: 'north' },
+  9: { angle: Math.PI, offsetX: 0, offsetZ: TRIANGLE_EDGE_OFFSET, direction: 'south' },
+};
+
+export function triangleFoundationPose(rotation = 0) {
+  if (TRIANGLE_ATTACHMENT_POSES[rotation]) return TRIANGLE_ATTACHMENT_POSES[rotation];
+  const sector = Number.isInteger(rotation) && rotation >= 0 && rotation <= 5 ? rotation : 0;
+  return { angle: sector * Math.PI / 3, offsetX: 0, offsetZ: 0, direction: null };
+}
+
+export function triangleFoundationPosition(i, j, rotation = 0) {
   const center = cellCenter(i, j);
-  const angle = (((Math.trunc(rotation) || 0) % 6 + 6) % 6) * Math.PI / 3;
-  const c = Math.cos(angle), s = Math.sin(angle);
+  const pose = triangleFoundationPose(rotation);
+  return { x: center.x + pose.offsetX, z: center.z + pose.offsetZ, ...pose };
+}
+
+// When a triangle occupies a neighbouring grid cell, choose the closest
+// square edge under the cursor and snap that 3 m triangle side to it.
+function triangleFoundationAttachments(i, j, builds = []) {
+  return [
+    { rotation: 6, direction: 'west', squareI: i - 1, squareJ: j, x0: i * CELL, x1: i * CELL, z0: j * CELL, z1: (j + 1) * CELL },
+    { rotation: 7, direction: 'east', squareI: i + 1, squareJ: j, x0: (i + 1) * CELL, x1: (i + 1) * CELL, z0: j * CELL, z1: (j + 1) * CELL },
+    { rotation: 8, direction: 'north', squareI: i, squareJ: j - 1, x0: i * CELL, x1: (i + 1) * CELL, z0: j * CELL, z1: j * CELL },
+    { rotation: 9, direction: 'south', squareI: i, squareJ: j + 1, x0: i * CELL, x1: (i + 1) * CELL, z0: (j + 1) * CELL, z1: (j + 1) * CELL },
+  ].filter(candidate => (builds || []).some(b => b?.type === 'foundation'
+    && b.i === candidate.squareI && b.j === candidate.squareJ));
+}
+
+export function triangleFoundationAttachment(i, j, builds = [], point = null) {
+  const candidates = triangleFoundationAttachments(i, j, builds);
+  if (!candidates.length) return null;
+  const score = candidate => {
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z)) return 0;
+    const x = Math.max(candidate.x0, Math.min(candidate.x1, point.x));
+    const z = Math.max(candidate.z0, Math.min(candidate.z1, point.z));
+    return (point.x - x) ** 2 + (point.z - z) ** 2;
+  };
+  candidates.sort((a, b) => score(a) - score(b));
+  return { ...candidates[0] };
+}
+
+export function resolveTriangleFoundationPlacement(i, j, rotation = 0, builds = [], direction = null) {
+  const candidates = triangleFoundationAttachments(i, j, builds);
+  if (!candidates.length) {
+    const normalizedRotation = Number.isInteger(rotation) && rotation >= 0 && rotation <= 5 ? rotation : 0;
+    return { rotation: normalizedRotation, ...triangleFoundationPose(normalizedRotation), attached: false };
+  }
+  const selected = candidates.find(candidate => candidate.direction === direction)
+    || candidates.find(candidate => candidate.rotation === rotation)
+    || candidates[0];
+  return { ...selected, ...triangleFoundationPose(selected.rotation), attached: true };
+}
+
+export function normalizeTriangleFoundationAttachments(builds = []) {
+  const changed = [];
+  for (const foundation of builds || []) {
+    if (foundation?.type !== 'foundation_triangle' || !Number.isInteger(foundation.rotation)
+      || foundation.rotation < 0 || foundation.rotation > 5) continue;
+    const attachment = triangleFoundationAttachment(foundation.i, foundation.j, builds);
+    if (!attachment) continue;
+    const oldRotation = foundation.rotation;
+    foundation.rotation = attachment.rotation;
+    for (const support of builds) {
+      if (support && support.i === foundation.i && support.j === foundation.j && support.edge >= 4
+        && (support.rotation || 0) === oldRotation) support.rotation = attachment.rotation;
+    }
+    changed.push(foundation);
+  }
+  return changed;
+}
+
+export function triangleFoundationVertices(i, j, rotation = 0) {
+  const position = triangleFoundationPosition(i, j, rotation);
+  const c = Math.cos(position.angle), s = Math.sin(position.angle);
   return triangleFoundationLocalVertices().map(p => ({
-    x: center.x + p.x * c + p.z * s,
-    z: center.z - p.x * s + p.z * c,
+    x: position.x + p.x * c + p.z * s,
+    z: position.z - p.x * s + p.z * c,
   }));
 }
 
@@ -198,7 +274,8 @@ export function pointInPolygon(x, z, vertices, margin = 0) {
 }
 
 // Ребро стены: 0=Север, 1=Восток, 2=Юг, 3=Запад;
-// 4–6 — три стороны треугольного фундамента, с поворотом 0–5 по 60°.
+// 4–6 — три стороны треугольного фундамента. Повороты 0–5 — исходные
+// сектора по 60°, 6–9 — точные стыки треугольника с квадратной стороной.
 export function edgeLine(i, j, edge, rotation = 0) {
   switch (edge) {
     case 0: return { lineX: i * CELL, lineZ: j * CELL, dir: 'H' };
@@ -243,8 +320,10 @@ export function normalizeWallPlacement(i, j, edge, builds = [], level = 0, rotat
   if (!Number.isInteger(i) || !Number.isInteger(j) || !Number.isInteger(edge) || edge < 0 || edge > 6
     || !Number.isInteger(level) || level < 0) return null;
   const triangleEdge = edge >= 4;
-  const normalizedRotation = ((Math.trunc(rotation) || 0) % 6 + 6) % 6;
-  if (triangleEdge && (!Number.isInteger(rotation) || rotation < 0 || rotation > 5)) return null;
+  const normalizedRotation = triangleEdge
+    ? (Number.isInteger(rotation) && rotation >= 0 && rotation <= 9 ? rotation : -1)
+    : ((Math.trunc(rotation) || 0) % 6 + 6) % 6;
+  if (triangleEdge && normalizedRotation < 0) return null;
   const neighbor = triangleEdge ? null : neighborCell(i, j, edge);
   const supportTypes = new Set(['wall', 'doorframe', 'windowframe']);
   const supportOn = targetLevel => (builds || []).find(b => b && supportTypes.has(b.type)
