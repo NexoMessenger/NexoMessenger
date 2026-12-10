@@ -6,7 +6,7 @@ import { Controls } from './controls.js';
 import { World } from './world3d.js';
 import { Player } from './player.js';
 import { BuildSystem } from './buildsys.js';
-import { RemotePlayers } from './remote.js';
+import { RemotePlayers, createPlayerModel } from './remote.js';
 import { UI } from './ui.js';
 import { LocalDriver, NetDriver } from './drivers.js';
 import { Sounds } from './sounds.js';
@@ -54,31 +54,16 @@ scene.add(camera); // камера в сцене — чтобы в ней рен
 const sounds = new Sounds();
 const vm = new ViewModel(camera);
 
-// тело от первого лица: смотрит вниз — видно торс, руки и ноги (как в Rust)
+// Тело от первого лица использует те же штаны и ботинки, что и сетевой аватар.
+// Оставляем только ноги: торс/плечи слишком близко к камере и закрывают обзор.
 const fpBody = (() => {
-  const rig = new THREE.Group();
-  const jacket = new THREE.MeshStandardMaterial({ color: 0x6d5c46, roughness: 1 });
-  const pants = new THREE.MeshStandardMaterial({ color: 0x3c4150, roughness: 1 });
-  const boots = new THREE.MeshStandardMaterial({ color: 0x2c2a26, roughness: 1 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xe8b98a, roughness: 0.9 });
-  const mk = (w, h, d, m, x, y, z) => {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-    b.position.set(x, y, z);
-    return b;
-  };
-  // при взгляде вниз — ноги и ботинки (грудь закрывала бы экран целиком)
-  rig.add(
-    mk(0.17, 0.62, 0.19, pants, -0.11, -1.12, -0.1),  // ноги (штаны)
-    mk(0.17, 0.62, 0.19, pants, 0.11, -1.12, -0.1),
-    mk(0.12, 0.14, 0.16, jacket, -0.11, -0.76, -0.1), // манжеты/бедра
-    mk(0.12, 0.14, 0.16, jacket, 0.11, -0.76, -0.1),
-    mk(0.18, 0.14, 0.28, boots, -0.11, -1.48, -0.07), // ботинки
-    mk(0.18, 0.14, 0.28, boots, 0.11, -1.48, -0.07),
-  );
-  // в мире (не в камере): позиция и поворот задаются каждый кадр —
-  // тело всегда вертикально и под игроком, какой бы ни был наклон камеры
-  scene.add(rig);
+  const rig = createPlayerModel('local-player');
+  const parts = rig.userData.parts;
+  for (const child of parts.rig.children) child.visible = false;
+  parts.legL.visible = true;
+  parts.legR.visible = true;
   rig.visible = false;
+  scene.add(rig);
   return rig;
 })();
 
@@ -702,8 +687,8 @@ function route(msg) {
       ui.toast(`${msg.name} вошёл в игру`, 'good');
       break;
     case 'pmove':
-      remote.move(msg.pid, msg.p);
-      if (msg.downed !== undefined) remote.setDowned(msg.pid, !!msg.downed, msg.p);
+      remote.move(msg.pid, msg.p, msg.r);
+      if (msg.downed !== undefined) remote.setDowned(msg.pid, !!msg.downed, msg.p, msg.r);
       break;
     case 'pleave':
       remote.remove(msg.pid);
@@ -1139,8 +1124,9 @@ function loop() {
     // тело: показываем при взгляде вниз, скрыто в инвентаре/сон/смерть
     fpBody.visible = player.pitch < -0.42 && !ui.isInvOpen() && !state.sleeping && !state.dead && !state.downed;
     if (fpBody.visible) {
-      fpBody.position.copy(camera.position);   // под глазами
-      fpBody.rotation.set(0, player.yaw, 0);   // лицом по курсу, вертикально миру
+      // Корень рига стоит на ногах игрока, а не на высоте глаз — ступни не плавают.
+      fpBody.position.copy(player.pos);
+      fpBody.rotation.set(0, player.yaw, 0);
     }
   } else {
     fpBody.visible = false;
