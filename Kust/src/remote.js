@@ -299,7 +299,7 @@ export class RemotePlayers {
     const group = createPlayerModel(pid);
     const parts = group.userData.parts;
     const label = nameSprite(name || 'Игрок');
-    label.position.y = PLAYER_HEIGHT + 0.15;
+    label.position.y = PLAYER_HEIGHT + 0.32;
     label.visible = !downed;
     group.add(label);
     group.position.set(p[0], p[1], p[2]);
