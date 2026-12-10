@@ -8,6 +8,7 @@ import { SEED, findSpawn, heightAt } from '../shared/worldgen.js';
 import {
   cellCenter, wallKey, wallTransform, buildAABB, normalizeWallPlacement,
   normalizeFoundationHeights, foundationYAt, foundationHeightRange,
+  triangleFoundationVertices, pointInPolygon,
 } from '../shared/build.js';
 
 function makeGame() {
@@ -72,6 +73,26 @@ test('стартовый набор сохраняется после выход
   const third = c.game.addPlayer('p3', 'Бродяга');
   assert.equal(countItem(third.inv, 'rock'), 0);
   assert.equal(countItem(third.inv, 'torch'), 0);
+});
+
+test('старый 24-слотовый инвентарь расширяется без потери предметов', () => {
+  const { game } = makeGame();
+  const legacyInv = makeSlots(24);
+  legacyInv[0] = { id: 'rock', count: 1 };
+  legacyInv[1] = { id: 'torch', count: 1 };
+  legacyInv[23] = { id: 'wood', count: 321 };
+  assert.equal(game.load({
+    version: 1,
+    seed: SEED,
+    players: { 'Старый сейв': { inv: legacyInv, starterKit: true } },
+  }), true);
+
+  const player = game.addPlayer('p1', 'Старый сейв');
+  assert.equal(player.inv.length, INV_SIZE);
+  assert.deepEqual(player.inv[0], { id: 'rock', count: 1 });
+  assert.deepEqual(player.inv[1], { id: 'torch', count: 1 });
+  assert.deepEqual(player.inv[23], { id: 'wood', count: 321 });
+  assert.deepEqual(player.inv.slice(24), Array(6).fill(null));
 });
 
 test('добыча: удары дают дерево, объект исчезает на нуле', () => {
@@ -206,6 +227,43 @@ test('строительство: фундамент → стена → проё
 
   // все постройки разосланы всем: фундамент, 3 стены, проём, дверь, ящик
   assert.equal(broadcasts.filter(b => b.msg.t === 'badd').length, 7);
+});
+
+test('треугольный фундамент: установка, треугольная коллизия, стены по 60° и каскадный снос', () => {
+  const { game, invOf } = makeGame();
+  const player = game.addPlayer('p1', 'Строитель');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  addItem(invOf('p1'), 'foundation_triangle', 1);
+  addItem(invOf('p1'), 'wall', 2);
+  addItem(invOf('p1'), 'box', 1);
+  addItem(invOf('p1'), 'sledge', 1);
+
+  game.handle('p1', { t: 'place', item: 'foundation_triangle', i, j, rotation: 0 });
+  const foundation = game.builds.find(b => b.type === 'foundation_triangle');
+  assert.ok(foundation, 'треугольная плита создана сервером');
+  assert.equal(foundation.rotation, 0);
+  assert.equal(countItem(invOf('p1'), 'foundation_triangle'), 0, 'расходуется отдельный предмет треугольного фундамента');
+  const vertices = triangleFoundationVertices(i, j, foundation.rotation);
+  const center = cellCenter(i, j);
+  assert.equal(pointInPolygon(center.x, center.z, vertices), true, 'центр треугольника поддерживает игрока и предметы');
+  assert.equal(pointInPolygon(center.x + 1.4, center.z, vertices), false, 'пустая часть bounding box не считается полом');
+  const aabb = buildAABB(foundation, foundation.y);
+  assert.ok(aabb.polygon && aabb.x1 - aabb.x0 < 3.01, 'коллизия хранит точный треугольный контур');
+
+  game.handle('p1', { t: 'place', item: 'wall', i, j, edge: 4, level: 0, rotation: 0 });
+  const wall = game.builds.find(b => b.type === 'wall');
+  assert.ok(wall && wall.edge === 4 && wall.rotation === 0, 'стена ставится на одну из трёх наклонных сторон');
+  assert.ok(Math.abs(wallTransform(i, j, 4, 0, foundation.y, 0).length - 3) < 1e-6, 'стена точно совпадает с ребром треугольника');
+  game.handle('p1', { t: 'place', item: 'wall', i, j, edge: 4, level: 0, rotation: 0 });
+  assert.equal(game.builds.filter(b => b.type === 'wall').length, 1, 'дубликат наклонной стены блокируется');
+  game.handle('p1', { t: 'place', item: 'box', i, j });
+  assert.ok(game.builds.some(b => b.type === 'box'), 'ящик можно поставить в центре треугольного основания');
+
+  player.selSlot = invOf('p1').findIndex(s => s && s.id === 'sledge');
+  game.handle('p1', { t: 'demolish', buildId: foundation.id });
+  assert.equal(game.builds.length, 0, 'снос треугольной основы удаляет стену и стоящий на ней ящик');
 });
 
 test('строительство: слишком далеко — отказ', () => {

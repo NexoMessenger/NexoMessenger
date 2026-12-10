@@ -54,6 +54,7 @@
       <div id="build-bar" class="hidden"></div>
       <div id="build-wheel" class="hidden" role="dialog" aria-modal="true" aria-label="Круговое меню строительства">
         <div id="radial-wheel">
+          <svg id="radial-sectors" viewBox="0 0 1000 1000" aria-hidden="true"></svg>
           <div id="radial-center"><strong></strong><span></span></div>
         </div>
       </div>
@@ -100,12 +101,10 @@
     <div id="inv-overlay" class="overlay inventory-overlay hidden">
       <div id="inv-panel">
         <header class="inventory-topbar">
-          <span class="inventory-topbar-mark" aria-hidden="true">KUST</span>
-          <nav class="panel-title tabs" aria-label="Inventory sections">
-            <button class="tab active" data-tab="inv" type="button">INVENTORY</button>
-            <button class="tab" data-tab="craft" type="button">CRAFTING</button>
-          </nav>
-          <button id="inv-close" class="x-btn inventory-close" type="button" aria-label="Close inventory" title="Close inventory">↗</button>
+          <button id="inventory-craft-toggle" class="inventory-top-title" data-tab="craft" type="button" aria-controls="craft-section inv-section" aria-expanded="false" title="Открыть список рецептов">СОЗДАНИЕ</button>
+          <button id="inv-close" class="inventory-close" type="button" aria-label="Закрыть инвентарь" title="Закрыть инвентарь">
+            <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 2.5h7v13h-7zM6 5h1.7v2H6zm0 4h1.7v2H6zM8.5 9h7m-2.8-2.7L15.5 9l-2.8 2.7"/></svg>
+          </button>
         </header>
         <div id="box-section" class="hidden">
           <div class="panel-title"><span id="box-title">Ящик</span> <button id="box-close" class="x-btn" type="button" aria-label="Закрыть ящик">×</button></div>
@@ -115,32 +114,41 @@
           <div id="inv-layout">
             <section id="inv-avatar-card" aria-label="Персонаж игрока">
               <div id="inv-avatar-stage">
-                <canvas id="inventory-avatar-canvas" role="img" aria-label="Модель игрока Kust"></canvas>
+                <canvas id="inventory-avatar-canvas" role="img" aria-label="Модель персонажа Kust"></canvas>
                 <div class="inv-avatar-ground" aria-hidden="true"></div>
               </div>
               <span id="inv-player-name">Выживший</span>
               <div id="inv-character-stats" aria-label="Характеристики персонажа">
-                <div class="inv-stat-row health">
-                  <span class="inv-stat-icon" aria-hidden="true">♥</span>
+                <div class="inv-stat-row health" title="Здоровье">
+                  <span class="inv-stat-value" id="inv-hp-num">100%</span>
                   <div class="inv-stat-meter"><span id="inv-hp-fill"></span></div>
-                  <b id="inv-hp-num">100</b>
+                  <span class="inv-stat-icon" aria-hidden="true">♥</span>
                 </div>
-                <div class="inv-stat-row food">
-                  <span class="inv-stat-icon" aria-hidden="true">◆</span>
+                <div class="inv-stat-row food" title="Сытость">
+                  <span class="inv-stat-value" id="inv-food-num">100%</span>
                   <div class="inv-stat-meter"><span id="inv-food-fill"></span></div>
-                  <b id="inv-food-num">100</b>
+                  <span class="inv-stat-icon" aria-hidden="true">✣</span>
+                </div>
+                <div class="inv-stat-row comfort" title="Комфорт — визуальный индикатор">
+                  <span class="inv-stat-value">50%</span>
+                  <div class="inv-stat-meter"><span style="width: 50%"></span></div>
+                  <span class="inv-stat-icon" aria-hidden="true">❄</span>
+                </div>
+                <div class="inv-stat-row protection" title="Защита — визуальный индикатор">
+                  <span class="inv-stat-value">0%</span>
+                  <div class="inv-stat-meter"><span style="width: 0%"></span></div>
+                  <span class="inv-stat-icon" aria-hidden="true">⬡</span>
                 </div>
               </div>
             </section>
-            <section class="inventory-column" aria-label="Inventory items">
-              <div class="inventory-column-heading"><span>INVENTORY</span><small id="inv-slot-count">0 / 24</small></div>
+            <section class="inventory-column" aria-label="Предметы инвентаря">
+              <div class="inventory-column-heading"><span>ИНВЕНТАРЬ</span><small id="inv-slot-count">0 / 30</small></div>
               <div id="inv-grid" class="slot-grid"></div>
               <div id="inv-tip">Нажми и удерживай предмет — зелёный круг перенесёт его. Или перетащи пальцем.</div>
             </section>
-            <section id="quick-craft-section" aria-label="Quick craft">
-              <div class="inventory-column-heading"><span>QUICK CRAFT</span></div>
+            <section id="quick-craft-section" aria-label="Быстрый крафт">
+              <div class="inventory-column-heading"><span>БЫСТРОЕ СОЗДАНИЕ</span></div>
               <div id="quick-craft-grid"></div>
-              <button id="quick-craft-more" class="quick-craft-more" type="button" data-tab="craft">ALL RECIPES <span>→</span></button>
             </section>
           </div>
         </div>

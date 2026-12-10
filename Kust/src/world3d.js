@@ -8,6 +8,7 @@ import { SEED, heightAt, slopeAt, generateProps, ISLAND_RADIUS, mulberry32 } fro
 import {
   CELL, FOUNDATION_TOP, FOUNDATION_THICKNESS, FLOOR_THICKNESS, WALL_H, WALL_T, BOX_W, BOX_H, BOX_D,
   cellCenter, wallTransform, floorTransform, boxTransform, foundationYAt, buildAABB,
+  isFoundationType, triangleFoundationLocalVertices, pointInPolygon,
 } from '../shared/build.js';
 
 // Процедурная деревянная текстура: доски с волокном, сучками и зазорами.
@@ -1077,11 +1078,64 @@ export class World {
 
   // ---------- постройки ----------
   fYOf(b) {
-    if (b.type === 'foundation' && Number.isFinite(b.y)) return b.y;
+    if (isFoundationType(b.type) && Number.isFinite(b.y)) return b.y;
     const key = `${b.i},${b.j}`;
     if (this.foundations.has(key)) return this.foundations.get(key);
     const c = cellCenter(b.i, b.j);
     return heightAt(c.x, c.z, this.seed);
+  }
+
+  _foundationTriangleMesh(b, grade) {
+    const g = new THREE.Group();
+    const vertices = triangleFoundationLocalVertices();
+    const shape = new THREE.Shape();
+    shape.moveTo(vertices[0].x, vertices[0].z);
+    shape.lineTo(vertices[1].x, vertices[1].z);
+    shape.lineTo(vertices[2].x, vertices[2].z);
+    shape.closePath();
+
+    const bodyMat = grade === 'twig' ? MATS.twig : grade === 'wood' ? MATS.plank : grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.rustMetal : MATS.hqm;
+    const beamMat = grade === 'twig' ? MATS.twigDark : grade === 'wood' ? MATS.plankDark : grade === 'stone' ? MATS.stoneMortar : grade === 'metal' ? MATS.metal : MATS.hqm;
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: FOUNDATION_THICKNESS, bevelEnabled: false, steps: 1 });
+    geometry.rotateX(Math.PI / 2);
+    const body = new THREE.Mesh(geometry, [bodyMat, beamMat]);
+    body.position.y = FOUNDATION_TOP;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+
+    const beamY = FOUNDATION_TOP - 0.035;
+    const beams = [];
+    for (let side = 0; side < 3; side++) {
+      const a = vertices[side], b0 = vertices[(side + 1) % 3];
+      beams.push({ ax: a.x, ay: beamY, az: a.z, bx: b0.x, by: beamY, bz: b0.z, r: grade === 'twig' ? 0.075 : 0.095 });
+    }
+    if (grade === 'twig' || grade === 'wood') {
+      for (const v of vertices) beams.push({ ax: 0, ay: FOUNDATION_TOP + 0.015, az: 0, bx: v.x, by: FOUNDATION_TOP + 0.015, bz: v.z, r: grade === 'twig' ? 0.045 : 0.065 });
+    }
+    rodInstances(g, beamMat, beams);
+    if (grade === 'metal' || grade === 'hqm') {
+      boxInstances(g, MATS.hqm, vertices.map(v => ({ x: v.x, y: FOUNDATION_TOP + 0.035, z: v.z, w: 0.11, h: 0.05, d: 0.11 })));
+    }
+
+    if (b.id !== 'ghost') {
+      const supports = [];
+      const center = cellCenter(b.i, b.j);
+      const rotation = (b.rotation || 0) * Math.PI / 3;
+      const c = Math.cos(rotation), s = Math.sin(rotation);
+      const bottom = FOUNDATION_TOP - FOUNDATION_THICKNESS;
+      for (const v of vertices) {
+        const dx = v.x * c + v.z * s, dz = -v.x * s + v.z * c;
+        const ground = heightAt(center.x + dx, center.z + dz, this.seed) - b.y;
+        if (bottom - ground < 0.22) continue;
+        supports.push({ ax: v.x, ay: ground + 0.04, az: v.z, bx: v.x, by: bottom, bz: v.z, r: grade === 'twig' ? 0.07 : 0.095 });
+      }
+      rodInstances(g, grade === 'twig' ? MATS.twigDark : grade === 'wood' ? MATS.plankDark : beamMat, supports);
+    }
+    const center = cellCenter(b.i, b.j);
+    g.position.set(center.x, b.y, center.z);
+    g.rotation.y = ((b.rotation || 0) % 6) * Math.PI / 3;
+    return g;
   }
 
   _foundationMesh(b, grade) {
@@ -1165,17 +1219,19 @@ export class World {
     let g;
     if (b.type === 'foundation') {
       g = this._foundationMesh(b, grade);
+    } else if (b.type === 'foundation_triangle') {
+      g = this._foundationTriangleMesh(b, grade);
     } else if (b.type === 'floor') {
       g = this._floorMesh(b, grade);
     } else if (b.type === 'wall' || b.type === 'doorframe' || b.type === 'windowframe') {
-      const t = wallTransform(b.i, b.j, b.edge, b.level || 0, this.fYOf(b));
+      const t = wallTransform(b.i, b.j, b.edge, b.level || 0, this.fYOf(b), b.rotation || 0);
       if (!t) return null;
       g = new THREE.Group();
       addGradePanels(g, b.type, grade);
       g.position.set(t.x, t.centerY, t.z);
       g.rotation.y = t.rotY;
     } else if (b.type === 'door') {
-      const t = wallTransform(b.i, b.j, b.edge, b.level || 0, this.fYOf(b));
+      const t = wallTransform(b.i, b.j, b.edge, b.level || 0, this.fYOf(b), b.rotation || 0);
       if (!t) return null;
       g = new THREE.Group();
       const pivot = new THREE.Group();
@@ -1212,7 +1268,7 @@ export class World {
   }
 
   _registerBuild(b) {
-    if (b.type === 'foundation') this.foundations.set(`${b.i},${b.j}`, b.y);
+    if (isFoundationType(b.type)) this.foundations.set(`${b.i},${b.j}`, b.y);
   }
 
   syncBuilds(list) {
@@ -1220,7 +1276,7 @@ export class World {
     this.foundations.clear();
     this.doorAnims.clear();
     this.builds = [];
-    const order = { foundation: 0, floor: 1, wall: 2, doorframe: 2, windowframe: 2, door: 3, box: 4 };
+    const order = { foundation: 0, foundation_triangle: 0, floor: 1, wall: 2, doorframe: 2, windowframe: 2, door: 3, box: 4 };
     const sorted = [...(list || [])].sort((a, b) => (order[a.type] ?? 9) - (order[b.type] ?? 9));
     for (const b of sorted) this.addBuild(b, false);
   }
@@ -1232,7 +1288,7 @@ export class World {
     this._registerBuild(b);
     const mesh = this.makeBuildMesh(b);
     if (mesh) this.buildGroup.add(mesh);
-    if (broadcast && b.type === 'foundation') this.syncBuilds(this.builds.slice());
+    if (broadcast && isFoundationType(b.type)) this.syncBuilds(this.builds.slice());
   }
 
   updateBuild(b) {
@@ -1314,7 +1370,8 @@ export class World {
     for (const b of this.builds) {
       const a = buildAABB(b, this.fYOf(b));
       if (!a) continue;
-      if (x > a.x0 - 0.06 && x < a.x1 + 0.06 && z > a.z0 - 0.06 && z < a.z1 + 0.06) {
+      if (x > a.x0 - 0.06 && x < a.x1 + 0.06 && z > a.z0 - 0.06 && z < a.z1 + 0.06
+        && (!a.polygon || pointInPolygon(x, z, a.polygon))) {
         out.push({ top: a.y1, kind: a.kind });
       }
     }

@@ -198,10 +198,11 @@ function bowModel() {
 // План строительства: ярко-синяя схема на жёстком планшете, заметная в руке.
 function buildPlanModel() {
   const g = new THREE.Group();
-  const boardMat = new THREE.MeshStandardMaterial({ color: 0x075b9b, emissive: 0x06345b, emissiveIntensity: 0.7, roughness: 0.68, metalness: 0.12 });
-  const paperMat = new THREE.MeshStandardMaterial({ color: 0x168bd0, emissive: 0x07558b, emissiveIntensity: 0.45, roughness: 0.82, side: THREE.DoubleSide });
-  const inkMat = new THREE.LineBasicMaterial({ color: 0xb9edff, transparent: true, opacity: 0.96 });
-  const noteMat = new THREE.MeshBasicMaterial({ color: 0xb9edff });
+  const boardMat = new THREE.MeshStandardMaterial({ color: 0x064ab8, emissive: 0x0755d8, emissiveIntensity: 1.05, roughness: 0.62, metalness: 0.08 });
+  const paperMat = new THREE.MeshStandardMaterial({ color: 0x087eea, emissive: 0x0575ff, emissiveIntensity: 0.88, roughness: 0.78, side: THREE.DoubleSide });
+  const inkMat = new THREE.LineBasicMaterial({ color: 0xe0fbff, transparent: true, opacity: 1 });
+  const glowInkMat = new THREE.LineBasicMaterial({ color: 0x42c6ff, transparent: true, opacity: 0.72 });
+  const noteMat = new THREE.MeshBasicMaterial({ color: 0xe0fbff });
   const board = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.46, 0.035), boardMat);
   board.position.set(0, 0.04, 0);
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.30, 0.42), paperMat);
@@ -213,8 +214,11 @@ function buildPlanModel() {
     [-0.11, 0.12, 0.022], [0, 0.21, 0.022], [0.11, 0.12, 0.022],
     [-0.03, -0.10, 0.022], [-0.03, 0.12, 0.022], [0.04, -0.10, 0.022], [0.04, 0.12, 0.022],
   ].map(([x, y, z]) => V(x, y + 0.04, z));
-  const drawing = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), inkMat);
-  g.add(drawing);
+  const drawingGeometry = new THREE.BufferGeometry().setFromPoints(points);
+  const glowDrawing = new THREE.LineSegments(drawingGeometry, glowInkMat);
+  glowDrawing.position.z = -0.002;
+  const drawing = new THREE.LineSegments(drawingGeometry, inkMat);
+  g.add(glowDrawing, drawing);
   for (let i = 0; i < 3; i++) {
     const note = new THREE.Mesh(new THREE.BoxGeometry(0.075 + (i % 2) * 0.025, 0.008, 0.003), noteMat);
     note.position.set(0, -0.135 - i * 0.025, 0.023);

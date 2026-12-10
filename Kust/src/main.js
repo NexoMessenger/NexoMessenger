@@ -15,7 +15,7 @@ import { ViewModel } from './viewmodel.js';
 import { ITEMS } from '../shared/items.js';
 import { countItem } from '../shared/inventory.js';
 import { heightAt, ISLAND_RADIUS } from '../shared/worldgen.js';
-import { cellCenter } from '../shared/build.js';
+import { cellCenter, triangleFoundationVertices, isFoundationType } from '../shared/build.js';
 
 // ---------- рендер ----------
 // Запасные варианты: если WebGL с «железным» ускорением не поднялся —
@@ -806,15 +806,23 @@ function drawMap() {
   const toPx = (x) => ((x + HALF) / (2 * HALF)) * S;
   g.clearRect(0, 0, S, S);
   g.drawImage(mapBaseCanvas(), 0, 0);
-  // постройки (фундаменты — как квадраты)
+  // Основания на карте: квадратные плитки и ориентированные треугольники.
   for (const b of world.builds) {
-    if (b.type !== 'foundation') continue;
-    const cc = cellCenter(b.i, b.j);
+    if (!isFoundationType(b.type)) continue;
     g.fillStyle = '#efe9da';
-    g.fillRect(toPx(cc.x) - 3, toPx(cc.z) - 3, 6, 6);
-    g.strokeStyle = 'rgba(0,0,0,0.5)';
+    g.strokeStyle = 'rgba(0,0,0,0.58)';
     g.lineWidth = 1;
-    g.strokeRect(toPx(cc.x) - 3, toPx(cc.z) - 3, 6, 6);
+    if (b.type === 'foundation_triangle') {
+      const points = triangleFoundationVertices(b.i, b.j, b.rotation || 0).map(p => [toPx(p.x), toPx(p.z)]);
+      g.beginPath();
+      g.moveTo(points[0][0], points[0][1]);
+      for (const point of points.slice(1)) g.lineTo(point[0], point[1]);
+      g.closePath(); g.fill(); g.stroke();
+    } else {
+      const cc = cellCenter(b.i, b.j);
+      g.fillRect(toPx(cc.x) - 3, toPx(cc.z) - 3, 6, 6);
+      g.strokeRect(toPx(cc.x) - 3, toPx(cc.z) - 3, 6, 6);
+    }
   }
   // другие игроки
   for (const pl of remote.state()) {
@@ -961,6 +969,7 @@ function targetLabel(t, pvp) {
   if (b.type === 'box') return 'Открыть ящик';
   if (b.type === 'door') return b.open ? 'Закрыть дверь' : 'Открыть дверь';
   if (b.type === 'doorframe') return 'Дверной проём';
+  if (b.type === 'foundation_triangle') return 'Треугольный фундамент';
   if (b.type === 'foundation') return 'Фундамент';
   if (b.type === 'wall') return 'Стена';
   return '';
@@ -1169,7 +1178,7 @@ window.__KUST__ = {
       inv: state.inv,
       boxId: state.boxId,
       boxKind: state.boxKind,
-      builds: world ? world.builds.map(b => ({ id: b.id, type: b.type, i: b.i, j: b.j, edge: b.edge, level: b.level })) : [],
+      builds: world ? world.builds.map(b => ({ id: b.id, type: b.type, i: b.i, j: b.j, edge: b.edge, level: b.level, rotation: b.rotation })) : [],
       pos: player ? [+player.pos.x.toFixed(2), +player.pos.y.toFixed(2), +player.pos.z.toFixed(2)] : null,
       yaw: player ? +player.yaw.toFixed(3) : null,
       target: state.target ? { kind: state.target.kind, id: state.target.id || (state.target.build && state.target.build.id) } : null,
@@ -1243,8 +1252,14 @@ window.__KUST__ = {
       player.aimAt({ x: c.x, y: world.fYOf(b) + 1.5, z: c.z });
     }
   },
+  openHammerWheel(id) {
+    const b = world?.builds.find(x => x.id === id);
+    return b ? ui.openHammerWheel(b) : false;
+  },
+  closeBuildWheel() { ui.closeBuildWheel(); },
+  buildSystem() { return buildsys; },
   mine(id) { if (state.driver) state.driver.send({ t: 'mine', id }); },
-  place(item, i, j, edge, level) { if (state.driver) state.driver.send({ t: 'place', item, i, j, edge, level }); },
+  place(item, i, j, edge, level, rotation) { if (state.driver) state.driver.send({ t: 'place', item, i, j, edge, level, rotation }); },
   openBox(id) { if (state.driver) state.driver.send({ t: 'boxGet', buildId: id }); },
   boxSlots() { return ui.box; },
   gamePos() {

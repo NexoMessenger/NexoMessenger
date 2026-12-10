@@ -16,7 +16,7 @@ import {
   FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT,
   BUILD_GRADES, buildGradeIndex, cellCenter, wallKey,
   foundationHeightRange, resolveFoundationPlacement, normalizeFoundationHeights,
-  distanceToCell, distanceToWall, normalizeWallPlacement,
+  distanceToCell, distanceToWall, normalizeWallPlacement, isFoundationType, isFoundationBuild,
 } from '../shared/build.js';
 
 const TREE_HP = 10;
@@ -37,7 +37,7 @@ const ATK_MS = 600;           // кулдаун атаки
 const ATK_RANGE = 3.6;
 const BONUS_R = 0.85;         // радиус попадания точно по метке (м)
 const WALL_SUPPORT_TYPES = new Set(['wall', 'doorframe', 'windowframe']);
-const UPGRADABLE_BUILD_TYPES = new Set(['foundation', 'floor', 'wall', 'doorframe', 'windowframe', 'door']);
+const UPGRADABLE_BUILD_TYPES = new Set(['foundation', 'foundation_triangle', 'floor', 'wall', 'doorframe', 'windowframe', 'door']);
 
 // Метка бонуса на объекте (как в Rust): красный крестик на дереве,
 // сверкающая искра на камне. Появляется после первого удара,
@@ -154,14 +154,17 @@ export class Game {
   toast(pid, msg) { this.sendTo(pid, { t: 'toast', msg }); }
 
   foundationAt(i, j) {
-    return this.builds.find(b => b.type === 'foundation' && b.i === i && b.j === j) || null;
+    return this.builds.find(b => isFoundationType(b.type) && b.i === i && b.j === j) || null;
   }
 
   wallSupportCount(i, j, level, ignoredIds = new Set()) {
+    const foundation = this.foundationAt(i, j);
+    const edges = foundation?.type === 'foundation_triangle' ? [4, 5, 6] : [0, 1, 2, 3];
     let count = 0;
-    for (let edge = 0; edge < 4; edge++) {
-      const key = wallKey(i, j, edge, level);
-      if (this.builds.some(b => !ignoredIds.has(b.id) && WALL_SUPPORT_TYPES.has(b.type) && wallKey(b.i, b.j, b.edge, b.level || 0) === key)) count++;
+    for (const edge of edges) {
+      const key = wallKey(i, j, edge, level, foundation?.rotation || 0);
+      if (this.builds.some(b => !ignoredIds.has(b.id) && WALL_SUPPORT_TYPES.has(b.type)
+        && wallKey(b.i, b.j, b.edge, b.level || 0, b.rotation || 0) === key)) count++;
     }
     return count;
   }
@@ -219,6 +222,8 @@ export class Game {
     name = String(name || 'Игрок').slice(0, 16);
     const saved = this.savedPlayers && this.savedPlayers[name];
     const inv = saved && Array.isArray(saved.inv) ? cloneSlots(saved.inv) : makeSlots(INV_SIZE);
+    // Добавляем новые слоты рюкзака в старые сейвы без потери существующих предметов.
+    while (inv.length < INV_SIZE) inv.push(null);
 
     // Старые сохранения тоже получают стартовый набор один раз. Не затираем
     // инвентарь: если он полон, недостающий предмет можно выдать при следующем входе.
@@ -572,22 +577,29 @@ export class Game {
     let i = Number(msg.i), j = Number(msg.j);
     let level = msg.level === undefined ? 0 : Number(msg.level);
     let edge = msg.edge === undefined || msg.edge === null ? null : Number(msg.edge);
+    let rotation = msg.rotation === undefined ? 0 : Number(msg.rotation);
     if (!Number.isInteger(i) || !Number.isInteger(j) || Math.abs(i) > 100 || Math.abs(j) > 100
       || !Number.isInteger(level) || level < 0 || level > MAX_BUILD_LEVEL) {
       this.toast(pid, 'Неподходящее место для постройки'); return;
     }
     const wallPiece = ['wall', 'doorframe', 'windowframe', 'door'].includes(item.place);
-    if (wallPiece && (!Number.isInteger(edge) || edge < 0 || edge > 3)) {
+    if (wallPiece && (!Number.isInteger(edge) || edge < 0 || edge > 6)) {
       this.toast(pid, 'Выберите сторону клетки'); return;
     }
+    if ((item.place === 'foundation_triangle' || (wallPiece && edge >= 4))
+      && (!Number.isInteger(rotation) || rotation < 0 || rotation > 5)) {
+      this.toast(pid, 'Неверный поворот треугольной постройки'); return;
+    }
     if (wallPiece && item.place !== 'door') {
-      const placement = normalizeWallPlacement(i, j, edge, this.builds, level);
+      const placement = normalizeWallPlacement(i, j, edge, this.builds, level, rotation);
       if (!placement) { this.toast(pid, 'Нужен фундамент под стеной'); return; }
-      ({ i, j, edge } = placement);
+      i = placement.i; j = placement.j; edge = placement.edge;
+      if (placement.rotation !== undefined) rotation = placement.rotation;
     } else if (item.place === 'door') {
+      const key = wallKey(i, j, edge, level, rotation);
       const frame = this.builds.find(b => b.type === 'doorframe'
-        && wallKey(b.i, b.j, b.edge, b.level || 0) === wallKey(i, j, edge, level));
-      if (frame) { i = frame.i; j = frame.j; edge = frame.edge; level = frame.level || 0; }
+        && wallKey(b.i, b.j, b.edge, b.level || 0, b.rotation || 0) === key);
+      if (frame) { i = frame.i; j = frame.j; edge = frame.edge; level = frame.level || 0; rotation = frame.rotation || 0; }
     }
 
     const blueprint = msg.blueprint === true;
@@ -602,13 +614,13 @@ export class Game {
     }
 
     const distance = wallPiece
-      ? distanceToWall(p.pos, i, j, edge)
+      ? distanceToWall(p.pos, i, j, edge, rotation)
       : distanceToCell(p.pos, i, j);
     if (distance > PLACE_RANGE) { this.toast(pid, 'Слишком далеко'); return; }
 
     let ok = true, why = 'Установка невозможна';
     let foundationY = null;
-    if (item.place === 'foundation') {
+    if (isFoundationType(item.place)) {
       if (this.foundationAt(i, j)) { ok = false; why = 'Здесь уже есть фундамент'; }
       else {
         const c = cellCenter(i, j);
@@ -624,13 +636,17 @@ export class Game {
         }
       }
     } else if (item.place === 'wall' || item.place === 'doorframe' || item.place === 'windowframe') {
-      const key = wallKey(i, j, edge, level);
-      if (!this.foundationAt(i, j)) { ok = false; why = 'Нужен фундамент в этой клетке'; }
-      else if (this.builds.some(b => WALL_SUPPORT_TYPES.has(b.type) && wallKey(b.i, b.j, b.edge, b.level || 0) === key)
-        || this.builds.some(b => b.type === 'door' && wallKey(b.i, b.j, b.edge, b.level || 0) === key)) {
+      const key = wallKey(i, j, edge, level, rotation);
+      const foundation = this.foundationAt(i, j);
+      const edgeSupported = edge >= 4
+        ? foundation?.type === 'foundation_triangle' && (foundation.rotation || 0) === rotation
+        : foundation?.type === 'foundation';
+      if (!edgeSupported) { ok = false; why = 'Нужен подходящий фундамент под стеной'; }
+      else if (this.builds.some(b => WALL_SUPPORT_TYPES.has(b.type) && wallKey(b.i, b.j, b.edge, b.level || 0, b.rotation || 0) === key)
+        || this.builds.some(b => b.type === 'door' && wallKey(b.i, b.j, b.edge, b.level || 0, b.rotation || 0) === key)) {
         ok = false; why = 'Здесь уже есть постройка';
       } else if (level > 0 && !this.builds.some(b => WALL_SUPPORT_TYPES.has(b.type)
-        && wallKey(b.i, b.j, b.edge, b.level || 0) === wallKey(i, j, edge, level - 1))) {
+        && wallKey(b.i, b.j, b.edge, b.level || 0, b.rotation || 0) === wallKey(i, j, edge, level - 1, rotation))) {
         ok = false; why = 'Сначала поставьте стену ниже';
       }
     } else if (item.place === 'floor') {
@@ -640,10 +656,10 @@ export class Game {
         ok = false; why = 'Здесь уже есть пол';
       }
     } else if (item.place === 'door') {
-      const key = wallKey(i, j, edge, level);
-      const frame = this.builds.find(b => b.type === 'doorframe' && wallKey(b.i, b.j, b.edge, b.level || 0) === key);
+      const key = wallKey(i, j, edge, level, rotation);
+      const frame = this.builds.find(b => b.type === 'doorframe' && wallKey(b.i, b.j, b.edge, b.level || 0, b.rotation || 0) === key);
       if (!frame) { ok = false; why = 'Нужен дверной проём'; }
-      else if (this.builds.some(b => b.type === 'door' && wallKey(b.i, b.j, b.edge, b.level || 0) === key)) {
+      else if (this.builds.some(b => b.type === 'door' && wallKey(b.i, b.j, b.edge, b.level || 0, b.rotation || 0) === key)) {
         ok = false; why = 'Дверь уже установлена';
       }
     } else if (item.place === 'box') {
@@ -664,12 +680,13 @@ export class Game {
       id: 'b' + this.nextBuildId++, type: item.place, i, j,
       owner: pid, builtAt: this.now(), grade: item.place === 'door' || item.place === 'box' ? 'wood' : 'twig',
     };
-    if (wallPiece) { build.edge = edge; build.level = level; }
+    if (wallPiece) { build.edge = edge; build.level = level; if (edge >= 4) build.rotation = rotation; }
     if (item.place === 'floor') build.level = level;
-    if (item.place === 'foundation') build.y = foundationY;
+    if (isFoundationType(item.place)) build.y = foundationY;
+    if (item.place === 'foundation_triangle') build.rotation = rotation;
 
     this.builds.push(build);
-    if (item.place === 'foundation') {
+    if (isFoundationType(item.place)) {
       const adjusted = normalizeFoundationHeights(this.builds, this.seed);
       for (const oldFoundation of adjusted) {
         if (oldFoundation.id !== build.id) this.broadcast({ t: 'bupdate', b: oldFoundation });
@@ -683,7 +700,7 @@ export class Game {
   }
 
   _buildDistance(p, b) {
-    if (['wall', 'doorframe', 'windowframe', 'door'].includes(b.type)) return distanceToWall(p.pos, b.i, b.j, b.edge);
+    if (['wall', 'doorframe', 'windowframe', 'door'].includes(b.type)) return distanceToWall(p.pos, b.i, b.j, b.edge, b.rotation || 0);
     return distanceToCell(p.pos, b.i, b.j);
   }
 
@@ -730,21 +747,21 @@ export class Game {
       changed = false;
       for (const b of this.builds) {
         if (removed.has(b.id)) continue;
-        const foundationRemoved = this.builds.some(f => f.type === 'foundation' && f.i === b.i && f.j === b.j && removed.has(f.id));
+        const foundationRemoved = this.builds.some(f => isFoundationBuild(f) && f.i === b.i && f.j === b.j && removed.has(f.id));
         let unsupported = false;
         if ((b.type === 'box' || b.type === 'floor') && foundationRemoved) unsupported = true;
         if (WALL_SUPPORT_TYPES.has(b.type)) {
           if ((b.level || 0) === 0 && foundationRemoved) unsupported = true;
           if ((b.level || 0) > 0) {
-            const below = wallKey(b.i, b.j, b.edge, (b.level || 0) - 1);
+            const below = wallKey(b.i, b.j, b.edge, (b.level || 0) - 1, b.rotation || 0);
             if (!this.builds.some(x => !removed.has(x.id) && WALL_SUPPORT_TYPES.has(x.type)
-              && wallKey(x.i, x.j, x.edge, x.level || 0) === below)) unsupported = true;
+              && wallKey(x.i, x.j, x.edge, x.level || 0, x.rotation || 0) === below)) unsupported = true;
           }
         }
         if (b.type === 'door') {
-          const frameKey = wallKey(b.i, b.j, b.edge, b.level || 0);
+          const frameKey = wallKey(b.i, b.j, b.edge, b.level || 0, b.rotation || 0);
           if (!this.builds.some(x => !removed.has(x.id) && x.type === 'doorframe'
-            && wallKey(x.i, x.j, x.edge, x.level || 0) === frameKey)) unsupported = true;
+            && wallKey(x.i, x.j, x.edge, x.level || 0, x.rotation || 0) === frameKey)) unsupported = true;
         }
         if (b.type === 'floor' && !this.floorSupported(b.i, b.j, b.level || 0, removed)) unsupported = true;
         if (unsupported) { removed.add(b.id); changed = true; }
@@ -1017,16 +1034,25 @@ export class Game {
     if (Array.isArray(data.builds)) {
       this.builds = data.builds.filter(b => b && typeof b.id === 'string' && typeof b.type === 'string');
       for (const b of this.builds) {
+        if (b.type === 'foundation_triangle' && (!Number.isInteger(b.rotation) || b.rotation < 0 || b.rotation > 5)) {
+          b.rotation = 0;
+          migratedBuilds = true;
+        }
+        if (b.edge >= 4 && (!Number.isInteger(b.rotation) || b.rotation < 0 || b.rotation > 5)) {
+          b.rotation = 0;
+          migratedBuilds = true;
+        }
         if (UPGRADABLE_BUILD_TYPES.has(b.type) && !BUILD_GRADES.some(g => g.id === b.grade)) {
           b.grade = b.type === 'door' ? 'wood' : 'twig';
           migratedBuilds = true;
         }
       }
-      const foundations = this.builds.filter(b => b.type === 'foundation');
+      const foundations = this.builds.filter(isFoundationBuild);
       const supports = this.builds.filter(b => WALL_SUPPORT_TYPES.has(b.type));
       for (const b of supports.filter(x => (x.level || 0) === 0)) {
-        const placement = normalizeWallPlacement(b.i, b.j, b.edge, foundations, 0);
-        if (placement && (b.i !== placement.i || b.j !== placement.j || b.edge !== placement.edge)) {
+        const placement = normalizeWallPlacement(b.i, b.j, b.edge, foundations, 0, b.rotation || 0);
+        if (placement && (b.i !== placement.i || b.j !== placement.j || b.edge !== placement.edge
+          || (placement.rotation !== undefined && (b.rotation || 0) !== placement.rotation))) {
           Object.assign(b, placement);
           migratedBuilds = true;
         }
@@ -1034,17 +1060,18 @@ export class Game {
       for (const b of supports.filter(x => (x.level || 0) > 0)) {
         const level = b.level | 0;
         const below = supports.find(x => (x.level || 0) === level - 1
-          && wallKey(x.i, x.j, x.edge, level) === wallKey(b.i, b.j, b.edge, level));
-        if (below && (b.i !== below.i || b.j !== below.j || b.edge !== below.edge)) {
-          b.i = below.i; b.j = below.j; b.edge = below.edge;
+          && wallKey(x.i, x.j, x.edge, level, x.rotation || 0) === wallKey(b.i, b.j, b.edge, level, b.rotation || 0));
+        if (below && (b.i !== below.i || b.j !== below.j || b.edge !== below.edge || (b.rotation || 0) !== (below.rotation || 0))) {
+          b.i = below.i; b.j = below.j; b.edge = below.edge; b.rotation = below.rotation;
           migratedBuilds = true;
         }
       }
       for (const b of this.builds.filter(x => x.type === 'door')) {
         const frame = this.builds.find(x => x.type === 'doorframe'
-          && wallKey(x.i, x.j, x.edge, x.level || 0) === wallKey(b.i, b.j, b.edge, b.level || 0));
-        if (frame && (b.i !== frame.i || b.j !== frame.j || b.edge !== frame.edge || (b.level || 0) !== (frame.level || 0))) {
-          b.i = frame.i; b.j = frame.j; b.edge = frame.edge; b.level = frame.level || 0;
+          && wallKey(x.i, x.j, x.edge, x.level || 0, x.rotation || 0) === wallKey(b.i, b.j, b.edge, b.level || 0, b.rotation || 0));
+        if (frame && (b.i !== frame.i || b.j !== frame.j || b.edge !== frame.edge || (b.level || 0) !== (frame.level || 0)
+          || (b.rotation || 0) !== (frame.rotation || 0))) {
+          b.i = frame.i; b.j = frame.j; b.edge = frame.edge; b.level = frame.level || 0; b.rotation = frame.rotation;
           migratedBuilds = true;
         }
       }
