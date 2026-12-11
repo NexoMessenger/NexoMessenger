@@ -1,14 +1,16 @@
-// 3D-мир Kust: остров, вода, небо, деревья/камни (InstancedMesh), постройки.
-// Все ресурсы генерируются процедурно — чужие ассеты не используются.
+// 3D-мир Kust: остров, вода, небо, ресурсы и постройки.
+// Для шкафов и ящиков загружаются заданные GLB-модели; встроенный меш служит fallback.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 import { SEED, heightAt, landscapeAt, slopeAt, generateProps, ISLAND_RADIUS, mulberry32, BIOMES, biomeAt, islandMaskAt } from '../shared/worldgen.js';
 import { createWaterMaterial } from './water.js';
+import { loadDeployableModel } from './deployable-models.js';
+import { DEPLOYABLES, deployableKindFor, deployableLabel } from '../shared/deployables.js';
 import {
   CELL, FOUNDATION_TOP, FOUNDATION_THICKNESS, FLOOR_THICKNESS, ROOF_PITCH, ROOF_PANEL_RISE, ROOF_PANEL_THICKNESS,
-  WALL_H, HALF_WALL_H, LOW_WALL_H, WALL_T, BOX_W, BOX_H, BOX_D,
+  WALL_H, HALF_WALL_H, LOW_WALL_H, WALL_T,
   cellCenter, wallTransform, floorTransform, boxTransform, buildAABBs, buildRampSurface,
   isFoundationType, triangleFoundationLocalVertices, triangleFoundationPosition, triangleFoundationVertices,
   pointInPolygon, FLOOR_TYPES, WALL_SUPPORT_TYPES, DOOR_TYPES, isDoubleDoorType, isIronDoorType,
@@ -295,6 +297,30 @@ const BUILD_PARTS = new THREE.BoxGeometry(1, 1, 1);
 const BUILD_ROD = new THREE.CylinderGeometry(1, 1, 1, 6);
 const UP = new THREE.Vector3(0, 1, 0);
 
+function fitDeployableModel(model, kind) {
+  const sizeTarget = DEPLOYABLES[kind]?.dimensions || DEPLOYABLES.large_box.dimensions;
+  model.updateMatrixWorld(true);
+  const sourceBounds = new THREE.Box3().setFromObject(model);
+  const sourceSize = sourceBounds.getSize(new THREE.Vector3());
+  if (!(sourceSize.x > 0 && sourceSize.y > 0 && sourceSize.z > 0)) return model;
+  const scale = Math.min(sizeTarget.width / sourceSize.x, sizeTarget.height / sourceSize.y, sizeTarget.depth / sourceSize.z);
+  model.scale.multiplyScalar(scale);
+  model.updateMatrixWorld(true);
+  const fittedBounds = new THREE.Box3().setFromObject(model);
+  const center = fittedBounds.getCenter(new THREE.Vector3());
+  model.position.x -= center.x;
+  model.position.z -= center.z;
+  model.position.y -= fittedBounds.min.y;
+  model.updateMatrixWorld(true);
+  model.traverse(object => {
+    if (!object.isMesh) return;
+    object.castShadow = true;
+    object.receiveShadow = true;
+    object.userData.deployableKind = kind;
+  });
+  return model;
+}
+
 function boxInstances(parent, material, parts) {
   if (!parts.length) return null;
   const mesh = new THREE.InstancedMesh(BUILD_PARTS, material, parts.length);
@@ -490,6 +516,7 @@ export class World {
     this.seed = seed;
     this.props = generateProps(seed);
     this.builds = [];
+    this.deployableMeshes = new Map(); // id -> interactive container root (raycasted with buildGroup)
     this.foundations = new Map();   // "i,j" -> y
     this.doorAnims = new Map();     // id -> {pivot, target}
     this.shake = new Map();         // id -> time
@@ -1999,36 +2026,84 @@ export class World {
       g = this._stairsMesh(b, grade, true);
     } else if (b.type === 'box') {
       const t = boxTransform(b.i, b.j, this.fYOf(b));
+      const kind = deployableKindFor(b) || 'large_box';
+      const dimensions = DEPLOYABLES[kind].dimensions;
+      const boxW = dimensions.width, boxH = dimensions.height, boxD = dimensions.depth;
       g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(BOX_W, BOX_H, BOX_D), MATS.box);
-      body.position.y = BOX_H / 2;
-      body.castShadow = true; body.receiveShadow = true;
-      g.add(body);
-      const trim = [];
-      for (const x of [-BOX_W / 2 + 0.055, BOX_W / 2 - 0.055]) {
-        for (const z of [-BOX_D / 2 + 0.055, BOX_D / 2 - 0.055]) {
-          trim.push({ x, y: BOX_H / 2, z, w: 0.09, h: BOX_H, d: 0.09 });
+      g.userData.deployableKind = kind;
+
+      if (kind === 'tool_cupboard') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(boxW, boxH, boxD), MATS.metal);
+        body.position.y = boxH / 2;
+        body.castShadow = true; body.receiveShadow = true;
+        g.add(body);
+        const door = new THREE.Mesh(new THREE.BoxGeometry(boxW * 0.82, boxH * 0.78, 0.035), MATS.ironDoor);
+        door.position.set(0, boxH * 0.49, boxD / 2 + 0.022);
+        door.castShadow = true; door.receiveShadow = true;
+        g.add(door);
+        const screenMaterial = new THREE.MeshStandardMaterial({
+          color: 0x14302b, emissive: 0x1b6b4d, emissiveIntensity: 0.42, roughness: 0.42,
+        });
+        const screen = new THREE.Mesh(new THREE.BoxGeometry(boxW * 0.42, boxH * 0.13, 0.018), screenMaterial);
+        screen.position.set(0, boxH * 0.78, boxD / 2 + 0.046);
+        g.add(screen);
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.045, boxH * 0.18, 0.05), MATS.hqm);
+        handle.position.set(boxW * 0.3, boxH * 0.49, boxD / 2 + 0.06);
+        handle.castShadow = true; g.add(handle);
+        const base = new THREE.Mesh(new THREE.BoxGeometry(boxW * 1.06, 0.09, boxD * 1.04), MATS.plankDark);
+        base.position.y = 0.045;
+        base.castShadow = true; base.receiveShadow = true;
+        g.add(base);
+      } else {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(boxW, boxH, boxD), MATS.box);
+        body.position.y = boxH / 2;
+        body.castShadow = true; body.receiveShadow = true;
+        g.add(body);
+        const trim = [];
+        for (const x of [-boxW / 2 + 0.055, boxW / 2 - 0.055]) {
+          for (const z of [-boxD / 2 + 0.055, boxD / 2 - 0.055]) {
+            trim.push({ x, y: boxH / 2, z, w: 0.09, h: boxH, d: 0.09 });
+          }
         }
+        for (const y of [0.12, boxH - 0.11]) {
+          for (const z of [-boxD / 2 - 0.012, boxD / 2 + 0.012]) trim.push({ x: 0, y, z, w: boxW + 0.05, h: 0.075, d: 0.035 });
+          for (const x of [-boxW / 2 - 0.012, boxW / 2 + 0.012]) trim.push({ x, y, z: 0, w: 0.035, h: 0.075, d: boxD + 0.05 });
+        }
+        boxInstances(g, MATS.plankDark, trim);
+        const lid = new THREE.Mesh(new THREE.BoxGeometry(boxW + 0.06, 0.1, boxD + 0.06), MATS.plankDark);
+        lid.position.y = boxH + 0.02;
+        lid.castShadow = true; lid.receiveShadow = true;
+        g.add(lid);
+        const lidBoards = [];
+        for (let board = 0; board < 4; board++) {
+          const z = -boxD * 0.38 + board * boxD * 0.25;
+          lidBoards.push({ x: 0, y: boxH + 0.075, z, w: boxW + 0.08, h: 0.035, d: Math.min(0.12, boxD * 0.18) });
+        }
+        boxInstances(g, MATS.box, lidBoards);
+        const latch = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.2, 0.045), MATS.metal);
+        latch.position.set(0, boxH * 0.82, boxD / 2 + 0.02);
+        latch.castShadow = true; g.add(latch);
+        const rivets = [];
+        for (const x of [-boxW * 0.34, boxW * 0.34]) rivets.push({ x, y: 0.12, z: boxD / 2 + 0.018, w: 0.045, h: 0.045, d: 0.025 });
+        boxInstances(g, MATS.hqm, rivets);
       }
-      for (const y of [0.12, BOX_H - 0.11]) {
-        for (const z of [-BOX_D / 2 - 0.012, BOX_D / 2 + 0.012]) trim.push({ x: 0, y, z, w: BOX_W + 0.05, h: 0.075, d: 0.035 });
-        for (const x of [-BOX_W / 2 - 0.012, BOX_W / 2 + 0.012]) trim.push({ x, y, z: 0, w: 0.035, h: 0.075, d: BOX_D + 0.05 });
-      }
-      boxInstances(g, MATS.plankDark, trim);
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(BOX_W + 0.06, 0.1, BOX_D + 0.06), MATS.plankDark);
-      lid.position.y = BOX_H + 0.02;
-      lid.castShadow = true; lid.receiveShadow = true;
-      g.add(lid);
-      const lidBoards = [];
-      for (const z of [-0.29, -0.1, 0.1, 0.29]) lidBoards.push({ x: 0, y: BOX_H + 0.075, z, w: BOX_W + 0.08, h: 0.035, d: 0.12 });
-      boxInstances(g, MATS.box, lidBoards);
-      const latch = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.2, 0.045), MATS.metal);
-      latch.position.set(0, BOX_H * 0.82, BOX_D / 2 + 0.02);
-      latch.castShadow = true; g.add(latch);
-      const rivets = [];
-      for (const x of [-0.34, 0.34]) rivets.push({ x, y: 0.12, z: BOX_D / 2 + 0.018, w: 0.045, h: 0.045, d: 0.025 });
-      boxInstances(g, MATS.hqm, rivets);
       g.position.set(t.x, t.bottom, t.z);
+      if (b.id && b.id !== 'ghost') {
+        void loadDeployableModel(kind).then((model) => {
+          if (!model || this.deployableMeshes.get(b.id) !== g) return;
+          fitDeployableModel(model, kind);
+          model.traverse(object => {
+            object.userData.build = b;
+            object.userData.isBuild = true;
+            object.userData.deployableKind = kind;
+          });
+          g.clear();
+          g.add(model);
+          g.userData.assetLoaded = true;
+        }).catch((error) => {
+          console.warn(`Не удалось загрузить модель «${deployableLabel(b)}»; оставлена встроенная модель.`, error?.message || error);
+        });
+      }
     }
     if (!g) return null;
     g.traverse(o => { o.userData.build = b; o.userData.isBuild = true; });
@@ -2042,6 +2117,7 @@ export class World {
 
   syncBuilds(list) {
     this.buildGroup.clear();
+    this.deployableMeshes.clear();
     this.foundations.clear();
     this.doorAnims.clear();
     this.builds = [];
@@ -2061,7 +2137,10 @@ export class World {
     this.builds.push(b);
     this._registerBuild(b);
     const mesh = this.makeBuildMesh(b);
-    if (mesh) this.buildGroup.add(mesh);
+    if (mesh) {
+      this.buildGroup.add(mesh);
+      if (b.type === 'box') this.deployableMeshes.set(b.id, mesh);
+    }
     if (broadcast && isFoundationType(b.type)) this.syncBuilds(this.builds.slice());
   }
 
@@ -2097,9 +2176,14 @@ export class World {
     return hits.length && hits[0].distance <= maxDist ? hits[0] : null;
   }
 
-  // во что целится игрок (дерево/камень/постройка)
+  // во что целится игрок. Контейнеры хранятся отдельной картой интерактивных
+  // корней и входят в raycast-массив наравне с остальными постройками.
   raycastInteract(raycaster, maxDist = 4.6) {
-    const hits = raycaster.intersectObjects([...this.propGroup.children, ...this.buildGroup.children], true);
+    const deployables = [...this.deployableMeshes.values()];
+    const deployableSet = new Set(deployables);
+    const ordinaryBuilds = this.buildGroup.children.filter(root => !deployableSet.has(root));
+    const targets = [...this.propGroup.children, ...ordinaryBuilds, ...deployables];
+    const hits = raycaster.intersectObjects(targets, true);
     for (const h of hits) {
       if (h.distance > maxDist) continue;
       const o = h.object;

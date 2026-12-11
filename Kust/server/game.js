@@ -5,7 +5,13 @@
 // Сервер проверяет КАЖДОЕ действие: наличие предметов, место, дистанцию,
 // чтобы нельзя было потерять или продублировать предметы.
 
-import { ITEMS, RECIPES, STARTER_KIT, INV_SIZE, BOX_SIZE } from '../shared/items.js';
+import { ITEMS, RECIPES, STARTER_KIT, INV_SIZE } from '../shared/items.js';
+import {
+  DEPLOYABLES, UPKEEP_ALLOWED_RESOURCE_IDS, UPKEEP_INTERVAL_MS, UPKEEP_RADIUS,
+  UPKEEP_DECAY_FRACTION_PER_MINUTE, UPKEEP_RESOURCE_IDS, UPKEEP_RESOURCE_LABELS,
+  deployableKindFor, deployableLabel, deployableSlotCount, upkeepCostsForBuilds,
+  upkeepResourceForGrade,
+} from '../shared/deployables.js';
 import {
   makeSlots, cloneSlots, addItem, countItem, hasItems, removeItem,
   autoTransfer, slotTransfer, transferAll,
@@ -28,7 +34,8 @@ import {
 const TREE_HP = 10;
 const ROCK_HP = 12;
 const BUSH_HP = 3;
-const BOX_HP = 100; // значение прочности сохранено на постройке и отображается в интерфейсе ящика.
+const BOX_HP = 100; // прочность контейнеров хранится на постройке.
+const DEPLOYABLE_INTERACT_RANGE = 3;
 const MINE_DMG = 1;
 const WOOD_PER_HIT = 2;
 const STONE_PER_HIT = 2;
@@ -119,7 +126,8 @@ export class Game {
     for (const b of (this.props.bushes || [])) this.nodes[b.id] = { hp: BUSH_HP, max: BUSH_HP, gone: false, kind: 'bush' };
     this.players = new Map();   // pid -> { name, pos, rot, inv, lastMineAt, openBox }
     this.builds = [];           // постройки
-    this.boxes = new Map();     // buildId -> slots
+    this.boxes = new Map();     // deployable buildId -> container slots
+    this.lastUpkeepCheckAt = this.now();
     this.nextBuildId = 1;
     this.corpses = new Map();
     this.nextCorpseId = 1;
@@ -133,6 +141,132 @@ export class Game {
 
   // ---------- помощники ----------
   playerByPid(pid) { return this.players.get(pid); }
+
+  _upkeepAssignments() {
+    const cupboards = this.builds.filter(build => build.type === 'box'
+      && deployableKindFor(build) === 'tool_cupboard');
+    const structures = this.builds.filter(build => build.type !== 'box');
+    const byCupboard = new Map(cupboards.map(build => [build.id, []]));
+    const assigned = new Map();
+    for (const structure of structures) {
+      const center = cellCenter(structure.i, structure.j);
+      let closest = null, closestDistance = UPKEEP_RADIUS;
+      for (const cupboard of cupboards) {
+        const origin = cellCenter(cupboard.i, cupboard.j);
+        const distance = Math.hypot(center.x - origin.x, center.z - origin.z);
+        if (distance <= closestDistance) {
+          closest = cupboard;
+          closestDistance = distance;
+        }
+      }
+      if (closest) {
+        assigned.set(structure.id, closest.id);
+        byCupboard.get(closest.id).push(structure);
+      }
+    }
+    return { cupboards, structures, assigned, byCupboard };
+  }
+
+  getUpkeepInfo(buildId) {
+    const cupboard = this.findBuild(buildId);
+    if (!cupboard || deployableKindFor(cupboard) !== 'tool_cupboard') return null;
+    const { byCupboard } = this._upkeepAssignments();
+    const structures = byCupboard.get(cupboard.id) || [];
+    const dailyCosts = upkeepCostsForBuilds(structures);
+    const slots = this.boxes.get(cupboard.id) || [];
+    const stored = Object.fromEntries(UPKEEP_RESOURCE_IDS.map(id => [id, countItem(slots, id)]));
+    const required = UPKEEP_RESOURCE_IDS.filter(id => dailyCosts[id] > 0);
+    const secondsRemaining = required.length
+      ? Math.max(0, Math.floor(Math.min(...required.map(id => stored[id] / dailyCosts[id] * 86_400))))
+      : 86_400;
+    return {
+      status: secondsRemaining > 0 ? 'protected' : 'decaying',
+      secondsRemaining,
+      dailyCosts,
+      stored,
+      structureCount: structures.length,
+      resourceLabels: UPKEEP_RESOURCE_LABELS,
+    };
+  }
+
+  _processUpkeepInterval() {
+    const { cupboards, structures, assigned, byCupboard } = this._upkeepAssignments();
+    const missingByCupboard = new Map();
+    let changed = false;
+
+    for (const cupboard of cupboards) {
+      const slots = this.boxes.get(cupboard.id) || makeSlots(deployableSlotCount(cupboard));
+      if (!this.boxes.has(cupboard.id)) {
+        this.boxes.set(cupboard.id, slots);
+        changed = true;
+      }
+      const dailyCosts = upkeepCostsForBuilds(byCupboard.get(cupboard.id) || []);
+      const missing = new Set();
+      cupboard.upkeepRemainders ||= {};
+      for (const resourceId of UPKEEP_RESOURCE_IDS) {
+        const dailyCost = dailyCosts[resourceId] || 0;
+        if (dailyCost <= 0) continue;
+        const stock = countItem(slots, resourceId);
+        if (stock <= 0) {
+          missing.add(resourceId);
+          cupboard.upkeepRemainders[resourceId] = 0;
+          continue;
+        }
+        const accrued = (Number(cupboard.upkeepRemainders[resourceId]) || 0) + dailyCost / 1440;
+        const due = Math.floor(accrued + 1e-9);
+        if (due <= 0) {
+          cupboard.upkeepRemainders[resourceId] = accrued;
+          changed = true; // fractional upkeep progress must be included in autosaves
+          continue;
+        }
+        const paid = Math.min(stock, due);
+        if (paid > 0) {
+          removeItem(slots, resourceId, paid);
+          changed = true;
+        }
+        if (paid < due) {
+          missing.add(resourceId);
+          cupboard.upkeepRemainders[resourceId] = 0;
+        } else {
+          cupboard.upkeepRemainders[resourceId] = accrued - due;
+        }
+      }
+      missingByCupboard.set(cupboard.id, missing);
+      cupboard.upkeepLastTick = this.now();
+    }
+
+    const destroyed = [];
+    for (const structure of structures) {
+      const cupboardId = assigned.get(structure.id);
+      const missing = cupboardId
+        ? missingByCupboard.get(cupboardId)?.has(upkeepResourceForGrade(structure.grade))
+        : true;
+      if (!missing) continue;
+      const maximum = Number.isFinite(structure.maxHp) && structure.maxHp > 0 ? structure.maxHp : 100;
+      const damage = Math.max(0.01, maximum * UPKEEP_DECAY_FRACTION_PER_MINUTE);
+      const currentHp = Number.isFinite(structure.hp) ? structure.hp : maximum;
+      structure.hp = Math.max(0, Number((currentHp - damage).toFixed(4)));
+      changed = true;
+      if (structure.hp <= 0) destroyed.push(structure);
+    }
+
+    if (destroyed.length) {
+      const ids = new Set(destroyed.map(build => build.id));
+      this.builds = this.builds.filter(build => !ids.has(build.id));
+      for (const build of destroyed) this.broadcast({ t: 'bremove', id: build.id });
+    }
+    if (changed) this.dirty();
+    for (const cupboard of cupboards) this.sendBoxUpdate(cupboard.id);
+  }
+
+  _tickUpkeep(now = this.now()) {
+    const elapsed = now - this.lastUpkeepCheckAt;
+    if (elapsed < UPKEEP_INTERVAL_MS) return;
+    const intervals = Math.floor(elapsed / UPKEEP_INTERVAL_MS);
+    this.lastUpkeepCheckAt += intervals * UPKEEP_INTERVAL_MS;
+    // Catch up elapsed minute ticks after a stalled server without a long loop.
+    for (let tick = 0; tick < Math.min(intervals, 1440); tick++) this._processUpkeepInterval();
+  }
 
   containers(pid, ref) {
     // ref: 'inv' | 'box:<id>' -> { slots, kind, boxId? }
@@ -293,6 +427,7 @@ export class Game {
 
   // тик выживания: голод тратится, голодание режет здоровье, сытость лечит
   tick() {
+    this._tickUpkeep();
     const revivedThisTick = new Set();
     // Удержание помощи проверяется сервером: клиент не может сам завершить подъём.
     for (const [helperPid, action] of this.reviveActions) {
@@ -535,10 +670,20 @@ export class Game {
     if (to.kind === 'box' || from.kind === 'box') {
       const boxId = to.kind === 'box' ? to.boxId : from.boxId;
       const b = this.findBuild(boxId);
-      if (!b) { this.toast(pid, 'Ящик не найден'); return; }
+      const player = this.playerByPid(pid);
+      if (!b) { this.toast(pid, 'Контейнер не найден'); return; }
+      if (!player || player.openContainer !== `box:${boxId}`) {
+        this.toast(pid, 'Сначала откройте контейнер'); return;
+      }
       const c = cellCenter(b.i, b.j);
-      if (this.distTo(pid, c.x, (this.foundationAt(b.i, b.j)?.y ?? 0), c.z) > INTERACT_RANGE + 1.0) {
-        this.toast(pid, 'Слишком далеко от ящика'); return;
+      if (this.distTo(pid, c.x, (this.foundationAt(b.i, b.j)?.y ?? 0), c.z) > DEPLOYABLE_INTERACT_RANGE) {
+        this.toast(pid, 'Подойдите ближе к контейнеру (до 3 м)'); return;
+      }
+      if (to.kind === 'box' && deployableKindFor(b) === 'tool_cupboard') {
+        const incoming = from.slots[fromSlot];
+        if (incoming && !UPKEEP_ALLOWED_RESOURCE_IDS.has(incoming.id)) {
+          this.toast(pid, 'В шкаф можно положить только ресурсы содержания'); return;
+        }
       }
     }
     for (const endpoint of [from, to]) {
@@ -582,8 +727,8 @@ export class Game {
       const build = this.findBuild(from.boxId);
       if (!build) { this.toast(pid, 'Ящик не найден'); return; }
       const center = cellCenter(build.i, build.j);
-      if (this.distTo(pid, center.x, this.foundationAt(build.i, build.j)?.y ?? 0, center.z) > INTERACT_RANGE + 1.0) {
-        this.toast(pid, 'Слишком далеко от ящика'); return;
+      if (this.distTo(pid, center.x, this.foundationAt(build.i, build.j)?.y ?? 0, center.z) > DEPLOYABLE_INTERACT_RANGE) {
+        this.toast(pid, 'Подойдите ближе к контейнеру (до 3 м)'); return;
       }
     } else {
       const corpse = from.corpse;
@@ -611,12 +756,16 @@ export class Game {
     const slots = this.boxes.get(boxId);
     if (!slots) return;
     const build = this.findBuild(boxId);
+    const kind = deployableKindFor(build) || 'large_box';
     const durability = build && Number.isFinite(build.hp) && Number.isFinite(build.maxHp)
       ? { current: build.hp, max: build.maxHp }
       : null;
+    const upkeep = kind === 'tool_cupboard' ? this.getUpkeepInfo(boxId) : null;
     for (const [pid, p] of this.players) {
       if (p.openContainer === `box:${boxId}`) {
-        this.sendTo(pid, { t: 'box', id: boxId, container: 'box', slots, durability });
+        this.sendTo(pid, {
+          t: 'box', id: boxId, container: kind, title: deployableLabel(build), slots, durability, upkeep,
+        });
       }
     }
   }
@@ -890,9 +1039,11 @@ export class Game {
     const build = {
       id: 'b' + this.nextBuildId++, type: item.place, i, j,
       owner: pid, builtAt: this.now(), grade,
-      ...(item.place === 'box'
-        ? { hp: BOX_HP, maxHp: BOX_HP }
-        : Number.isFinite(gradeHp) ? { hp: gradeHp, maxHp: gradeHp } : {}),
+      ...(item.place === 'box' ? {
+        deployableKind: item.deployableKind || 'large_box',
+        hp: BOX_HP,
+        maxHp: BOX_HP,
+      } : Number.isFinite(gradeHp) ? { hp: gradeHp, maxHp: gradeHp } : {}),
     };
     if (wallPiece) {
       build.edge = edge; build.level = level; build.halfLevel = halfLevel;
@@ -936,7 +1087,7 @@ export class Game {
         if (oldFoundation.id !== build.id) this.broadcast({ t: 'bupdate', b: oldFoundation });
       }
     }
-    if (build.type === 'box') this.boxes.set(build.id, makeSlots(BOX_SIZE));
+    if (build.type === 'box') this.boxes.set(build.id, makeSlots(deployableSlotCount(build)));
     this.dirty();
     this.broadcast({ t: 'badd', b: build });
     this.sendTo(pid, { t: 'inv', slots: p.inv });
@@ -1034,7 +1185,7 @@ export class Game {
           if (opened.openContainer === `box:${b.id}`) {
             opened.openBox = null;
             opened.openContainer = null;
-            this.sendTo(otherPid, { t: 'containerGone', id: b.id, kind: 'box' });
+            this.sendTo(otherPid, { t: 'containerGone', id: b.id, kind: deployableKindFor(b) || 'large_box' });
           }
         }
       }
@@ -1062,16 +1213,20 @@ export class Game {
     const p = this.playerByPid(pid);
     if (!p) return;
     const b = this.findBuild(msg.buildId);
-    if (!b || b.type !== 'box') { this.toast(pid, 'Ящик не найден'); return; }
+    if (!b || b.type !== 'box') { this.toast(pid, 'Контейнер не найден'); return; }
     const c = cellCenter(b.i, b.j);
-    if (this.distTo(pid, c.x, 0, c.z) > INTERACT_RANGE + 1.0) { this.toast(pid, 'Слишком далеко от ящика'); return; }
+    if (this.distTo(pid, c.x, 0, c.z) > DEPLOYABLE_INTERACT_RANGE) {
+      this.toast(pid, 'Подойдите ближе к контейнеру (до 3 м)'); return;
+    }
+    const kind = deployableKindFor(b) || 'large_box';
     p.openBox = b.id;
     p.openContainer = `box:${b.id}`;
-    const slots = this.boxes.get(b.id) || makeSlots(BOX_SIZE);
+    const slots = this.boxes.get(b.id) || makeSlots(deployableSlotCount(b));
     this.boxes.set(b.id, slots);
     this.sendTo(pid, {
-      t: 'box', id: b.id, container: 'box', title: 'Ящик', slots,
+      t: 'box', id: b.id, container: kind, title: deployableLabel(b), slots,
       durability: { current: b.hp, max: b.maxHp },
+      upkeep: kind === 'tool_cupboard' ? this.getUpkeepInfo(b.id) : null,
     });
   }
 
@@ -1301,6 +1456,7 @@ export class Game {
       this.builds = data.builds.filter(b => b && typeof b.id === 'string' && typeof b.type === 'string');
       for (const b of this.builds) {
         if (b.type === 'box') {
+          if (!DEPLOYABLES[b.deployableKind]) { b.deployableKind = 'large_box'; migratedBuilds = true; }
           if (!Number.isFinite(b.hp) || b.hp <= 0) { b.hp = BOX_HP; migratedBuilds = true; }
           if (!Number.isFinite(b.maxHp) || b.maxHp <= 0) { b.maxHp = BOX_HP; migratedBuilds = true; }
         }
@@ -1392,14 +1548,26 @@ export class Game {
     }
     this.boxes = new Map();
     if (data.boxes && typeof data.boxes === 'object') {
+      const buildById = new Map(this.builds.map(build => [build.id, build]));
       for (const [id, savedSlots] of Object.entries(data.boxes)) {
         if (!Array.isArray(savedSlots)) continue;
         const slots = cloneSlots(savedSlots);
-        // Старые сохранения содержат 24 ячейки; расширяем контейнер без потери лута.
-        if (slots.length < BOX_SIZE) migratedBoxes = true;
-        while (slots.length < BOX_SIZE) slots.push(null);
+        const targetSize = deployableSlotCount(buildById.get(id) || 'large_box');
+        // Expand older containers to their current capacity without dropping loot.
+        if (slots.length < targetSize) migratedBoxes = true;
+        while (slots.length < targetSize) slots.push(null);
+        // Trim only empty overflow cells; never discard a saved item.
+        if (slots.length > targetSize && !slots.slice(targetSize).some(Boolean)) {
+          slots.length = targetSize;
+          migratedBoxes = true;
+        }
         this.boxes.set(id, slots);
       }
+    }
+    for (const build of this.builds) {
+      if (build.type !== 'box' || this.boxes.has(build.id)) continue;
+      this.boxes.set(build.id, makeSlots(deployableSlotCount(build)));
+      migratedBoxes = true;
     }
     this.corpses = new Map();
     for (const c of (Array.isArray(data.corpses) ? data.corpses : [])) {

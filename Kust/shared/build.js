@@ -1,6 +1,7 @@
 // Геометрия строительства: клетки, рёбра, позиции, коллизии и общие проверки.
 // Клиент рисует призрак по этим же формулам, сервер повторно валидирует их.
 import { heightAt } from './worldgen.js';
+import { DEPLOYABLES, deployableKindFor } from './deployables.js';
 
 export const CELL = 3;                    // сторона клетки, м
 export const FOUNDATION_TOP = 0.12;       // небольшой видимый цоколь над поверхностью
@@ -827,8 +828,13 @@ export function buildAABBs(b, fY, foundations = []) {
   }
   if (b.type === 'box') {
     const t = boxTransform(b.i, b.j, fY);
-    return [{ x0: t.x - BOX_W / 2, x1: t.x + BOX_W / 2, z0: t.z - BOX_D / 2, z1: t.z + BOX_D / 2,
-      y0: t.bottom, y1: t.bottom + BOX_H, kind: 'box' }];
+    const kind = deployableKindFor(b) || 'large_box';
+    const dimensions = DEPLOYABLES[kind].dimensions;
+    return [{
+      x0: t.x - dimensions.width / 2, x1: t.x + dimensions.width / 2,
+      z0: t.z - dimensions.depth / 2, z1: t.z + dimensions.depth / 2,
+      y0: t.bottom, y1: t.bottom + dimensions.height, kind: 'box',
+    }];
   }
   return [];
 }

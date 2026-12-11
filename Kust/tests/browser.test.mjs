@@ -168,6 +168,9 @@ async function offlineSuite() {
   const { browser, page } = await launch({ url: OFFLINE_BASE });
   try {
     await page.waitForSelector('#btn-offline', { timeout: 10000 });
+    // Keep this browser suite deterministic and offline; the deployable loader
+    // has a procedural fallback, while the user assets are tested via GLTFLoader integration.
+    await page.evaluate(() => { window.__KUST_DISABLE_EXTERNAL_DEPLOYABLE_MODELS__ = true; });
     const fullscreenUi = await page.evaluate(async () => {
       const link = document.querySelector('link[rel="manifest"]');
       const manifest = link ? await fetch(link.href).then(r => r.json()).catch(() => null) : null;
@@ -255,17 +258,29 @@ async function offlineSuite() {
       controls.keys.add('KeyW');
       controls.keys.add('ShiftLeft');
     });
-    await sleep(700);
-    const runningBody = await page.evaluate(() => ({
+    let runningBody = await waitEval(page, () => {
+      const K = window.__KUST__;
+      const controls = K.player().controls;
+      controls.keys.add('KeyW');
+      controls.keys.add('ShiftLeft');
+      const body = {
+        ...K.firstPersonState(),
+        playerRunning: K.player().isRunning,
+        sprint: controls.sprint,
+      };
+      return body.animation === 'running' && body.runningActionPlaying && body.playerRunning
+        && body.sprint && body.moveSpeed > 5 ? body : null;
+    }, null, 6000, 120);
+    if (!runningBody) runningBody = await page.evaluate(() => ({
       ...window.__KUST__.firstPersonState(),
       playerRunning: window.__KUST__.player().isRunning,
       sprint: window.__KUST__.player().controls.sprint,
     }));
     await page.evaluate(() => { window.__KUST__.player().controls.keys.clear(); });
-    check(runningBody.animation === 'running' && runningBody.runningActionPlaying
+    check(runningBody?.animation === 'running' && runningBody.runningActionPlaying
       && runningBody.playerRunning && runningBody.sprint && runningBody.moveSpeed > 5,
       `от первого лица проигрывается беговая анимация (${JSON.stringify(runningBody)})`);
-    check(runningBody.anchorError < 0.02, 'анимированная модель остаётся привязана к ногам без левитации');
+    check((runningBody?.anchorError ?? Infinity) < 0.02, 'анимированная модель остаётся привязана к ногам без левитации');
     await page.evaluate(() => { window.__KUST__.player().pitch = -0.05; });
     await sleep(120);
 
@@ -318,7 +333,8 @@ async function offlineSuite() {
       return { kind: rec.kind, visible: rec.mesh.visible, count: a.count, center: [x / a.count, y / a.count, z / a.count] };
     }, tree.id);
     check(!!markBefore && markBefore.kind === 'tree' && markBefore.visible, 'крестик нарисован декалью на стволе');
-    await sleep(400);
+    // Mine cooldown is 700 ms; allow it to expire before asking for a second mark.
+    await sleep(750);
     await page.evaluate(id => window.__KUST__.mine(id), tree.id);
     await sleep(150);
     const markAfter = await page.evaluate((id) => {
@@ -623,7 +639,8 @@ async function offlineSuite() {
       fill: getComputedStyle(document.querySelector('#radial-sectors .radial-sector.selected')).fill,
     }));
     check(triangleSector.selected === 'foundation_triangle' && triangleSector.center.includes('Треугольный')
-      && triangleSector.fill !== 'rgb(238, 232, 220)', 'наведение выделяет выбранный сектор красным и обновляет подпись центра');
+      && triangleSector.fill !== 'rgb(238, 232, 220)',
+      `наведение выделяет выбранный сектор красным и обновляет подпись центра (${JSON.stringify(triangleSector)})`);
     await shot(page, '12a-rust-build-wheel.png');
     await page.evaluate(() => document.querySelector('#radial-wheel .radial-option[data-option="foundation_triangle"]')
       ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
@@ -832,7 +849,13 @@ async function offlineSuite() {
       .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     await sleep(200);
 
-    // --- ящик: сначала скрафтить (25 дерева), потом поставить на фундамент ---
+    // --- большой ящик: скрафтить (50 дерева), потом поставить на фундамент ---
+    await page.evaluate(() => {
+      const K = window.__KUST__;
+      const player = K.game().players.get('me');
+      const wood = player.inv.reduce((sum, slot) => sum + (slot?.id === 'wood' ? slot.count : 0), 0);
+      if (wood < 60) K.give('wood', 60 - wood);
+    });
     await page.evaluate(() => window.__KUST__.craft('r_box'));
     await sleep(300);
     st = await page.evaluate(() => window.__KUST__.state);
@@ -867,6 +890,7 @@ async function offlineSuite() {
       };
       return {
         boxSlots: document.querySelectorAll('#box-grid .slot').length,
+        boxColumns: getComputedStyle(document.getElementById('box-grid')).gridTemplateColumns.split(' ').length,
         wearSlots: document.querySelectorAll('#wear-grid .slot').length,
         mainSlots: document.querySelectorAll('#main-grid .slot').length,
         beltSlots: document.querySelectorAll('#inv-hotbar-grid .slot').length,
@@ -875,8 +899,9 @@ async function offlineSuite() {
         durability: document.getElementById('box-durability-value').textContent,
       };
     });
-    check(lootLayout.boxSlots === 30 && lootLayout.mainSlots === 24 && lootLayout.beltSlots === HOTBAR_SIZE,
-      `панели используют 30 слотов ящика, 24 MAIN и ${HOTBAR_SIZE} BELT`);
+    check(lootLayout.boxSlots === 48 && lootLayout.boxColumns === 8
+      && lootLayout.mainSlots === 24 && lootLayout.beltSlots === HOTBAR_SIZE,
+      `панели используют 48 слотов (8×6) большого ящика, 24 MAIN и ${HOTBAR_SIZE} BELT`);
     check(lootLayout.wearSlots === 7 && lootLayout.avatar
       && lootLayout.box.right < lootLayout.character.left
       && lootLayout.character.right < lootLayout.main.left,
@@ -1132,6 +1157,95 @@ async function offlineSuite() {
       check(false, 'дерево осталось в ящике для теста');
     }
 
+    // --- отдельные контейнеры: 12 слотов у малого ящика и панель Upkeep у шкафа ---
+    const deployableFixture = await page.evaluate(() => {
+      const K = window.__KUST__;
+      const game = K.game();
+      const player = game.players.get('me');
+      const i = Math.floor(player.pos[0] / 3), j = Math.floor(player.pos[2] / 3);
+      const addContainer = (id, deployableKind, size) => {
+        const build = { id, type: 'box', deployableKind, i, j, grade: 'wood', hp: 100, maxHp: 100 };
+        game.builds.push(build);
+        game.boxes.set(id, Array.from({ length: size }, () => null));
+        K.world().addBuild(build, false);
+        return build;
+      };
+      const small = addContainer('__browser-small-box', 'small_box', 12);
+      const cupboard = addContainer('__browser-tool-cupboard', 'tool_cupboard', 24);
+      game.builds.push({
+        id: '__browser-upkeep-wall', type: 'wall', grade: 'wood', i, j, hp: 100, maxHp: 100,
+      });
+      K.openBox(small.id);
+      return { smallId: small.id, cupboardId: cupboard.id };
+    });
+    const smallOpened = await waitEval(page, () => window.__KUST__.state.boxKind === 'small_box');
+    const smallLayout = await page.evaluate(() => ({
+      slots: document.querySelectorAll('#box-grid .slot').length,
+      columns: getComputedStyle(document.getElementById('box-grid')).gridTemplateColumns.split(' ').length,
+      kindClass: document.getElementById('inv-panel').classList.contains('container-small_box'),
+    }));
+    check(!!smallOpened && smallLayout.slots === 12 && smallLayout.columns === 6 && smallLayout.kindClass,
+      `маленький ящик показывает 12 слотов сеткой 6×2 (${JSON.stringify(smallLayout)})`);
+
+    await page.evaluate((id) => {
+      const K = window.__KUST__;
+      const game = K.game();
+      const stock = game.boxes.get(id);
+      const upkeep = game.getUpkeepInfo(id);
+      ['wood', 'stone', 'metal_fragments', 'hq_metal'].forEach((resource, index) => {
+        stock[index] = { id: resource, count: Math.max(100, Math.ceil((upkeep.dailyCosts[resource] || 0) * 2)) };
+      });
+      K.openBox(id);
+      game.sendBoxUpdate(id);
+    }, deployableFixture.cupboardId);
+    const cupboardOpened = await waitEval(page, () => window.__KUST__.state.boxKind === 'tool_cupboard');
+    const upkeepLayout = await page.evaluate(() => ({
+      slots: document.querySelectorAll('#box-grid .slot').length,
+      columns: getComputedStyle(document.getElementById('box-grid')).gridTemplateColumns.split(' ').length,
+      visible: !document.getElementById('tool-cupboard-upkeep').classList.contains('hidden'),
+      resources: document.querySelectorAll('#upkeep-resource-list .upkeep-resource-row').length,
+      status: document.getElementById('upkeep-status').textContent,
+      timer: document.getElementById('upkeep-timer').textContent,
+    }));
+    check(!!cupboardOpened && upkeepLayout.slots === 24 && upkeepLayout.columns === 6
+      && upkeepLayout.visible && upkeepLayout.resources === 4
+      && upkeepLayout.status.includes('ЗАЩИТА АКТИВНА') && !upkeepLayout.timer.includes('00 ч 00 мин 00 с'),
+      `шкаф показывает ресурсы Upkeep и активный таймер (${JSON.stringify(upkeepLayout)})`);
+    const upkeepTimerAfter = await waitEval(page, previous => {
+      const current = document.getElementById('upkeep-timer')?.textContent;
+      return current && current !== previous ? current : null;
+    }, upkeepLayout.timer, 5000, 120);
+    check(!!upkeepTimerAfter, `таймер Upkeep обновляется автоматически (${upkeepLayout.timer} → ${upkeepTimerAfter || 'без изменений'})`);
+    await page.evaluate((id) => {
+      const game = window.__KUST__.game();
+      game.__browserBuildSnapshot = game.builds;
+      game.builds = game.builds.filter(build => build.type === 'box');
+      game.sendBoxUpdate(id);
+    }, deployableFixture.cupboardId);
+    const noUpkeepState = await page.evaluate(() => ({
+      timer: document.getElementById('upkeep-timer').textContent,
+      status: document.getElementById('upkeep-status').textContent,
+    }));
+    check(noUpkeepState.timer === 'НЕТ РАСХОДА' && noUpkeepState.status.includes('ЗАЩИТА АКТИВНА'),
+      `шкаф без обслуживаемых построек показывает активную защиту без расхода (${JSON.stringify(noUpkeepState)})`);
+    await page.evaluate((id) => {
+      const game = window.__KUST__.game();
+      if (game.__browserBuildSnapshot) {
+        game.builds = game.__browserBuildSnapshot;
+        delete game.__browserBuildSnapshot;
+        game.sendBoxUpdate(id);
+      }
+    }, deployableFixture.cupboardId);
+    await page.evaluate((ids) => {
+      const K = window.__KUST__;
+      const game = K.game();
+      game.builds = game.builds.filter(build => !ids.includes(build.id));
+      ids.forEach(id => {
+        game.boxes.delete(id);
+        K.world().removeBuild(id);
+      });
+    }, [deployableFixture.smallId, deployableFixture.cupboardId, '__browser-upkeep-wall']);
+
     // --- нок: ползание, HUD и серверная блокировка действий ---
     if (await page.$eval('#inv-overlay', el => !el.classList.contains('hidden')).catch(() => false)) {
       await tapTouch(page, '#inv-close');
@@ -1282,6 +1396,9 @@ async function onlineSuite() {
   let ctxB = null;
   try {
     const pageA = ctx.page;
+    // Keep the networked browser suite deterministic as well; these tests use
+    // procedural deployable fallbacks and validate the remote character GLBs separately.
+    await pageA.evaluate(() => { window.__KUST_DISABLE_EXTERNAL_DEPLOYABLE_MODELS__ = true; });
     // --- игрок A ---
     await pageA.evaluate(() => localStorage.clear());
     await pageA.evaluate(() => {
@@ -1311,6 +1428,7 @@ async function onlineSuite() {
     // --- игрок B ---
     ctxB = await launch({ url: ONLINE_BASE });
     const pageB = ctxB.page;
+    await pageB.evaluate(() => { window.__KUST_DISABLE_EXTERNAL_DEPLOYABLE_MODELS__ = true; });
     await pageB.evaluate(() => localStorage.clear());
     await pageB.evaluate(() => {
       document.getElementById('inp-name').value = 'Бета';

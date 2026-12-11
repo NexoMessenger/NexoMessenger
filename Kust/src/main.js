@@ -13,6 +13,7 @@ import { Sounds } from './sounds.js';
 import { ViewModel } from './viewmodel.js';
 import { ITEMS } from '../shared/items.js';
 import { countItem } from '../shared/inventory.js';
+import { deployableKindFor, deployableLabel } from '../shared/deployables.js';
 import { heightAt, landscapeAt, ISLAND_RADIUS, BIOMES, islandMaskAt } from '../shared/worldgen.js';
 import { isFoundationType, isDoorType } from '../shared/build.js';
 
@@ -314,7 +315,7 @@ const state = {
   inv: [],
   equipment: null,
   boxId: null,
-  boxKind: 'box',
+  boxKind: 'large_box',
   target: null,          // во что целится
   lastMineSend: 0,
   actionDownAt: 0,
@@ -468,11 +469,12 @@ const ui = new UI({
   buildDemolish(buildId) { state.driver?.send({ t: 'demolish', buildId }); },
   boxClosed() {
     state.boxId = null;
-    state.boxKind = 'box';
+    state.boxKind = 'large_box';
     if (state.driver) state.driver.send({ t: 'containerClose' });
   },
   transferSlot(fromRef, toRef, fromSlot) {
     if (!state.driver || !state.boxId) return;
+    sounds.ui(); // лёгкий сухой щелчок по завершении заливки переноса
     state.driver.send({ t: 'transfer', from: refName(fromRef), to: refName(toRef), fromSlot, toSlot: null });
   },
   lootAll() {
@@ -692,9 +694,9 @@ function attachDriver(drv) {
   state.driver = drv;
   remote.clear();
   state.boxId = null;
-  state.boxKind = 'box';
+  state.boxKind = 'large_box';
   ui.boxId = null;
-  ui.boxKind = 'box';
+  ui.boxKind = 'large_box';
   document.getElementById('box-section').classList.add('hidden');
   if (!player) {
     player = new Player({ camera, controls, world, driver: drv });
@@ -724,7 +726,7 @@ function leaveToMenu() {
   state.driver = null;
   state.playing = false;
   state.boxId = null;
-  state.boxKind = 'box';
+  state.boxKind = 'large_box';
   state.dead = false;
   state.downed = false;
   state.downedUntil = 0;
@@ -736,7 +738,7 @@ function leaveToMenu() {
   ui.hideSleep();
   ui.hideDowned();
   ui.boxId = null;
-  ui.boxKind = 'box';
+  ui.boxKind = 'large_box';
   vm.setHeld(null);
   document.getElementById('box-section').classList.add('hidden');
   ui.closeInv();
@@ -821,17 +823,23 @@ function route(msg) {
       break;
     case 'box':
       state.boxId = msg.id;
-      state.boxKind = msg.container || 'box';
-      ui.setBox(msg.id, msg.slots, state.boxKind, msg.title, msg.durability);
+      state.boxKind = msg.container === 'corpse'
+        ? 'corpse'
+        : deployableKindFor(msg.container) || 'large_box';
+      ui.setBox(msg.id, msg.slots, state.boxKind, msg.title, msg.durability, msg.upkeep);
       break;
-    case 'containerGone':
-      if (state.boxId === msg.id && state.boxKind === msg.kind) {
+    case 'containerGone': {
+      const goneKind = msg.kind === 'corpse' ? 'corpse' : deployableKindFor(msg.kind) || 'large_box';
+      if (state.boxId === msg.id && state.boxKind === goneKind) {
         ui.closeInv();
         state.boxId = null;
-        state.boxKind = 'box';
-        ui.toast(msg.kind === 'corpse' ? 'Труп исчез' : 'Ящик уничтожен', 'bad');
+        state.boxKind = 'large_box';
+        ui.toast(goneKind === 'corpse'
+          ? 'Труп исчез'
+          : `Контейнер «${deployableLabel(goneKind)}» уничтожен`, 'bad');
       }
       break;
+    }
     case 'toast':
       ui.toast(msg.msg, toastType(msg.msg));
       if (/^Создано/.test(msg.msg)) sounds.craft();
@@ -1346,9 +1354,12 @@ setInterval(() => {
 // ---------- подсказки и действие ----------
 const ray = new THREE.Raycaster();
 
-function currentTarget() {
+function currentTargetAtPointer(clientX, clientY) {
   if (!state.playing) return null;
-  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+  const rect = renderer.domElement.getBoundingClientRect();
+  const x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+  const y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+  ray.setFromCamera(new THREE.Vector2(x, y), camera);
   ray.far = 4.8;
   const worldTarget = world.raycastInteract(ray, 4.6);
   const worldDistance = worldTarget ? worldTarget.dist : Infinity;
@@ -1359,6 +1370,10 @@ function currentTarget() {
     if (o) return { kind: 'corpse', id: o.userData.corpseId, name: o.userData.corpseName, dist: hit.distance };
   }
   return worldTarget;
+}
+
+function currentTarget() {
+  return currentTargetAtPointer(window.innerWidth / 2, window.innerHeight / 2);
 }
 
 // игрок под прицелом (для атаки); maxDist — дальность (лук бьёт дальше)
@@ -1409,7 +1424,7 @@ function targetLabel(t, pvp) {
     return 'Удерживай — добыть камень';
   }
   const b = t.build;
-  if (b.type === 'box') return 'Открыть ящик';
+  if (b.type === 'box') return `Открыть: ${deployableLabel(b)}`;
   if (isDoorType(b.type)) return b.open ? 'Закрыть дверь' : 'Открыть дверь';
   if (b.type === 'double_doorframe') return 'Двойной дверной проём';
   if (b.type === 'doorframe') return 'Дверной проём';
@@ -1430,17 +1445,42 @@ function targetLabel(t, pvp) {
   return ITEMS[b.type]?.name || '';
 }
 
-function tryTapInteract() {
-  const t = state.target;
-  if (!t) return;
+function tryTapInteract(target = state.target) {
+  const t = target;
+  if (!t || !state.driver) return;
   if (t.kind === 'corpse') {
     state.driver.send({ t: 'corpseGet', id: t.id });
   } else if (t.kind === 'build' && t.build.type === 'box') {
+    if (Number.isFinite(t.dist) && t.dist > 3) {
+      ui.toast('Подойдите ближе к контейнеру (до 3 м)', 'bad');
+      return;
+    }
     state.driver.send({ t: 'boxGet', buildId: t.build.id });
   } else if (t.kind === 'build' && isDoorType(t.build.type)) {
     state.driver.send({ t: 'door', buildId: t.build.id });
   }
 }
+
+// Desktop click and stationary touchscreen tap directly on a deployed
+// container; the action button and crosshair interaction remain available too.
+const worldTapStart = new Map();
+const worldTapLayer = document.getElementById('touch-layer');
+worldTapLayer.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  worldTapStart.set(event.pointerId, { x: event.clientX, y: event.clientY });
+});
+worldTapLayer.addEventListener('pointerup', (event) => {
+  const start = worldTapStart.get(event.pointerId);
+  worldTapStart.delete(event.pointerId);
+  if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) return;
+  if (!state.playing || state.dead || state.downed || state.sleeping || ui.isInvOpen() || ui.isBuildWheelOpen()) return;
+  const target = currentTargetAtPointer(event.clientX, event.clientY);
+  if (target?.kind === 'build' && target.build.type === 'box' && target.dist <= 3) {
+    state.target = target;
+    tryTapInteract(target);
+  }
+});
+worldTapLayer.addEventListener('pointercancel', (event) => worldTapStart.delete(event.pointerId));
 
 // ---------- игровой цикл ----------
 const clock = new THREE.Clock();

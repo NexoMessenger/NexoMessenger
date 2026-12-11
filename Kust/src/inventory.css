@@ -680,6 +680,48 @@ body.inventory-open #hud {
   background: #48bb2d;
   transition: width .15s ease-out;
 }
+.tool-cupboard-upkeep {
+  margin: 7px 0 9px;
+  padding: 7px 8px;
+  border: 1px solid rgba(179, 190, 179, .2);
+  background: rgba(17, 21, 20, .72);
+}
+.upkeep-status {
+  margin: 0 0 7px;
+  color: #f0a46b;
+  font: 800 clamp(7px, .84vw, 9px)/1.25 sans-serif;
+  letter-spacing: .055em;
+}
+.upkeep-status.protected { color: #78c876; }
+.upkeep-status.decaying { color: #e16d5d; }
+.upkeep-timer-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px;
+  margin-bottom: 6px;
+  color: rgba(218, 224, 215, .72);
+  font: 700 clamp(6px, .74vw, 8px)/1.2 sans-serif;
+  letter-spacing: .045em;
+}
+.upkeep-timer-row strong {
+  color: #e9eee6;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.upkeep-resource-list { display: grid; gap: 3px; }
+.upkeep-resource-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 5px;
+  color: rgba(222, 226, 220, .78);
+  font: 600 clamp(6px, .72vw, 8px)/1.25 sans-serif;
+}
+.upkeep-resource-row.shortage .upkeep-resource-name,
+.upkeep-resource-row.shortage .upkeep-resource-values { color: #ec9a76; }
+.upkeep-resource-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upkeep-resource-values { color: #c8d4c6; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .box-loot-all {
   width: 100%;
   min-height: 30px;
@@ -699,9 +741,13 @@ body.inventory-open #hud {
 .box-loot-all:disabled { opacity: .42; cursor: default; }
 #inv-overlay #inv-panel.with-box #box-grid.slot-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   align-content: start;
   gap: clamp(2px, .42vw, 4px);
+}
+#inv-overlay #inv-panel.container-small_box #box-grid.slot-grid,
+#inv-overlay #inv-panel.container-tool_cupboard #box-grid.slot-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 #inv-overlay #inv-panel.with-box #box-grid .slot { min-height: 0; }
 

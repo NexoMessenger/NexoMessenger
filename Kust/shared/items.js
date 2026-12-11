@@ -1,4 +1,5 @@
 // Предметы и рецепты Kust. Общий модуль для сервера и клиента.
+import { DEPLOYABLES } from './deployables.js';
 
 export const ITEMS = {
   wood:        { id: 'wood',        name: 'Дерево',       stack: 1000, color: '#8a5a2b' },
@@ -43,7 +44,9 @@ export const ITEMS = {
   door_double_iron: { id: 'door_double_iron', name: 'Железная двойная дверь', stack: 20, color: '#78858c', place: 'door_double_iron' },
   stairs_l:    { id: 'stairs_l',    name: 'Лестница Г-образная', stack: 20, color: '#8e704e', place: 'stairs_l' },
   stairs_u:    { id: 'stairs_u',    name: 'Лестница П-образная', stack: 20, color: '#8e704e', place: 'stairs_u' },
-  box:         { id: 'box',         name: 'Ящик',         stack: 10,   color: '#9a7a4a', place: 'box' },
+  box:         { id: 'box',         name: 'Большой деревянный ящик', stack: 10, color: '#9a7a4a', place: 'box', deployableKind: 'large_box' },
+  small_box:   { id: 'small_box',   name: 'Маленький деревянный ящик', stack: 10, color: '#9a7a4a', place: 'box', deployableKind: 'small_box' },
+  tool_cupboard: { id: 'tool_cupboard', name: 'Шкаф с инструментами', stack: 1, color: '#77858a', place: 'box', deployableKind: 'tool_cupboard' },
 };
 
 // Стартовый набор выдаётся серверной логикой ровно один раз на персонажа.
@@ -87,11 +90,15 @@ export const RECIPES = [
   { id: 'r_door_double_iron', out: { id: 'door_double_iron', count: 1 }, cost: [{ id: 'wood', count: 30 }, { id: 'metal_fragments', count: 200 }] },
   { id: 'r_stairs_l', out: { id: 'stairs_l', count: 1 }, cost: [{ id: 'wood', count: 35 }] },
   { id: 'r_stairs_u', out: { id: 'stairs_u', count: 1 }, cost: [{ id: 'wood', count: 45 }] },
-  { id: 'r_box',         out: { id: 'box', count: 1 }, cost: [{ id: 'wood', count: 25 }] },
+  { id: 'r_box',         out: { id: 'box', count: 1 }, cost: [{ id: 'wood', count: 50 }] },
+  { id: 'r_small_box',   out: { id: 'small_box', count: 1 }, cost: [{ id: 'wood', count: 25 }] },
+  { id: 'r_tool_cupboard', out: { id: 'tool_cupboard', count: 1 }, cost: [{ id: 'wood', count: 500 }, { id: 'metal_fragments', count: 50 }] },
 ];
 
 export const INV_SIZE = 30;      // 24 слота рюкзака + 6 слотов пояса
-export const BOX_SIZE = 30;      // слотов ящика
+export const BOX_SIZE = DEPLOYABLES.large_box.slots;
+export const SMALL_BOX_SIZE = DEPLOYABLES.small_box.slots;
+export const TOOL_CUPBOARD_SIZE = DEPLOYABLES.tool_cupboard.slots;
 export const HOTBAR_SIZE = 6;    // первые слоты = хотбар
 
 export function itemName(id) { return ITEMS[id] ? ITEMS[id].name : id; }

@@ -705,6 +705,34 @@ function boxItemModel() {
   return addHeldArm(g, [0, -.15, .02]);
 }
 
+function smallBoxItemModel() {
+  const g = new THREE.Group();
+  addBox(g, MAT.plankDark, [.26, .17, .22], [0, -.01, 0]);
+  for (const x of [-.09, 0, .09]) {
+    addBox(g, MAT.plank, [.065, .15, .2], [x, -.01, .025]);
+  }
+  for (const x of [-.135, .135]) {
+    addBox(g, MAT.woodDark, [.035, .19, .24], [x, -.005, 0]);
+  }
+  addBox(g, MAT.woodDark, [.29, .035, .25], [0, .095, 0]);
+  for (const z of [-.08, 0, .08]) addBox(g, MAT.plank, [.27, .018, .055], [0, .12, z]);
+  addBox(g, MAT.steel, [.045, .055, .018], [0, .055, .123]);
+  return addHeldArm(g, [0, -.14, .02]);
+}
+
+function toolCupboardItemModel() {
+  const g = new THREE.Group();
+  addBox(g, MAT.steelDark, [.24, .42, .18], [0, 0, 0]);
+  addBox(g, MAT.gunDark, [.21, .35, .025], [0, -.005, .102]);
+  addBox(g, MAT.hqMetal, [.125, .05, .018], [0, .105, .122]);
+  addBox(g, MAT.brass, [.025, .085, .025], [.078, -.025, .126]);
+  for (const y of [-.12, -.06, 0, .055]) {
+    addBox(g, MAT.steel, [.12, .009, .008], [-.025, y, .119]);
+  }
+  addBox(g, MAT.steelDark, [.28, .045, .2], [0, -.23, 0]);
+  return addHeldArm(g, [0, -.17, .02]);
+}
+
 function foundationStepsModel() {
   const g = new THREE.Group();
   for (let index = 0; index < 4; index++) {
@@ -893,6 +921,8 @@ const MODELS = {
   stairs_l: () => stairItemModel(false),
   stairs_u: () => stairItemModel(true),
   box: boxItemModel,
+  small_box: smallBoxItemModel,
+  tool_cupboard: toolCupboardItemModel,
 };
 
 export const ITEM_MODEL_IDS = Object.freeze(Object.keys(MODELS));

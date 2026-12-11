@@ -43,6 +43,7 @@ export async function launch({ width = 900, height = 420, url } = {}) {
 }
 
 export async function shot(page, name) {
+  if (process.env.SKIP_BROWSER_SHOTS === '1') return null;
   const dir = path.join(ROOT, 'tests', 'screenshots');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, name);

@@ -105,11 +105,16 @@
         </header>
         <div id="box-section" class="hidden" aria-label="Контейнер">
           <div class="panel-title"><span id="box-title">Ящик</span> <button id="box-close" class="x-btn" type="button" aria-label="Закрыть ящик">×</button></div>
-          <div id="box-durability" class="box-durability" role="img" aria-label="Прочность ящика">
+          <div id="box-durability" class="box-durability" role="img" aria-label="Прочность контейнера">
             <div class="box-durability-caption"><span>ПРОЧНОСТЬ</span><span id="box-durability-value">—</span></div>
             <div class="box-durability-meter"><span id="box-durability-fill"></span></div>
           </div>
-          <button id="box-loot-all" class="box-loot-all" type="button">Loot All</button>
+          <section id="tool-cupboard-upkeep" class="tool-cupboard-upkeep hidden" aria-label="Содержание базы">
+            <div id="upkeep-status" class="upkeep-status decaying" aria-live="polite">БАЗА ГНИЁТ! НЕОБХОДИМЫ РЕСУРСЫ</div>
+            <div class="upkeep-timer-row"><span>ВРЕМЯ ЗАЩИТЫ</span><strong id="upkeep-timer">00 ЧАС 00 МИН</strong></div>
+            <div id="upkeep-resource-list" class="upkeep-resource-list"></div>
+          </section>
+          <button id="box-loot-all" class="box-loot-all" type="button">ЗАБРАТЬ ВСЁ</button>
           <div id="box-grid" class="slot-grid" aria-label="Слоты контейнера"></div>
         </div>
         <div id="inv-section">

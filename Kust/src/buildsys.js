@@ -113,13 +113,18 @@ export class BuildSystem {
     if (!type) return;
     const foundation = type === 'floorframe' && context?.foundationId
       ? this.world.builds.find(b => b.id === context.foundationId && isFoundationType(b.type)) : null;
-    const shapeKey = `${type}:${foundation?.type === 'foundation_triangle' ? 'triangle' : 'square'}`;
+    const shapeKey = `${type}:${foundation?.type === 'foundation_triangle' ? 'triangle' : 'square'}:${ITEMS[this.itemId]?.deployableKind || ''}`;
     if (this.ghost && this._ghostShapeKey === shapeKey) return;
     this._clearGhost();
     const data = type === 'floorframe' && foundation
       ? { ...context, foundationId: foundation.id }
-      : { i: 0, j: 0, edge: 0, level: 0 };
-    const mesh = this.world.makeBuildMesh({ ...data, type, grade: 'twig', y: 0, id: 'ghost' });
+      : type === 'box' && context
+        ? { ...context }
+        : { i: 0, j: 0, edge: 0, level: 0 };
+    const mesh = this.world.makeBuildMesh({
+      ...data, type, deployableKind: ITEMS[this.itemId]?.deployableKind,
+      grade: 'twig', y: 0, id: 'ghost',
+    });
     if (!mesh) return;
     mesh.traverse(o => {
       if (o.isMesh) { o.material = this._matOk; o.castShadow = false; o.receiveShadow = false; }
