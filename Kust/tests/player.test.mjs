@@ -76,6 +76,41 @@ test('игрок шаг за шагом поднимается по реальн
   assert.equal(player.grounded, true);
 });
 
+test('игрок перепрыгивает рудный камень и может приземлиться на его верх', () => {
+  const rock = { x: 0, z: 0, r: 1.0, top: 1.15, topRadius: 0.7, kind: 'rock', id: 'r1' };
+  const world = {
+    props: { spawn: { x: 0, y: 0, z: 0 } },
+    heightAt: () => 0,
+    getCircles: () => [rock],
+    getAABBs: () => [],
+    groundStructures: () => [],
+  };
+  let jump = false;
+  const controls = {
+    consumeLook: () => ({ dx: 0, dy: 0 }),
+    getMove: () => ({ x: 0, y: 1 }),
+    takeJump: () => { const pressed = jump; jump = false; return pressed; },
+    sprint: false,
+  };
+  const player = new Player({
+    camera: { position: new THREE.Vector3(), rotation: new THREE.Euler() },
+    controls, world, driver: { send() {} },
+  });
+  player.setPose([0, 0, -1.55], [Math.PI, 0]);
+  player.grounded = true;
+  jump = true;
+  for (let frame = 0; frame < 60; frame++) player.update(1 / 60);
+  assert.ok(player.pos.z > 1.5, `игрок перелетает камень (z=${player.pos.z.toFixed(2)})`);
+
+  player.setPose([0, 1.8, 0], [0, 0]);
+  player.vy = -1;
+  assert.equal(player._groundY(0, 0, 1.8), rock.top, 'верх глыбы служит площадкой при спуске');
+  player.pos.y = 0;
+  assert.equal(player._blocked(0, 0), true, 'камень продолжает блокировать путь снизу');
+  player.pos.y = rock.top;
+  assert.equal(player._blocked(0, 0), false, 'сверху камня можно пройти дальше');
+});
+
 test('игрок проходит с квадратного фундамента на треугольный через открытую дверь', () => {
   const square = { id: 'sq', type: 'foundation', i: 0, j: 0, y: 0 };
   const attachment = triangleFoundationAttachment(1, 0, [square], { x: 4.5, z: 1.5 });
