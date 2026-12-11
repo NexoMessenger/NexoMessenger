@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../server/game.js';
 import { makeSlots, addItem, countItem, slotTransfer, transferAll } from '../shared/inventory.js';
-import { INV_SIZE, BOX_SIZE, RECIPES, ITEMS } from '../shared/items.js';
+import { INV_SIZE, BOX_SIZE, SMALL_BOX_SIZE, TOOL_CUPBOARD_SIZE, RECIPES, ITEMS } from '../shared/items.js';
+import { DEPLOYABLES, upkeepCostsForBuilds } from '../shared/deployables.js';
 import { SEED, ISLAND_RADIUS, findSpawn, heightAt } from '../shared/worldgen.js';
 import {
   cellCenter, wallKey, wallTransform, buildAABB, buildAABBs, buildRampSurface, normalizeWallPlacement,
@@ -99,7 +100,7 @@ test('старый 24-слотовый инвентарь расширяется
   assert.deepEqual(player.inv.slice(24), Array(6).fill(null));
 });
 
-test('старый 24-слотовый ящик расширяется до 30 слотов с сохранением лута и прочности', () => {
+test('старый 24-слотовый ящик расширяется до 48 слотов с сохранением лута и прочности', () => {
   const { game } = makeGame();
   const oldBoxSlots = makeSlots(24);
   oldBoxSlots[23] = { id: 'wood', count: 321 };
@@ -111,9 +112,90 @@ test('старый 24-слотовый ящик расширяется до 30 �
   }), true);
   assert.equal(game.boxes.get('b1').length, BOX_SIZE);
   assert.deepEqual(game.boxes.get('b1')[23], { id: 'wood', count: 321 });
-  assert.deepEqual(game.boxes.get('b1').slice(24), Array(6).fill(null));
+  assert.deepEqual(game.boxes.get('b1').slice(24), Array(BOX_SIZE - 24).fill(null));
   assert.deepEqual({ hp: game.findBuild('b1').hp, maxHp: game.findBuild('b1').maxHp }, { hp: 100, maxHp: 100 });
   assert.equal(game.takeDirty(), true, 'миграция сохранится в следующий autosave');
+});
+
+test('миграция и создание контейнеров используют ёмкость конкретного типа', () => {
+  const { game } = makeGame();
+  const oldLargeSlots = makeSlots(24);
+  oldLargeSlots[23] = { id: 'wood', count: 321 };
+  const smallSlots = makeSlots(SMALL_BOX_SIZE);
+  smallSlots[11] = { id: 'stone', count: 12 };
+  assert.equal(game.load({
+    version: 1,
+    seed: SEED,
+    builds: [
+      { id: 'large', type: 'box', i: 1, j: 1 },
+      { id: 'small', type: 'box', deployableKind: 'small_box', i: 2, j: 1 },
+      { id: 'cupboard', type: 'box', deployableKind: 'tool_cupboard', i: 3, j: 1 },
+    ],
+    boxes: { large: oldLargeSlots, small: smallSlots },
+  }), true);
+  assert.equal(game.boxes.get('large').length, BOX_SIZE);
+  assert.equal(game.boxes.get('small').length, SMALL_BOX_SIZE);
+  assert.equal(game.boxes.get('cupboard').length, TOOL_CUPBOARD_SIZE, 'шкаф без прежнего массива получает 24 слота');
+  assert.deepEqual(game.boxes.get('large')[23], { id: 'wood', count: 321 });
+  assert.deepEqual(game.boxes.get('small')[11], { id: 'stone', count: 12 });
+  assert.ok(DEPLOYABLES.small_box && DEPLOYABLES.tool_cupboard);
+  assert.equal(game.takeDirty(), true, 'инициализация пропущенного хранилища сохраняется');
+});
+
+test('суточная норма Upkeep линейно суммируется и сохраняет дробные значения', () => {
+  const builds = [];
+  for (let index = 0; index < 100; index++) {
+    builds.push({ type: 'wall', grade: 'wood' });
+    builds.push({ type: 'wall', grade: 'stone' });
+    builds.push({ type: 'wall', grade: 'metal' });
+    builds.push({ type: 'wall', grade: 'hqm' });
+  }
+  assert.deepEqual(upkeepCostsForBuilds(builds), {
+    wood: 1500, stone: 2400, metal_fragments: 450, hq_metal: 15,
+  });
+  assert.equal(upkeepCostsForBuilds([{ type: 'wall', grade: 'metal' }]).metal_fragments, 4.5);
+  assert.equal(upkeepCostsForBuilds([{ type: 'wall', grade: 'hqm' }]).hq_metal, 0.15);
+  assert.deepEqual(upkeepCostsForBuilds([{ type: 'box', deployableKind: 'large_box', grade: 'wood' }]), {
+    wood: 0, stone: 0, metal_fragments: 0, hq_metal: 0,
+  });
+});
+
+test('шкаф списывает накопленную минутную долю и запускает гниение при нехватке ресурса', () => {
+  const { game } = makeGame();
+  const cupboard = { id: 'cupboard', type: 'box', deployableKind: 'tool_cupboard', i: 10, j: 10 };
+  const woodenWall = { id: 'wood-wall', type: 'wall', grade: 'wood', i: 10, j: 10, hp: 100, maxHp: 100 };
+  game.builds.push(cupboard, woodenWall);
+  game.boxes.set(cupboard.id, makeSlots(TOOL_CUPBOARD_SIZE));
+  const stored = game.boxes.get(cupboard.id);
+  addItem(stored, 'wood', 1);
+
+  const info = game.getUpkeepInfo(cupboard.id);
+  assert.equal(info.status, 'protected');
+  assert.equal(info.dailyCosts.wood, 15);
+  assert.equal(info.secondsRemaining, 5760, 'одна древесина покрывает 1/15 суток нормы');
+  for (let minute = 0; minute < 96; minute++) game._processUpkeepInterval();
+  assert.equal(countItem(stored, 'wood'), 0, 'за 96 минут списана одна древесина');
+  assert.equal(woodenWall.hp, 100, 'оплаченный последний интервал ещё не наносит урон');
+  assert.equal(game.getUpkeepInfo(cupboard.id).status, 'decaying');
+  game._processUpkeepInterval();
+  assert.equal(woodenWall.hp, 99, 'после нехватки снимается 1% максимального HP в минуту');
+});
+
+test('без нормы шкафа или нужного материала постройки гниют, неподдержанные шкафом тоже', () => {
+  const { game } = makeGame();
+  const cupboard = { id: 'cupboard', type: 'box', deployableKind: 'tool_cupboard', i: 10, j: 10 };
+  const structures = [
+    { id: 'wood', type: 'wall', grade: 'wood', i: 10, j: 10, hp: 100, maxHp: 100 },
+    { id: 'stone', type: 'wall', grade: 'stone', i: 11, j: 10, hp: 200, maxHp: 200 },
+    { id: 'metal', type: 'wall', grade: 'metal', i: 10, j: 11, hp: 100, maxHp: 100 },
+    { id: 'hqm', type: 'wall', grade: 'hqm', i: 9, j: 10, hp: 2000, maxHp: 2000 },
+    { id: 'outside', type: 'wall', grade: 'wood', i: 40, j: 40, hp: 100, maxHp: 100 },
+  ];
+  game.builds.push(cupboard, ...structures);
+  game._processUpkeepInterval();
+  assert.equal(game.boxes.get(cupboard.id).length, TOOL_CUPBOARD_SIZE, 'пустое хранилище создаётся безопасно');
+  assert.deepEqual(structures.map(build => build.hp), [99, 198, 99, 1980, 99]);
+  assert.equal(game.getUpkeepInfo(cupboard.id).status, 'decaying');
 });
 
 test('добыча: удары дают дерево, объект исчезает на нуле', () => {
@@ -315,6 +397,27 @@ test('строительство: фундамент → стена → проё
   assert.equal(broadcasts.filter(b => b.msg.t === 'badd').length, 7);
 });
 
+test('большой ящик, маленький ящик и шкаф создаются с собственными хранилищами', () => {
+  const { game, invOf } = makeGame();
+  game.addPlayer('p1', 'Строитель');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  for (let offset = 0; offset < 3; offset++) {
+    game.builds.push({ id: `foundation-${offset}`, type: 'foundation', i: i + offset, j, y: 0 });
+  }
+  addItem(invOf('p1'), 'box', 1);
+  addItem(invOf('p1'), 'small_box', 1);
+  addItem(invOf('p1'), 'tool_cupboard', 1);
+
+  game.handle('p1', { t: 'place', item: 'box', i, j });
+  game.handle('p1', { t: 'place', item: 'small_box', i: i + 1, j });
+  game.handle('p1', { t: 'place', item: 'tool_cupboard', i: i + 2, j });
+  const boxes = game.builds.filter(build => build.type === 'box');
+  assert.deepEqual(boxes.map(build => build.deployableKind), ['large_box', 'small_box', 'tool_cupboard']);
+  assert.deepEqual(boxes.map(build => game.boxes.get(build.id).length), [BOX_SIZE, SMALL_BOX_SIZE, TOOL_CUPBOARD_SIZE]);
+});
+
 test('треугольный фундамент: установка, треугольная коллизия, стены по 60° и каскадный снос', () => {
   const { game, invOf } = makeGame();
   const player = game.addPlayer('p1', 'Строитель');
@@ -400,12 +503,18 @@ test('треугольный фундамент стыкуется с квадр
   assert.equal(countItem(invOf('p1'), 'box'), 0);
 });
 
-test('рецепты: киянка делается только из дерева, ящик остаётся отдельным крафтом', () => {
+test('рецепты: большие/маленькие ящики и шкаф содержания имеют отдельные рецепты', () => {
   const sledge = RECIPES.find(recipe => recipe.id === 'r_sledge');
   const box = RECIPES.find(recipe => recipe.id === 'r_box');
+  const smallBox = RECIPES.find(recipe => recipe.id === 'r_small_box');
+  const cupboard = RECIPES.find(recipe => recipe.id === 'r_tool_cupboard');
   assert.deepEqual(sledge?.cost, [{ id: 'wood', count: 10 }]);
-  assert.equal(box?.out.id, 'box');
-  assert.ok(box.cost.some(cost => cost.id === 'wood'));
+  assert.deepEqual(box?.out, { id: 'box', count: 1 });
+  assert.deepEqual(box?.cost, [{ id: 'wood', count: 50 }]);
+  assert.deepEqual(smallBox?.out, { id: 'small_box', count: 1 });
+  assert.deepEqual(smallBox?.cost, [{ id: 'wood', count: 25 }]);
+  assert.deepEqual(cupboard?.out, { id: 'tool_cupboard', count: 1 });
+  assert.deepEqual(cupboard?.cost, [{ id: 'wood', count: 500 }, { id: 'metal_fragments', count: 50 }]);
 });
 
 test('строительство: слишком далеко — отказ', () => {
@@ -589,7 +698,7 @@ test('снос ящика закрывает контейнер всем отк�
   assert.equal(viewer.openBox, null);
   assert.equal(game.boxes.has(box.id), false);
   assert.ok(sent.some(x => x.pid === 'p2' && x.msg.t === 'containerGone'
-    && x.msg.id === box.id && x.msg.kind === 'box'));
+    && x.msg.id === box.id && x.msg.kind === 'large_box'));
 });
 
 test('перенос: инвентарь → ящик и обратно, оставшееся место, ошибки не теряют предметы', () => {
@@ -632,6 +741,46 @@ test('перенос: инвентарь → ящик и обратно, ост�
   assert.equal(lastToast('p1'), 'Нет места');
   assert.equal(countItem(invOf('p1'), 'wood'), 35, 'дерево осталось в инвентаре');
   assert.equal(countItem(game.boxes.get(box.id), 'wood'), 0, 'ничего не задублировалось');
+});
+
+test('шкаф принимает только ресурсы Upkeep, а открытие и перенос ограничены тремя метрами', () => {
+  const { game, sent, invOf, lastToast } = makeGame();
+  const player = game.addPlayer('p1', 'Строитель');
+  const cupboard = { id: 'cupboard', type: 'box', deployableKind: 'tool_cupboard', i: 10, j: 10, hp: 100, maxHp: 100 };
+  game.builds.push(cupboard);
+  game.boxes.set(cupboard.id, makeSlots(TOOL_CUPBOARD_SIZE));
+  const center = cellCenter(cupboard.i, cupboard.j);
+  player.pos = [center.x, 0, center.z];
+  addItem(player.inv, 'sulfur_ore', 1);
+  addItem(player.inv, 'wood', 1);
+
+  game.handle('p1', { t: 'boxGet', buildId: cupboard.id });
+  assert.equal(player.openContainer, `box:${cupboard.id}`);
+  const opened = sent.find(entry => entry.pid === 'p1' && entry.msg.t === 'box');
+  assert.equal(opened.msg.container, 'tool_cupboard');
+  assert.equal(opened.msg.slots.length, TOOL_CUPBOARD_SIZE);
+  assert.equal(opened.msg.upkeep.status, 'protected');
+
+  const sulfurSlot = player.inv.findIndex(slot => slot?.id === 'sulfur_ore');
+  game.handle('p1', { t: 'transfer', from: 'inv', to: `box:${cupboard.id}`, fromSlot: sulfurSlot });
+  assert.equal(lastToast('p1'), 'В шкаф можно положить только ресурсы содержания');
+  assert.equal(countItem(player.inv, 'sulfur_ore'), 1);
+  assert.equal(countItem(game.boxes.get(cupboard.id), 'sulfur_ore'), 0);
+
+  const woodSlot = player.inv.findIndex(slot => slot?.id === 'wood');
+  player.pos = [center.x + 3.01, 0, center.z];
+  game.handle('p1', { t: 'transfer', from: 'inv', to: `box:${cupboard.id}`, fromSlot: woodSlot });
+  assert.equal(lastToast('p1'), 'Подойдите ближе к контейнеру (до 3 м)');
+  assert.equal(countItem(player.inv, 'wood'), 1);
+
+  player.pos = [center.x, 0, center.z];
+  game.handle('p1', { t: 'transfer', from: 'inv', to: `box:${cupboard.id}`, fromSlot: woodSlot });
+  assert.equal(countItem(game.boxes.get(cupboard.id), 'wood'), 1);
+  game.handle('p1', { t: 'containerClose' });
+  player.pos = [center.x + 3.01, 0, center.z];
+  game.handle('p1', { t: 'boxGet', buildId: cupboard.id });
+  assert.equal(player.openContainer, null, 'с расстояния больше 3 м сессию контейнера открыть нельзя');
+  assert.equal(lastToast('p1'), 'Подойдите ближе к контейнеру (до 3 м)');
 });
 
 test('Loot All работает только для открытого контейнера и уважает ёмкость инвентаря', () => {

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { ITEMS, RECIPES, HOTBAR_SIZE } from '../shared/items.js';
 import { countItem } from '../shared/inventory.js';
+import { DEPLOYABLES, deployableKindFor, UPKEEP_RESOURCE_IDS, UPKEEP_RESOURCE_LABELS } from '../shared/deployables.js';
 import { BUILD_GRADES, buildGradeIndex, buildGradeOptions, FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT } from '../shared/build.js';
 import { createPlayerModel, disposeObjectTree } from './remote.js';
 import { loadCharacterPreview, normalizeAppearance } from './character-models.js';
@@ -72,8 +73,11 @@ export class UI {
     this.inv = [];
     this.box = null;
     this.boxId = null;
-    this.boxKind = 'box';
+    this.boxKind = 'large_box';
     this.boxDurability = null;
+    this.boxUpkeep = null;
+    this.upkeepDeadlineMs = null;
+    this.upkeepTimer = null;
     this.downedUntil = 0;
     this.queue = [];
     this.processing = false;
@@ -852,12 +856,17 @@ export class UI {
     this.invOverlay.classList.add('hidden');
     document.body.classList.remove('inventory-open');
     this.cancelAllTransfers();
-    this.$('inv-panel').classList.remove('with-box', 'container-box', 'container-corpse');
-    if (this.boxId) {
-      const id = this.boxId, kind = this.boxKind;
-      this.boxId = null; this.boxKind = 'box'; this.box = null; this.boxDurability = null;
-      this.$('box-section').classList.add('hidden'); this.api.boxClosed(id, kind);
-    }
+    this.$('inv-panel').classList.remove('with-box', 'container-box', 'container-corpse', 'container-large_box', 'container-small_box', 'container-tool_cupboard');
+    this._stopUpkeepTimer();
+    const id = this.boxId, kind = this.boxKind;
+    this.boxId = null;
+    this.boxKind = 'large_box';
+    this.box = null;
+    this.boxDurability = null;
+    this.boxUpkeep = null;
+    this.$('box-section').classList.add('hidden');
+    this.$('tool-cupboard-upkeep')?.classList.add('hidden');
+    if (id) this.api.boxClosed(id, kind);
   }
   isInvOpen() { return !this.invOverlay.classList.contains('hidden'); }
 
@@ -879,20 +888,92 @@ export class UI {
     if (!this.$('craft-section').classList.contains('hidden')) this.renderCraft();
   }
 
-  setBox(id, slots, kind = 'box', title = 'Ящик', durability = null) {
+  setBox(id, slots, kind = 'large_box', title = 'Контейнер', durability = null, upkeep = null) {
     if (this.boxId !== null && this.boxId !== id) this.cancelAllTransfers();
+    const resolvedKind = kind === 'corpse' ? 'corpse' : deployableKindFor(kind) || 'large_box';
     this.boxId = id;
-    this.boxKind = kind;
-    this.box = slots;
-    this.boxDurability = kind === 'box' ? durability : null;
-    this.$('box-title').textContent = title || (kind === 'corpse' ? 'Труп' : 'Ящик');
+    this.boxKind = resolvedKind;
+    this.box = Array.isArray(slots) ? slots : [];
+    this.boxDurability = resolvedKind === 'corpse' ? null : durability;
+    this.boxUpkeep = resolvedKind === 'tool_cupboard' ? upkeep : null;
+    this.$('box-title').textContent = title || (resolvedKind === 'corpse' ? 'Труп' : DEPLOYABLES[resolvedKind].label);
+    this.$('box-section').dataset.kind = resolvedKind;
     this.$('box-section').classList.remove('hidden');
     const panel = this.$('inv-panel');
     panel.classList.add('with-box');
-    panel.classList.toggle('container-box', kind === 'box');
-    panel.classList.toggle('container-corpse', kind === 'corpse');
+    panel.classList.toggle('container-box', resolvedKind !== 'corpse');
+    panel.classList.toggle('container-corpse', resolvedKind === 'corpse');
+    panel.classList.toggle('container-large_box', resolvedKind === 'large_box');
+    panel.classList.toggle('container-small_box', resolvedKind === 'small_box');
+    panel.classList.toggle('container-tool_cupboard', resolvedKind === 'tool_cupboard');
+    this._renderUpkeep(true);
     if (!this.isInvOpen()) { this.openInv(); this.renderBox(); }
     else { this.renderBox(); this.renderInv(); }
+  }
+
+  _stopUpkeepTimer() {
+    if (this.upkeepTimer !== null) clearInterval(this.upkeepTimer);
+    this.upkeepTimer = null;
+    this.upkeepDeadlineMs = null;
+  }
+
+  _formatUpkeepTime(seconds) {
+    const remaining = Math.max(0, Math.floor(Number(seconds) || 0));
+    const days = Math.floor(remaining / 86400);
+    const hours = Math.floor((remaining % 86400) / 3600);
+    const minutes = Math.floor((remaining % 3600) / 60);
+    const secs = remaining % 60;
+    if (days) return `${days} д ${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    return `${String(hours).padStart(2, '0')} ч ${String(minutes).padStart(2, '0')} мин ${String(secs).padStart(2, '0')} с`;
+  }
+
+  _renderUpkeep(resetTimer = false) {
+    const panel = this.$('tool-cupboard-upkeep');
+    if (!panel) return;
+    const upkeep = this.boxUpkeep;
+    if (this.boxKind !== 'tool_cupboard' || !upkeep || typeof upkeep !== 'object') {
+      panel.classList.add('hidden');
+      this._stopUpkeepTimer();
+      return;
+    }
+    panel.classList.remove('hidden');
+    if (resetTimer || this.upkeepDeadlineMs === null) {
+      const duration = Math.max(0, Number(upkeep.secondsRemaining) || 0);
+      this.upkeepDeadlineMs = Date.now() + duration * 1000;
+      if (this.upkeepTimer !== null) clearInterval(this.upkeepTimer);
+      this.upkeepTimer = setInterval(() => this._renderUpkeep(), 1000);
+    }
+    const remaining = Math.max(0, Math.ceil((this.upkeepDeadlineMs - Date.now()) / 1000));
+    const requiresResources = UPKEEP_RESOURCE_IDS.some(id => Number(upkeep.dailyCosts?.[id]) > 0);
+    const protectedNow = !requiresResources || upkeep.status === 'protected' && remaining > 0;
+    const status = this.$('upkeep-status');
+    status.classList.toggle('protected', protectedNow);
+    status.classList.toggle('decaying', !protectedNow);
+    status.textContent = protectedNow
+      ? `ЗАЩИТА АКТИВНА · ${Number(upkeep.structureCount) || 0} ЭЛЕМЕНТОВ`
+      : 'БАЗА ГНИЁТ · НЕ ХВАТАЕТ РЕСУРСОВ';
+    this.$('upkeep-timer').textContent = requiresResources ? this._formatUpkeepTime(remaining) : 'НЕТ РАСХОДА';
+
+    const list = this.$('upkeep-resource-list');
+    list.replaceChildren();
+    const number = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+    const dailyNumber = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+    for (const id of UPKEEP_RESOURCE_IDS) {
+      const row = document.createElement('div');
+      row.className = 'upkeep-resource-row';
+      const label = document.createElement('span');
+      label.className = 'upkeep-resource-name';
+      label.textContent = upkeep.resourceLabels?.[id] || UPKEEP_RESOURCE_LABELS[id];
+      const values = document.createElement('span');
+      values.className = 'upkeep-resource-values';
+      const stored = Math.max(0, Number(upkeep.stored?.[id]) || 0);
+      const daily = Math.max(0, Number(upkeep.dailyCosts?.[id]) || 0);
+      values.textContent = `${number.format(stored)} · ${dailyNumber.format(daily)}/сутки`;
+      values.title = `${number.format(stored)} в шкафу; расход ${dailyNumber.format(daily)} в сутки`;
+      row.classList.toggle('shortage', daily > 0 && stored <= 0);
+      row.append(label, values);
+      list.appendChild(row);
+    }
   }
 
   _container(ref) { return ref === 'box' ? this.box : this.inv; }
@@ -909,10 +990,10 @@ export class UI {
     const max = Number(durability?.max);
     const durabilityValue = this.$('box-durability-value');
     const durabilityFill = this.$('box-durability-fill');
-    if (this.boxKind === 'box' && Number.isFinite(current) && Number.isFinite(max) && max > 0) {
+    if (this.boxKind !== 'corpse' && Number.isFinite(current) && Number.isFinite(max) && max > 0) {
       const percent = Math.max(0, Math.min(100, current / max * 100));
       durabilityPanel.classList.remove('hidden');
-      durabilityPanel.setAttribute('aria-label', `Прочность ящика ${Math.round(percent)}%`);
+      durabilityPanel.setAttribute('aria-label', `Прочность контейнера ${Math.round(percent)}%`);
       durabilityValue.textContent = `${Math.round(percent)}%`;
       durabilityFill.style.width = `${percent}%`;
       durabilityFill.style.background = percent <= 25 ? '#d65045' : percent <= 55 ? '#d9b94a' : '#48bb2d';
@@ -920,6 +1001,7 @@ export class UI {
       durabilityPanel.classList.add('hidden');
       durabilityPanel.setAttribute('aria-label', 'Прочность не отслеживается для этого контейнера');
     }
+    this._renderUpkeep();
     const lootAll = this.$('box-loot-all');
     if (lootAll) lootAll.disabled = !this.box?.some(Boolean);
   }
