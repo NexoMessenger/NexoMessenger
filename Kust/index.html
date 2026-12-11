@@ -195,6 +195,10 @@
               <h1>KUST<span>_</span></h1>
               <p>Дикий остров. Ничего лишнего. Собирай ресурсы, строй укрытие и переживи ночь.</p>
               <button class="hero-link" data-menu-target="servers" type="button">ВЫБРАТЬ СЕРВЕР <span>↓</span></button>
+              <div id="game-loading" class="game-loading hidden" role="status" aria-live="polite" aria-atomic="true" aria-busy="false">
+                <span id="game-loading-stage" class="game-loading-stage">Загружаем игровые файлы…</span>
+                <div id="game-loading-meter" class="game-loading-meter" role="progressbar" aria-label="Загрузка игры" aria-valuemin="0" aria-valuemax="100" aria-valuetext="Загрузка продолжается"><span></span></div>
+              </div>
               <div id="menu-error" class="error hidden" role="status" aria-live="assertive"></div>
               <div class="hero-coordinate"><span>СЕВЕРНАЯ ГРАНИЦА</span><b>62° 14′ N&nbsp;&nbsp; 147° 08′ E</b></div>
             </section>

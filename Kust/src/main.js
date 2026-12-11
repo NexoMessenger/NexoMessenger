@@ -15,6 +15,12 @@ import { countItem } from '../shared/inventory.js';
 import { heightAt, ISLAND_RADIUS } from '../shared/worldgen.js';
 import { cellCenter, triangleFoundationVertices, isFoundationType, isDoorType } from '../shared/build.js';
 
+function reportStartupStage(stage) {
+  const report = window.__KUST_SET_STARTUP_STAGE__;
+  if (typeof report === 'function') report(stage);
+}
+reportStartupStage('Подготавливаем 3D-графику…');
+
 // ---------- рендер ----------
 // Запасные варианты: если WebGL с «железным» ускорением не поднялся —
 // пробуем без antialias, затем на свежем canvas. Иначе меню живо, но игра молча падала.
@@ -116,6 +122,7 @@ const KIND = { tree: new Set(), rock: new Set(), bush: new Set() };
 // Мир создаётся при attachDriver, а не во время открытия стартовой страницы.
 function initWorld() {
   if (world) return world;
+  reportStartupStage('Создаём 3D-остров…');
   world = new World(scene);
   for (const t of world.props.trees) KIND.tree.add(t.id);
   for (const r of world.props.rocks) KIND.rock.add(r.id);
@@ -378,47 +385,57 @@ async function saveAndStart(name, serverUrl) {
   name = (name || 'Игрок').slice(0, 16);
   ui.menuError('');
 
-  if (serverUrl) {
-    const url = normalizeWs(serverUrl);
-    if (!url) {
-      ui.serverConnecting(false, 'Не удалось определить адрес Test.');
-      ui.menuError('Неправильный адрес сервера. Проверь его в «Другой адрес сервера».');
-      return false;
+  try {
+    if (serverUrl) {
+      const url = normalizeWs(serverUrl);
+      if (!url) {
+        ui.serverConnecting(false, 'Не удалось определить адрес Test.');
+        ui.menuError('Неправильный адрес сервера. Проверь его в «Другой адрес сервера».');
+        return false;
+      }
+      const builtIn = url === sameOriginWs();
+      ui.saveSettings(name, builtIn ? '' : url);
+      const drv = new NetDriver(url, name);
+      ui.serverConnecting(true);
+      reportStartupStage('Подключаемся к серверу…');
+      try {
+        // Ждём не только WebSocket open, а валидное welcome с игровым миром.
+        // До этого меню остаётся на экране: никакого белого экрана при отказе сервера.
+        await drv.connect();
+        if (!drv.connected) throw new Error('соединение закрылось до загрузки мира');
+        attachDriver(drv);
+        ui.serverConnecting(false, 'Подключено к серверу Test');
+        ui.menuError('');
+        return true;
+      } catch (e) {
+        if (state.driver === drv) leaveToMenu();
+        try { drv.close(); } catch {}
+        ui.serverConnecting(false, 'Нет ответа от Test. Нажми на карточку, чтобы повторить.');
+        ui.menuError('Test недоступен: ' + (e?.message || 'ошибка соединения') + '. Одиночная игра доступна слева.');
+        return false;
+      }
     }
-    const builtIn = url === sameOriginWs();
-    ui.saveSettings(name, builtIn ? '' : url);
-    const drv = new NetDriver(url, name);
-    ui.serverConnecting(true);
+
+    ui.saveSettings(name, undefined);
+    ui.serverConnecting(false, 'Загрузка одиночного острова…');
+    reportStartupStage('Загружаем сохранение…');
+    let drv = null;
     try {
-      // Ждём не только WebSocket open, а валидное welcome с игровым миром.
-      // До этого меню остаётся на экране: никакого белого экрана при отказе сервера.
-      await drv.connect();
-      if (!drv.connected) throw new Error('соединение закрылось до загрузки мира');
+      // Даём браузеру кадр показать состояние, затем создаём локальный драйвер.
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      drv = new LocalDriver(name);
       attachDriver(drv);
-      ui.serverConnecting(false, 'Подключено к серверу Test');
       ui.menuError('');
       return true;
     } catch (e) {
+      console.error('start offline failed', e);
       if (state.driver === drv) leaveToMenu();
-      try { drv.close(); } catch {}
-      ui.serverConnecting(false, 'Нет ответа от Test. Нажми на карточку, чтобы повторить.');
-      ui.menuError('Test недоступен: ' + (e?.message || 'ошибка соединения') + '. Одиночная игра доступна слева.');
+      else if (drv) { try { drv.close(); } catch {} }
+      ui.menuError('Ошибка запуска: ' + (e?.message || e));
       return false;
     }
-  }
-
-  ui.saveSettings(name, undefined);
-  ui.serverConnecting(false, 'Загрузка одиночного острова…');
-  try {
-    // Даём браузеру кадр показать состояние, затем создаём локальный драйвер.
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    attachDriver(new LocalDriver(name));
-    ui.menuError('');
-    return true;
-  } catch (e) {
-    console.error('start offline failed', e);
-    ui.menuError('Ошибка запуска: ' + (e?.message || e));
-    return false;
+  } finally {
+    reportStartupStage('');
   }
 }
 
@@ -441,6 +458,7 @@ function sameOriginWs() {
 
 function attachDriver(drv) {
   initWorld(); // мир обязан быть готов до старта игры
+  reportStartupStage('Настраиваем игрока…');
   if (state.driver) { try { state.driver.close(); } catch {} }
   state.driver = drv;
   remote.clear();
@@ -458,7 +476,6 @@ function attachDriver(drv) {
   }
   buildsys.exit();
   state.playing = true;
-  ui.hideMenu();
   if (drv.kind === 'net') ui.setStatus('подключение...', false);
   else {
     ui.setStatus('офлайн · сохранение на устройстве', false);
@@ -467,7 +484,9 @@ function attachDriver(drv) {
   showRotateHint();
   // Сетевой драйвер мог уже получить welcome во время рукопожатия.
   // Он отдаёт его из буфера здесь; route выставит статус «онлайн» и применит мир.
+  // Сначала применяем начальные данные; меню скрываем только после успешного входа.
   drv.onMessage(route);
+  ui.hideMenu();
 }
 
 function leaveToMenu() {
