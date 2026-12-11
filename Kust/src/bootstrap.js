@@ -6,6 +6,25 @@ const offlineOnly = import.meta.env.VITE_OFFLINE_ONLY === 'true';
 const $ = (id) => document.getElementById(id);
 const heroLink = document.querySelector('.hero-link');
 const menuError = $('menu-error');
+const gameLoading = $('game-loading');
+const gameLoadingStage = $('game-loading-stage');
+const gameLoadingMeter = $('game-loading-meter');
+
+function setStartupStage(stage) {
+  if (!gameLoading) return;
+  if (!stage) {
+    gameLoading.classList.add('hidden');
+    gameLoading.setAttribute('aria-busy', 'false');
+    return;
+  }
+  if (gameLoadingStage) gameLoadingStage.textContent = stage;
+  gameLoadingMeter?.setAttribute('aria-valuetext', stage);
+  gameLoading.setAttribute('aria-busy', 'true');
+  gameLoading.classList.remove('hidden');
+}
+
+// Игровой модуль сообщает этапы, которые нельзя измерить из загрузчика меню.
+window.__KUST_SET_STARTUP_STAGE__ = setStartupStage;
 
 if (offlineOnly) {
   document.body.classList.add('offline-only-build');
@@ -37,7 +56,9 @@ function loadGameRuntime() {
 
 function displayStartupError(error) {
   console.error('Не удалось загрузить игровой модуль', error);
-  if (menuError) {
+  // Не затираем более полезную причину, которую уже показал игровой модуль
+  // (например, отсутствие WebGL на устройстве).
+  if (menuError?.classList.contains('hidden')) {
     menuError.textContent = 'Не удалось загрузить игру. Проверь соединение и попробуй ещё раз.';
     menuError.classList.remove('hidden');
   }
@@ -54,7 +75,7 @@ function setStartBusy(mode, busy) {
     onlineButton.disabled = busy;
     onlineButton.setAttribute('aria-busy', String(busy));
   }
-  if (heroLink && mode === 'offline') {
+  if (offlineOnly && heroLink && mode === 'offline') {
     heroLink.disabled = busy;
     heroLink.innerHTML = busy
       ? 'ЗАГРУЗКА ИГРЫ…'
@@ -70,6 +91,7 @@ async function startGame(mode) {
   if (launchInProgress) return;
   launchInProgress = true;
   menuError?.classList.add('hidden');
+  setStartupStage('Загружаем игровые файлы…');
   setStartBusy(mode, true);
 
   try {
@@ -83,6 +105,7 @@ async function startGame(mode) {
   } catch (error) {
     displayStartupError(error);
   } finally {
+    setStartupStage('');
     setStartBusy(mode, false);
     launchInProgress = false;
   }

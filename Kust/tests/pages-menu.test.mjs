@@ -66,17 +66,95 @@ test('Pages build keeps the first screen light and lazy-loads the game runtime',
     navDisplay: getComputedStyle(document.querySelector('.menu-nav')).display,
     serverDisplay: getComputedStyle(document.querySelector('#menu-servers')).display,
     gameReady: !!window.__KUST__,
+    loadingHidden: document.querySelector('#game-loading').classList.contains('hidden'),
   }));
   assert.match(firstScreen.action, /НАЧАТЬ ОДИНОЧНУЮ ИГРУ/);
   assert.equal(firstScreen.navDisplay, 'none');
   assert.equal(firstScreen.serverDisplay, 'none');
   assert.equal(firstScreen.gameReady, false);
+  assert.equal(firstScreen.loadingHidden, true);
   assert.equal(requested.some((url) => /\/assets\/main-[^/]+\.js$/.test(url)), false,
     'large game module is not requested for the initial menu');
 
-  await page.click('#btn-offline');
+  await page.evaluate(() => {
+    window.__KUST_LOADING_STAGES__ = [];
+    const setStage = window.__KUST_SET_STARTUP_STAGE__;
+    window.__KUST_SET_STARTUP_STAGE__ = (stage) => {
+      if (stage) window.__KUST_LOADING_STAGES__.push(stage);
+      setStage(stage);
+    };
+  });
+
+  let resolveRuntimeRequest;
+  let runtimeRequested = false;
+  let releaseRuntime;
+  let continueRuntime;
+  const runtimeRequest = new Promise((resolve) => { resolveRuntimeRequest = resolve; });
+  const runtimeGate = new Promise((resolve) => { releaseRuntime = resolve; });
+  await page.setRequestInterception(true);
+  page.on('request', (request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (!runtimeRequested && /\/assets\/main-[^/]+\.js$/.test(pathname)) {
+      runtimeRequested = true;
+      resolveRuntimeRequest();
+      continueRuntime = runtimeGate.then(() => request.continue()).catch(() => {});
+      return;
+    }
+    void request.continue().catch(() => {});
+  });
+
+  try {
+    await page.click('#btn-offline');
+    await runtimeRequest;
+    await page.waitForFunction(() => {
+      const loading = document.querySelector('#game-loading');
+      return loading && !loading.classList.contains('hidden');
+    });
+    const loadingState = await page.evaluate(() => ({
+      stage: document.querySelector('#game-loading-stage').textContent,
+      role: document.querySelector('#game-loading-meter').getAttribute('role'),
+      value: document.querySelector('#game-loading-meter').getAttribute('aria-valuenow'),
+    }));
+    assert.match(loadingState.stage, /Загружаем игровые файлы/);
+    assert.equal(loadingState.role, 'progressbar');
+    assert.equal(loadingState.value, null, 'the loader does not invent a percentage');
+  } finally {
+    releaseRuntime();
+    await continueRuntime;
+    await page.setRequestInterception(false).catch(() => {});
+  }
+
   await page.waitForFunction(() => window.__KUST__?.state?.playing === true, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelector('#game-loading').classList.contains('hidden'));
   assert.equal(await page.evaluate(() => window.__KUST__.state.kind), 'local');
   assert.equal(requested.some((url) => /\/assets\/main-[^/]+\.js$/.test(url)), true,
     'game module loads after the player chooses to start');
+  const startupStages = await page.evaluate(() => window.__KUST_LOADING_STAGES__);
+  assert.ok(startupStages.includes('Подготавливаем 3D-графику…'));
+  assert.ok(startupStages.includes('Загружаем сохранение…'));
+  assert.ok(startupStages.includes('Создаём 3D-остров…'));
+  assert.ok(startupStages.includes('Настраиваем игрока…'));
+
+  // A GPU/WebGL startup failure must keep its actionable message instead of
+  // being replaced by the generic network-error text from the lazy loader.
+  const failurePage = await browser.newPage();
+  await failurePage.setViewport({ width: 900, height: 420, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  await failurePage.evaluateOnNewDocument(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      if (type === 'webgl2') return null;
+      return getContext.call(this, type, ...args);
+    };
+  });
+  await failurePage.goto(`http://127.0.0.1:${server.address().port}${basePath}/`, { waitUntil: 'domcontentloaded' });
+  await failurePage.waitForFunction(() => window.__KUST_BOOT_READY__ === true);
+  await failurePage.click('#btn-offline');
+  await failurePage.waitForFunction(() => !document.querySelector('#menu-error').classList.contains('hidden'));
+  const failure = await failurePage.evaluate(() => ({
+    text: document.querySelector('#menu-error').textContent,
+    loadingHidden: document.querySelector('#game-loading').classList.contains('hidden'),
+  }));
+  assert.match(failure.text, /WebGL/);
+  assert.doesNotMatch(failure.text, /Проверь соединение/);
+  assert.equal(failure.loadingHidden, true);
 });

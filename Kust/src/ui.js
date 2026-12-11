@@ -271,8 +271,14 @@ export class UI {
   getName() { return this.$('inp-name').value.trim(); }
 
   saveSettings(name, server) {
-    localStorage.setItem('kust_name', name || '');
-    if (server !== undefined) localStorage.setItem('kust_server', server || '');
+    try {
+      localStorage.setItem('kust_name', name || '');
+      if (server !== undefined) localStorage.setItem('kust_server', server || '');
+    } catch (e) {
+      // Сбой хранилища не должен блокировать запуск: у одиночного драйвера
+      // свои обработчики сохранения и восстановления состояния.
+      console.warn('settings save failed', e);
+    }
   }
 
   menuError(msg) {
