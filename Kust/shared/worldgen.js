@@ -8,7 +8,7 @@ export const CELL = 3;
 export const TREE_COUNT = 1450;
 export const ROCK_COUNT = 280;
 export const BUSH_COUNT = 300;
-export const SPAWN_CLEAR_R = 22;
+export const SPAWN_CLEAR_R = 36;
 
 export const BIOMES = Object.freeze({
   PLAINS: 'plains',
@@ -157,7 +157,7 @@ export function generateMapFeatures(seed = SEED) {
   if (mapFeatureCache.has(seed)) return mapFeatureCache.get(seed);
   const roads = [
     {
-      id: 'west-east', width: 7.2, shoulder: 10.5,
+      id: 'west-east', width: 6.2, shoulder: 7.5, verge: 2.2,
       points: cubicPath([
         [[-1.04, -0.52], [-0.82, -0.45], [-0.67, -0.25], [-0.42, -0.24]],
         [[-0.42, -0.24], [-0.15, -0.22], [-0.05, 0.05], [0.23, 0.12]],
@@ -165,7 +165,7 @@ export function generateMapFeatures(seed = SEED) {
       ], seed, 20, 0.007),
     },
     {
-      id: 'south-loop', width: 6.2, shoulder: 9.4,
+      id: 'south-loop', width: 6.0, shoulder: 7.2, verge: 2.1,
       points: cubicPath([
         [[-1.00, 0.68], [-0.78, 0.55], [-0.67, 0.32], [-0.43, 0.27]],
         [[-0.43, 0.27], [-0.12, 0.18], [0.04, 0.07], [0.23, 0.12]],
@@ -174,31 +174,31 @@ export function generateMapFeatures(seed = SEED) {
       ], seed ^ 0x281a, 16, 0.009),
     },
     {
-      id: 'north-branch', width: 5.7, shoulder: 8.5,
+      id: 'north-branch', width: 5.8, shoulder: 7.0, verge: 2.0,
       points: cubicPath([
         [[0.23, 0.12], [0.27, -0.08], [0.38, -0.28], [0.53, -0.38]],
         [[0.53, -0.38], [0.69, -0.48], [0.74, -0.77], [0.91, -1.02]],
       ], seed ^ 0x512b, 17, 0.008),
     },
   ];
+  // Русла намеренно проходят по разным половинам острова: между ними остаётся
+  // широкий сухопутный водораздел, поэтому берега и сами водные ленты не сливаются.
   const rivers = [
     {
-      id: 'great-river', width: 8.5, depth: 8.4, bank: 30, bed: -0.72,
+      id: 'west-river', width: 8.2, depth: 8.8, bank: 28, bed: -1.25,
       points: cubicPath([
-        [[0.04, -1.03], [-0.08, -0.78], [-0.39, -0.65], [-0.28, -0.40]],
-        [[-0.28, -0.40], [-0.20, -0.22], [0.03, -0.21], [0.03, 0.01]],
-        [[0.03, 0.01], [0.02, 0.27], [-0.34, 0.43], [-0.57, 0.60]],
-        [[-0.57, 0.60], [-0.72, 0.72], [-0.77, 0.91], [-0.86, 1.02]],
-      ], seed ^ 0x933a, 18, 0.012),
+        [[-0.40, -1.04], [-0.43, -0.77], [-0.61, -0.59], [-0.57, -0.36]],
+        [[-0.57, -0.36], [-0.50, -0.13], [-0.66, 0.06], [-0.69, 0.28]],
+        [[-0.69, 0.28], [-0.74, 0.52], [-0.88, 0.83], [-1.03, 1.04]],
+      ], seed ^ 0x933a, 18, 0.010),
     },
     {
-      id: 'east-river', width: 6.8, depth: 7.8, bank: 25, bed: -0.72,
+      id: 'east-river', width: 7.2, depth: 8.4, bank: 26, bed: -1.25,
       points: cubicPath([
-        [[-1.02, -0.18], [-0.81, -0.09], [-0.67, 0.15], [-0.44, 0.14]],
-        [[-0.44, 0.14], [-0.18, 0.13], [-0.06, -0.09], [0.18, -0.16]],
-        [[0.18, -0.16], [0.39, -0.21], [0.59, -0.25], [0.78, -0.44]],
-        [[0.78, -0.44], [0.91, -0.56], [0.98, -0.75], [1.04, -0.95]],
-      ], seed ^ 0x7a12, 17, 0.011),
+        [[0.46, -1.04], [0.48, -0.78], [0.64, -0.59], [0.58, -0.36]],
+        [[0.58, -0.36], [0.53, -0.13], [0.69, 0.08], [0.68, 0.31]],
+        [[0.68, 0.31], [0.72, 0.58], [0.90, 0.83], [1.03, 1.04]],
+      ], seed ^ 0x7a12, 18, 0.009),
     },
   ];
   const groves = [
@@ -299,7 +299,7 @@ function landHeightAt(x, z, seed = SEED, biome = biomeAt(x, z, seed)) {
   return land * (1 - centerFlat) + (6.0 + broad * 0.28) * centerFlat;
 }
 
-function islandMaskAt(x, z, seed) {
+export function islandMaskAt(x, z, seed = SEED) {
   const sx = getSimplex(seed);
   const d = islandDistance(x, z);
   const coastNoise = sx.noise2(x * 0.0034 + 13.1, z * 0.0034 - 7.3) * ISLAND_RADIUS * 0.030;
@@ -383,15 +383,35 @@ function cellFlatAt(x, z, seed) {
 }
 
 export function findSpawn(seed = SEED) {
-  for (let radius = 0; radius < 80; radius += 2) {
-    for (let angle = 0; angle < Math.PI * 2; angle += 0.26) {
+  const features = generateMapFeatures(seed);
+  const preferredAngle = Math.PI / 2 + 0.23; // южный пляж, лицом к острову
+  const angleStep = 0.04;
+  let best = null;
+
+  // Ищем ровную песчаную площадку у воды, а не центральную точку острова.
+  for (let radius = ISLAND_RADIUS * 0.82; radius <= ISLAND_RADIUS * 1.04; radius += 4) {
+    for (let angle = 0; angle < Math.PI * 2; angle += angleStep) {
       const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
       const h = heightAt(x, z, seed);
-      if (h > 1.0 && h < 8 && slopeAt(x, z, seed) < 0.24 && cellFlatAt(x, z, seed)) {
-        return { x, z, y: h };
-      }
+      if (h < 1.2 || h > 4.4) continue;
+      const slope = slopeAt(x, z, seed);
+      if (slope > 0.20 || !cellFlatAt(x, z, seed)) continue;
+      if (distanceToPaths(x, z, features.roads) < 18 || distanceToPaths(x, z, features.rivers) < 38) continue;
+
+      const radialLength = Math.hypot(x, z) || 1;
+      const shoreX = x + x / radialLength * 34;
+      const shoreZ = z + z / radialLength * 34;
+      if (heightAt(shoreX, shoreZ, seed) > 0.8) continue;
+
+      const angleDelta = Math.abs(Math.atan2(Math.sin(angle - preferredAngle), Math.cos(angle - preferredAngle)));
+      const score = Math.abs(h - 2.5) + slope * 7 + angleDelta * 1.8
+        + Math.abs(radius - ISLAND_RADIUS * 0.97) * 0.004;
+      if (!best || score < best.score) best = { x, z, y: h, score };
     }
   }
+
+  if (best) return { x: best.x, z: best.z, y: best.y };
+  // Резерв для нестандартных seed: всё равно выбрать безопасный береговой участок.
   return { x: 0, z: 0, y: heightAt(0, 0, seed) };
 }
 

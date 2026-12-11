@@ -13,7 +13,7 @@ import { Sounds } from './sounds.js';
 import { ViewModel } from './viewmodel.js';
 import { ITEMS } from '../shared/items.js';
 import { countItem } from '../shared/inventory.js';
-import { heightAt, landscapeAt, ISLAND_RADIUS, BIOMES } from '../shared/worldgen.js';
+import { heightAt, landscapeAt, ISLAND_RADIUS, BIOMES, islandMaskAt } from '../shared/worldgen.js';
 import { isFoundationType, isDoorType } from '../shared/build.js';
 
 function reportStartupStage(stage) {
@@ -55,7 +55,7 @@ renderer.toneMappingExposure = 1.05;
 renderer.localClippingEnabled = true;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(74, 1, 0.1, 700);
+const camera = new THREE.PerspectiveCamera(74, 1, 0.1, ISLAND_RADIUS * 2.6);
 scene.add(camera); // камера в сцене — чтобы в ней рендерились «руки»/инструмент
 
 const sounds = new Sounds();
@@ -1041,6 +1041,29 @@ const MAP_TREE_COLORS = {
 };
 const mapToPx = (value) => ((value + MAP_HALF) / (2 * MAP_HALF)) * MAP_SIZE;
 
+function mapRiverRoutes(points) {
+  const routes = [];
+  let route = [];
+  const append = point => {
+    const last = route[route.length - 1];
+    if (!last || Math.hypot(point.x - last.x, point.z - last.z) > 0.05) route.push(point);
+  };
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 6));
+    for (let step = 0; step <= steps; step++) {
+      if (i > 1 && step === 0) continue;
+      const t = step / steps;
+      const point = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+      if (islandMaskAt(point.x, point.z, world.seed) >= 0.60) append(point);
+      else if (route.length > 1) { routes.push(route); route = []; }
+      else route = [];
+    }
+  }
+  if (route.length > 1) routes.push(route);
+  return routes;
+}
+
 function mapBaseCanvas() {
   if (mapState.base) return mapState.base;
   const S = MAP_SIZE;
@@ -1076,9 +1099,17 @@ function mapBaseCanvas() {
       if (h < 0.15) {
         const t = clamp((h + 9.5) / 9.65, 0, 1);
         r = 19 + t * 28; gg = 62 + t * 67; b = 91 + t * 63;
-      } else if (h < 1.45) {
-        const t = clamp((h - 0.15) / 1.3, 0, 1);
-        r = 192 + t * 38; gg = 173 + t * 29; b = 124 + t * 22;
+      } else if (h < 5.2) {
+        const t = clamp((h - 0.15) / 5.05, 0, 1);
+        const first = MAP_BIOME_PALETTE[primaryBiomes[index]] || MAP_BIOME_PALETTE[0];
+        const second = MAP_BIOME_PALETTE[secondaryBiomes[index]] || first;
+        const blend = biomeBlends[index] / 255;
+        const biomeR = first[0] * (1 - blend) + second[0] * blend;
+        const biomeG = first[1] * (1 - blend) + second[1] * blend;
+        const biomeB = first[2] * (1 - blend) + second[2] * blend;
+        r = 192 * (1 - t) + biomeR * t;
+        gg = 173 * (1 - t) + biomeG * t;
+        b = 124 * (1 - t) + biomeB * t;
       } else {
         const first = MAP_BIOME_PALETTE[primaryBiomes[index]] || MAP_BIOME_PALETTE[0];
         const second = MAP_BIOME_PALETTE[secondaryBiomes[index]] || first;
@@ -1171,34 +1202,39 @@ function mapBaseCanvas() {
         const x = mapToPx(point.x), y = mapToPx(point.z);
         if (index === 0) g.moveTo(x, y); else g.lineTo(x, y);
       });
-      g.strokeStyle = 'rgba(72,68,53,0.72)';
-      g.lineWidth = (road.width + 5.5) * scale;
+      g.strokeStyle = 'rgba(68,78,58,0.78)';
+      g.lineWidth = (road.width + (road.verge || 2.2) * 2 + 1.5) * scale;
       g.stroke();
-      g.strokeStyle = 'rgba(177,151,101,0.96)';
-      g.lineWidth = (road.width + 1) * scale;
+      g.strokeStyle = 'rgba(154,139,108,0.94)';
+      g.lineWidth = (road.width + 0.8) * scale;
       g.stroke();
-      g.strokeStyle = 'rgba(226,205,158,0.48)';
-      g.lineWidth = Math.max(0.9, road.width * 0.13 * scale);
+      g.strokeStyle = 'rgba(91,96,92,0.98)';
+      g.lineWidth = road.width * scale;
+      g.stroke();
+      g.strokeStyle = 'rgba(201,198,182,0.36)';
+      g.lineWidth = Math.max(0.45, road.width * 0.035 * scale);
       g.stroke();
     }
   }
 
-  // Голубые русла повторяют реальные полилинии, без маркеров ресурсов и игроков.
+  // Два отдельные русла доходят до берега и не продолжаются полосами в океан.
   for (const river of (props.rivers || [])) {
-    g.beginPath();
-    river.points.forEach((point, index) => {
-      const x = mapToPx(point.x), y = mapToPx(point.z);
-      if (index === 0) g.moveTo(x, y); else g.lineTo(x, y);
-    });
-    g.strokeStyle = 'rgba(31,82,92,0.54)';
-    g.lineWidth = (river.width * 2 + 3.5) * scale;
-    g.stroke();
-    g.strokeStyle = 'rgba(63,151,174,0.94)';
-    g.lineWidth = river.width * 1.72 * scale;
-    g.stroke();
-    g.strokeStyle = 'rgba(174,218,215,0.5)';
-    g.lineWidth = Math.max(0.8, river.width * 0.12 * scale);
-    g.stroke();
+    for (const points of mapRiverRoutes(river.points || [])) {
+      g.beginPath();
+      points.forEach((point, index) => {
+        const x = mapToPx(point.x), y = mapToPx(point.z);
+        if (index === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      });
+      g.strokeStyle = 'rgba(19,73,82,0.82)';
+      g.lineWidth = (river.width * 2 + 2.5) * scale;
+      g.stroke();
+      g.strokeStyle = 'rgba(44,145,160,0.96)';
+      g.lineWidth = river.width * 1.65 * scale;
+      g.stroke();
+      g.strokeStyle = 'rgba(188,229,218,0.64)';
+      g.lineWidth = Math.max(0.65, river.width * 0.08 * scale);
+      g.stroke();
+    }
   }
 
   // Строгая рамка и компас помогают читать карту, не выдавая положение игрока.
@@ -1213,12 +1249,39 @@ function mapBaseCanvas() {
   return canvas;
 }
 
+function drawPlayerMarker(g) {
+  const readout = document.getElementById('map-player-coords');
+  if (!player || !state.playing) {
+    if (readout) readout.textContent = 'X: — м · Z: — м';
+    return;
+  }
+  const x = player.pos.x, z = player.pos.z;
+  if (readout) readout.textContent = `X ${x >= 0 ? '+' : ''}${x.toFixed(1)} м · Z ${z >= 0 ? '+' : ''}${z.toFixed(1)} м`;
+  const px = mapToPx(x), py = mapToPx(z);
+  if (px < -16 || py < -16 || px > MAP_SIZE + 16 || py > MAP_SIZE + 16) return;
+
+  g.save();
+  g.translate(px, py);
+  g.rotate(-player.yaw);
+  g.shadowColor = 'rgba(0,0,0,0.82)';
+  g.shadowBlur = 11;
+  g.fillStyle = 'rgba(12,24,25,0.92)';
+  g.beginPath(); g.arc(0, 0, 10, 0, Math.PI * 2); g.fill();
+  g.shadowBlur = 0;
+  g.beginPath();
+  g.moveTo(0, -9); g.lineTo(7, 7); g.lineTo(0, 4); g.lineTo(-7, 7); g.closePath();
+  g.fillStyle = '#f3d47e'; g.fill();
+  g.lineWidth = 1.7; g.strokeStyle = '#20332f'; g.stroke();
+  g.restore();
+}
+
 function drawMap() {
   const cv = document.getElementById('map-canvas');
   if (!cv) return;
   const g = cv.getContext('2d');
   g.clearRect(0, 0, MAP_SIZE, MAP_SIZE);
   g.drawImage(mapBaseCanvas(), 0, 0, MAP_SIZE, MAP_SIZE);
+  drawPlayerMarker(g);
 }
 
 function openMap() {
@@ -1516,7 +1579,7 @@ function loop() {
       ? (t && t.kind === 'node' ? 'Добыть' : (label === 'Ударить' || label === 'Съесть') ? label : label.includes('поднять') ? 'Поднять' : 'Действие')
       : '');
 
-    world.update(dt);
+    world.update(dt, camera);
     remote.update(dt);
     if (buildsys.active) buildsys.update();
     world.setSunTarget(player.pos);
@@ -1532,7 +1595,7 @@ function loop() {
     camera.lookAt(0, 6, 0);
     if (world) { // мир может ещё строиться — кадры меню не ждут
       world.setSunTarget(new THREE.Vector3(0, 0, 0));
-      world.update(dt);
+      world.update(dt, camera);
     }
     vm.group.visible = false;
   }

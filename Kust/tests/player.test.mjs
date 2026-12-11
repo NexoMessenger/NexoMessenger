@@ -159,3 +159,46 @@ test('игрок проходит с квадратного фундамента
   assert.ok(Math.abs(player.pos.y - 0.12) < 0.04, 'уровень обеих плит совпадает и игрок не проваливается');
   assert.equal(player.grounded, true);
 });
+
+test('игрок держится на воде, медленнее плывёт, делает гребок и выходит на сушу', () => {
+  let groundY = -2;
+  let jump = false;
+  let movement = { x: 0, y: 1 };
+  const world = {
+    props: { spawn: { x: 0, y: groundY, z: 0 } },
+    water: { position: { y: 0 } },
+    heightAt: () => groundY,
+    getCircles: () => [],
+    getAABBs: () => [],
+    groundStructures: () => [],
+  };
+  const controls = {
+    consumeLook: () => ({ dx: 0, dy: 0 }),
+    getMove: () => movement,
+    takeJump: () => { const pressed = jump; jump = false; return pressed; },
+    sprint: false,
+  };
+  const player = new Player({
+    camera: { position: new THREE.Vector3(), rotation: new THREE.Euler() },
+    controls, world, driver: { send() {} },
+  });
+  player.setPose([0, -1.5, 0], [Math.PI, 0]);
+
+  for (let frame = 0; frame < 60; frame++) player.update(1 / 60);
+  assert.equal(player.isSwimming, true, 'глубокая вода включает плавание');
+  assert.ok(player.pos.y > -1.1 && player.pos.y < -0.85,
+    `игрок удерживается у поверхности (ноги y=${player.pos.y.toFixed(2)} м)`);
+  assert.ok(player.pos.z > 1.8 && player.pos.z < 3.2,
+    `скорость плавания ниже бега (за секунду z=${player.pos.z.toFixed(2)} м)`);
+
+  const beforeStroke = player.pos.y;
+  jump = true;
+  for (let frame = 0; frame < 5; frame++) player.update(1 / 30);
+  assert.ok(player.pos.y > beforeStroke + 0.05, 'нажатие прыжка даёт гребок вверх в воде');
+
+  movement = { x: 0, y: 0 };
+  groundY = 2;
+  player.update(1 / 60);
+  assert.equal(player.isSwimming, false, 'на мелководье игрок выходит из режима плавания');
+  assert.equal(player.grounded, true, 'на суше восстанавливается опора');
+});

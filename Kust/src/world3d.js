@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
-import { SEED, heightAt, landscapeAt, slopeAt, generateProps, ISLAND_RADIUS, mulberry32, BIOMES, biomeAt } from '../shared/worldgen.js';
+import { SEED, heightAt, landscapeAt, slopeAt, generateProps, ISLAND_RADIUS, mulberry32, BIOMES, biomeAt, islandMaskAt } from '../shared/worldgen.js';
+import { createWaterMaterial } from './water.js';
 import {
   CELL, FOUNDATION_TOP, FOUNDATION_THICKNESS, FLOOR_THICKNESS, ROOF_PITCH, ROOF_PANEL_RISE, ROOF_PANEL_THICKNESS,
   WALL_H, HALF_WALL_H, LOW_WALL_H, WALL_T, BOX_W, BOX_H, BOX_D,
@@ -166,6 +167,104 @@ function surfaceTexture(kind) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   return tex;
+}
+
+function crackedAsphaltTexture(seed) {
+  if (typeof document === 'undefined') return null;
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const rand = mulberry32((seed ^ 0x4d2f1a71) >>> 0);
+  const image = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = (y * size + x) * 4;
+    const broad = Math.sin(x * 0.023 + y * 0.009) * 4 + Math.sin(y * 0.031 - x * 0.006) * 3;
+    const grain = (rand() + rand() + rand() - 1.5) * 12;
+    const value = 112 + broad + grain;
+    image.data[i] = Math.max(0, Math.min(255, value + 1));
+    image.data[i + 1] = Math.max(0, Math.min(255, value + 1));
+    image.data[i + 2] = Math.max(0, Math.min(255, value - 2));
+    image.data[i + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+
+  // Размытые старые заплатки и мелкая каменная крошка.
+  for (let i = 0; i < 18; i++) {
+    const x = rand() * size, y = rand() * size;
+    const w = 18 + rand() * 95, h = 9 + rand() * 42;
+    ctx.fillStyle = `rgba(${rand() < 0.5 ? '43,48,47' : '194,191,178'},${0.035 + rand() * 0.055})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, w, h, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 4200; i++) {
+    const x = rand() * size, y = rand() * size;
+    const light = rand() < 0.5;
+    ctx.fillStyle = light ? 'rgba(210,207,193,0.16)' : 'rgba(31,35,36,0.14)';
+    ctx.fillRect(x, y, 0.7 + rand() * 1.8, 0.7 + rand() * 1.8);
+  }
+
+  const drawCrack = (startX, startY, startAngle, length, width, depth = 0) => {
+    let x = startX, y = startY, angle = startAngle;
+    const steps = Math.max(8, Math.ceil(length / 11));
+    const stepLength = length / steps;
+    const branches = [];
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let i = 0; i < steps; i++) {
+      angle += (rand() - 0.5) * 0.56;
+      x += Math.cos(angle) * stepLength;
+      y += Math.sin(angle) * stepLength;
+      ctx.lineTo(x, y);
+      if (depth < 2 && i > 2 && i < steps - 2 && rand() < 0.055) {
+        branches.push([x, y, angle + (rand() < 0.5 ? -1 : 1) * (0.52 + rand() * 0.72), length * (0.22 + rand() * 0.22)]);
+      }
+    }
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(196,190,174,0.42)';
+    ctx.lineWidth = width + 1.5;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(27,30,31,0.86)';
+    ctx.lineWidth = Math.max(0.65, width * 0.64);
+    ctx.stroke();
+    for (const branch of branches) drawCrack(...branch, width * 0.68, depth + 1);
+  };
+  for (let i = 0; i < 15; i++) {
+    drawCrack(rand() * size, rand() * size, rand() * Math.PI * 2,
+      55 + rand() * 155, 1.1 + rand() * 1.9);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function riverRoutesAtShore(points, seed) {
+  const routes = [];
+  let route = [];
+  const append = point => {
+    const last = route[route.length - 1];
+    if (!last || Math.hypot(point.x - last.x, point.z - last.z) > 0.05) route.push(point);
+  };
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 6));
+    for (let step = 0; step <= steps; step++) {
+      if (i > 1 && step === 0) continue;
+      const t = step / steps;
+      const point = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+      if (islandMaskAt(point.x, point.z, seed) >= 0.60) append(point);
+      else if (route.length > 1) { routes.push(route); route = []; }
+      else route = [];
+    }
+  }
+  if (route.length > 1) routes.push(route);
+  return routes;
 }
 
 const WOOD_TEX = woodTexture('#b09468');
@@ -448,7 +547,7 @@ export class World {
     this.skyDome = new THREE.Mesh(geo, mat);
     this.skyDome.frustumCulled = false;
     this.scene.add(this.skyDome);
-    this.scene.fog = new THREE.Fog(0xdcecf8, 130, 400); // лёгкая дымка на дальности — глубина кадра
+    this.scene.fog = new THREE.Fog(0xdcecf8, 230, ISLAND_RADIUS * 1.75); // атмосферная перспектива сохраняет дальние берега
 
     // облака — большие мягкие «ватные» пятна на canvas-текстуре
     const cv = document.createElement('canvas');
@@ -520,7 +619,8 @@ export class World {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
-    const cSand = new THREE.Color(0xe8d59a);
+    const cSand = new THREE.Color(0xe4cc91);
+    const cDrySand = new THREE.Color(0xf1dfb0);
     const cSeabed = new THREE.Color(0x87999a);
     const cPlains = new THREE.Color(0x76ad58);
     const cSnowField = new THREE.Color(0xdce8e6);
@@ -568,9 +668,10 @@ export class World {
       const second = biomeColors[biome.secondary] || first;
       biomeColor.copy(first).lerp(second, biome.blend);
 
-      // Морское дно → мягкий берег → цветной грунт выбранного биома.
-      tmp.copy(cSeabed).lerp(cSand, sstep(-1.6, 0.75, h));
-      tmp.lerp(biomeColor, sstep(0.35, 1.75, h));
+      // Широкий тёплый песчаный берег, затем сухой песок и мягкий переход в биом.
+      tmp.copy(cSeabed).lerp(cSand, sstep(-2.6, 1.1, h));
+      tmp.lerp(cDrySand, sstep(-0.4, 3.5, h) * 0.62);
+      tmp.lerp(biomeColor, sstep(3.6, 6.8, h));
       const broad = vnoise(x * 0.018, z * 0.018);
       const fine = vnoise(x * 0.11 + 5.1, z * 0.11 - 3.3);
       if (biome.primary === BIOMES.PLAINS || biome.primary === BIOMES.JUNGLE) {
@@ -589,6 +690,8 @@ export class World {
       } else {
         tmp.lerp(cRock, sstep(15, 22, h));
       }
+      const beachGrain = sstep(-2.6, 1.8, h) * (1 - sstep(3.2, 6.8, h));
+      tmp.offsetHSL((fine - 0.5) * 0.025 * beachGrain, 0, (fine - 0.5) * 0.10 * beachGrain);
       tmp.offsetHSL(0, 0, (fine - 0.5) * 0.045);
       colors[k * 3] = tmp.r; colors[k * 3 + 1] = tmp.g; colors[k * 3 + 2] = tmp.b;
     }
@@ -604,102 +707,63 @@ export class World {
 
   // ---------- вода ----------
   _water() {
-    const geo = new THREE.PlaneGeometry(ISLAND_RADIUS * 3.4, ISLAND_RADIUS * 3.4, 1, 1);
+    const size = ISLAND_RADIUS * 3.4;
+    const geo = new THREE.PlaneGeometry(size, size, 128, 128);
     geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0x2f8fd0, transparent: true, opacity: 0.78,
-      roughness: 0.11, metalness: 0.22,
-    });
-    this.water = new THREE.Mesh(geo, mat);
+    this.waterMaterial = createWaterMaterial({ islandRadius: ISLAND_RADIUS });
+    this.riverMaterial = createWaterMaterial({ river: true, islandRadius: ISLAND_RADIUS });
+    this.water = new THREE.Mesh(geo, this.waterMaterial);
     this.water.position.y = 0;
+    this.water.frustumCulled = false;
     this.scene.add(this.water);
   }
 
   // ---------- дороги и реки ----------
   _features() {
-    const roadMaterial = new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 0.97, side: THREE.DoubleSide,
+    const shoulderMaterial = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.98, side: THREE.DoubleSide,
     });
-    const roadOffsets = road => {
-      const edge = Math.max(road.width * 0.55, road.shoulder * 0.82);
-      const core = road.width * 0.5;
-      return [-edge, -core, -core * 0.38, 0, core * 0.38, core, edge];
-    };
-    const roadColors = [0x687259, 0x756d59, 0x8a7c60, 0x928369, 0x8a7c60, 0x756d59, 0x687259]
-      .map(color => new THREE.Color(color));
-    for (const road of (this.props.roads || [])) {
-      // Дороги заканчиваются у настоящей береговой линии, не уходя в океан.
-      const routes = [];
-      let route = [];
-      for (const point of road.points) {
-        if (heightAt(point.x, point.z, this.seed) > 0.18) route.push(point);
-        else if (route.length > 1) { routes.push(route); route = []; }
-        else route = [];
-      }
-      if (route.length > 1) routes.push(route);
-      for (const points of routes) {
-        if (points.length < 2) continue;
-        const offsets = roadOffsets(road), row = offsets.length;
-        const vertices = new Float32Array(points.length * row * 3);
-        const colors = new Float32Array(points.length * row * 3);
-        const indices = [];
-        for (let i = 0; i < points.length; i++) {
-          const before = points[Math.max(0, i - 1)], after = points[Math.min(points.length - 1, i + 1)];
-          const dx = after.x - before.x, dz = after.z - before.z;
-          const length = Math.hypot(dx, dz) || 1;
-          const nx = -dz / length, nz = dx / length;
-          for (let j = 0; j < row; j++) {
-            const x = points[i].x + nx * offsets[j], z = points[i].z + nz * offsets[j];
-            const at = (i * row + j) * 3;
-            vertices[at] = x;
-            vertices[at + 1] = heightAt(x, z, this.seed) + 0.075;
-            vertices[at + 2] = z;
-            const col = roadColors[j];
-            colors[at] = col.r; colors[at + 1] = col.g; colors[at + 2] = col.b;
-            if (i < points.length - 1 && j < row - 1) {
-              const a = i * row + j, b = (i + 1) * row + j;
-              indices.push(a, b, a + 1, b, b + 1, a + 1);
-            }
-          }
-        }
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
-        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-        geometry.setIndex(indices);
-        geometry.computeVertexNormals();
-        const mesh = new THREE.Mesh(geometry, roadMaterial);
-        mesh.receiveShadow = true;
-        this.featureGroup.add(mesh);
-      }
-    }
+    const grassEdge = new THREE.Color(0x65704d);
+    const gravel = new THREE.Color(0x8c8069);
+    const dustyShoulder = new THREE.Color(0x9a8b70);
+    const wornAsphaltEdge = new THREE.Color(0x8b887d);
+    const shoulderColors = [grassEdge, grassEdge, gravel, dustyShoulder,
+      wornAsphaltEdge, wornAsphaltEdge, dustyShoulder, grassEdge];
+    const asphaltColors = [
+      new THREE.Color(0xc2bba9), new THREE.Color(0xe0d9c9), new THREE.Color(0xf0ede4),
+      new THREE.Color(0xf8f6ef), new THREE.Color(0xf8f6ef), new THREE.Color(0xf0ede4),
+      new THREE.Color(0xe0d9c9), new THREE.Color(0xc2bba9), new THREE.Color(0xc2bba9),
+    ];
 
-    const riverMaterial = new THREE.MeshStandardMaterial({
-      color: 0xffffff, vertexColors: true, roughness: 0.22, metalness: 0.08,
-      transparent: true, opacity: 0.91, side: THREE.DoubleSide,
-    });
-    const riverColors = [new THREE.Color(0x397f8f), new THREE.Color(0x3f97ae), new THREE.Color(0x57a9b7),
-      new THREE.Color(0x63b5bd), new THREE.Color(0x57a9b7), new THREE.Color(0x3f97ae), new THREE.Color(0x397f8f)];
-    for (const river of (this.props.rivers || [])) {
-      const points = river.points || [];
-      if (points.length < 2) continue;
-      const width = river.width || 8;
-      const offsets = [-width * 0.96, -width * 0.72, -width * 0.32, 0, width * 0.32, width * 0.72, width * 0.96];
+    const makeRibbon = (points, offsets, colors = null, uvTile = 0, surfaceY = null) => {
       const row = offsets.length;
       const vertices = new Float32Array(points.length * row * 3);
-      const colors = new Float32Array(points.length * row * 3);
+      const colorValues = colors ? new Float32Array(points.length * row * 3) : null;
+      const uvs = uvTile ? new Float32Array(points.length * row * 2) : null;
       const indices = [];
+      let distanceAlong = 0;
       for (let i = 0; i < points.length; i++) {
         const before = points[Math.max(0, i - 1)], after = points[Math.min(points.length - 1, i + 1)];
+        if (i > 0) distanceAlong += Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
         const dx = after.x - before.x, dz = after.z - before.z;
         const length = Math.hypot(dx, dz) || 1;
         const nx = -dz / length, nz = dx / length;
         for (let j = 0; j < row; j++) {
+          const x = points[i].x + nx * offsets[j], z = points[i].z + nz * offsets[j];
           const at = (i * row + j) * 3;
-          vertices[at] = points[i].x + nx * offsets[j];
-          vertices[at + 1] = 0;
-          vertices[at + 2] = points[i].z + nz * offsets[j];
-          const col = riverColors[j];
-          colors[at] = col.r; colors[at + 1] = col.g; colors[at + 2] = col.b;
+          vertices[at] = x;
+          vertices[at + 1] = Number.isFinite(surfaceY)
+            ? surfaceY : heightAt(x, z, this.seed) + (uvTile ? 0.095 : 0.075);
+          vertices[at + 2] = z;
+          if (colorValues) {
+            const col = colors[j];
+            colorValues[at] = col.r; colorValues[at + 1] = col.g; colorValues[at + 2] = col.b;
+          }
+          if (uvs) {
+            const uvAt = (i * row + j) * 2;
+            uvs[uvAt] = distanceAlong / uvTile;
+            uvs[uvAt + 1] = offsets[j] / uvTile + 0.5;
+          }
           if (i < points.length - 1 && j < row - 1) {
             const a = i * row + j, b = (i + 1) * row + j;
             indices.push(a, b, a + 1, b, b + 1, a + 1);
@@ -708,12 +772,59 @@ export class World {
       }
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
-      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      if (colorValues) geometry.setAttribute('color', new THREE.BufferAttribute(colorValues, 3));
+      if (uvs) geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       geometry.setIndex(indices);
       geometry.computeVertexNormals();
-      const mesh = new THREE.Mesh(geometry, riverMaterial);
-      mesh.receiveShadow = false;
-      this.riverGroup.add(mesh);
+      return geometry;
+    };
+
+    for (let roadIndex = 0; roadIndex < (this.props.roads || []).length; roadIndex++) {
+      const road = this.props.roads[roadIndex];
+      // Дороги заканчиваются у берега, а не продолжаются полосой в океан.
+      const routes = [];
+      let route = [];
+      for (const point of road.points) {
+        if (heightAt(point.x, point.z, this.seed) > 0.18) route.push(point);
+        else if (route.length > 1) { routes.push(route); route = []; }
+        else route = [];
+      }
+      if (route.length > 1) routes.push(route);
+      if (!routes.length) continue;
+
+      const halfWidth = road.width * 0.5;
+      const edge = halfWidth + (road.verge || 2.2);
+      const shoulderOffsets = [-edge, -halfWidth - 1.15, -halfWidth - 0.24, -halfWidth,
+        halfWidth, halfWidth + 0.24, halfWidth + 1.15, edge];
+      const asphaltOffsets = [-halfWidth, -halfWidth * 0.78, -halfWidth * 0.48, -halfWidth * 0.22, 0,
+        halfWidth * 0.22, halfWidth * 0.48, halfWidth * 0.78, halfWidth];
+      const texture = crackedAsphaltTexture(this.seed ^ Math.imul(roadIndex + 1, 0x9e3779b1));
+      const asphaltMaterial = new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: texture, vertexColors: true,
+        roughness: 0.96, metalness: 0, side: THREE.DoubleSide,
+      });
+
+      for (const points of routes) {
+        if (points.length < 2) continue;
+        const shoulderMesh = new THREE.Mesh(makeRibbon.call(this, points, shoulderOffsets, shoulderColors), shoulderMaterial);
+        shoulderMesh.receiveShadow = true;
+        this.featureGroup.add(shoulderMesh);
+        const asphaltMesh = new THREE.Mesh(makeRibbon.call(this, points, asphaltOffsets, asphaltColors, 12), asphaltMaterial);
+        asphaltMesh.receiveShadow = true;
+        this.featureGroup.add(asphaltMesh);
+      }
+    }
+
+    for (const river of (this.props.rivers || [])) {
+      const width = river.width || 8;
+      const offsets = [-width * 0.96, -width * 0.72, -width * 0.32, 0, width * 0.32, width * 0.72, width * 0.96];
+      // Точка обрезки совпадает с морской кромкой: русла не оставляют цветных полос в океане.
+      for (const points of riverRoutesAtShore(river.points || [], this.seed)) {
+        if (points.length < 2) continue;
+        const mesh = new THREE.Mesh(makeRibbon.call(this, points, offsets, null, 0, 0), this.riverMaterial);
+        mesh.frustumCulled = false;
+        this.riverGroup.add(mesh);
+      }
     }
   }
 
@@ -2050,11 +2161,17 @@ export class World {
   }
 
   // ---------- анимации ----------
-  update(dt) {
-    // волна воды и дрейф облаков
-    const t = performance.now() / 1000;
-    this.water.position.y = Math.sin(t * 0.85) * 0.07;
+  update(dt, camera = null) {
+    // Медленный общий подъём моря плюс нормали и мелкая рябь из водного шейдера.
+    this._t += dt;
+    const t = this._t;
+    this.water.position.y = Math.sin(t * 0.44) * 0.025;
     if (this.riverGroup) this.riverGroup.position.y = this.water.position.y + 0.018;
+    for (const material of [this.waterMaterial, this.riverMaterial]) {
+      if (!material?.uniforms) continue;
+      material.uniforms.uTime.value = t;
+      if (camera) material.uniforms.uCameraPosition.value.copy(camera.position);
+    }
     if (this.clouds) {
       for (const c of this.clouds.children) {
         c.position.x += dt * 1.1;

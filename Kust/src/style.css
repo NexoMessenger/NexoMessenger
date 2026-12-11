@@ -307,16 +307,17 @@ body.menu-open { touch-action: pan-y; }
 #map-coords {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 15px;
-  text-align: center;
   color: #e8edf1;
   font-size: 12px;
   font-weight: 700;
-  margin-top: 11px;
-  letter-spacing: 1.5px;
+  margin: 11px auto 0;
+  max-width: min(100%, 760px);
+  letter-spacing: 0.7px;
 }
-.map-north-label { color: #91a59b; font-size: 10px; letter-spacing: 1px; }
+#map-player-coords { color: #f1d28e; font-variant-numeric: tabular-nums; }
+.map-north-label { color: #91a59b; font-size: 10px; letter-spacing: 1px; white-space: nowrap; }
 #map-legend {
   display: flex;
   justify-content: center;
@@ -335,7 +336,8 @@ body.menu-open { touch-action: pan-y; }
 .map-swatch.steppe { background: #c5a453; }
 .map-swatch.jungle { background: #305b39; }
 .map-swatch.ocean { background: #246c91; }
-.map-swatch.route { background: linear-gradient(90deg, #b19765 0 48%, #3f97ae 52%); }
+.map-swatch.route { background: linear-gradient(90deg, #616661 0 48%, #38a0ad 52%); }
+.map-swatch.player { border-radius: 50%; background: #f1d28e; box-shadow: inset 0 0 0 3px #26322d; }
 @media (max-width: 560px) {
   #map-panel { width: 96vw; padding: 12px 12px 10px; border-radius: 14px; }
   #map-canvas { width: min(100%, 68vh); margin-top: 7px; }
