@@ -402,12 +402,12 @@ async function offlineSuite() {
     check(inventoryLayout.avatarVisible && inventoryLayout.avatarRendered, 'в инвентаре показана 3D-модель игрока');
     check(inventoryLayout.inventorySlots === 30 && inventoryLayout.backpackSlots === 24
       && inventoryLayout.quickbarSlots === 6 && inventoryLayout.beltSlots === 6
-      && inventoryLayout.wearSlots === 6 && inventoryLayout.quickCraftItems === 6,
-      'видны отдельные 24 слота рюкзака, 6 слотов экипировки, 6 слотов быстрого доступа и рецепты');
+      && inventoryLayout.wearSlots === 7 && inventoryLayout.quickCraftItems === 6,
+      'видны 24 слота MAIN, 7 визуальных слотов WEAR, 6 слотов BELT и рецепты');
     check(inventoryLayout.iconImagesLoaded, 'предметы загружают локальные SVG-иконки');
     check(inventoryLayout.craftToggle === 'СОЗДАНИЕ' && inventoryLayout.craftToggleTitle === 'Открыть список рецептов'
       && inventoryLayout.inventoryHeading === 'ИНВЕНТАРЬ' && inventoryLayout.quickCraftHeading === 'БЫСТРОЕ СОЗДАНИЕ',
-      'подписи инвентаря, быстрого создания и кнопки полностью на русском языке');
+      'заголовки инвентаря/быстрого создания и MAIN/BELT-разделение отображаются корректно');
     const survivorPreview = await waitEval(page, () => window.__KUST__.avatarPreviewAppearance() === 'survivor');
     check(!!survivorPreview, 'инвентарь загружает статичное превью стартового Survivor');
     await tapTouch(page, '#inv-hotbar-grid .slot[data-idx="1"]');
@@ -860,72 +860,93 @@ async function offlineSuite() {
     await sleep(400);
     const boxOpen = await page.$eval('#box-section', el => !el.classList.contains('hidden'));
     check(boxOpen, 'панель ящика открыта');
+    const lootLayout = await page.evaluate(() => {
+      const rect = selector => {
+        const r = document.querySelector(selector).getBoundingClientRect();
+        return { left: r.left, right: r.right, width: r.width };
+      };
+      return {
+        boxSlots: document.querySelectorAll('#box-grid .slot').length,
+        wearSlots: document.querySelectorAll('#wear-grid .slot').length,
+        mainSlots: document.querySelectorAll('#main-grid .slot').length,
+        beltSlots: document.querySelectorAll('#inv-hotbar-grid .slot').length,
+        avatar: getComputedStyle(document.getElementById('inv-avatar-card')).display !== 'none',
+        box: rect('#box-section'), character: rect('#inv-avatar-card'), main: rect('.inventory-column'),
+        durability: document.getElementById('box-durability-value').textContent,
+      };
+    });
+    check(lootLayout.boxSlots === 30 && lootLayout.mainSlots === 24 && lootLayout.beltSlots === HOTBAR_SIZE,
+      `панели используют 30 слотов ящика, 24 MAIN и ${HOTBAR_SIZE} BELT`);
+    check(lootLayout.wearSlots === 7 && lootLayout.avatar
+      && lootLayout.box.right < lootLayout.character.left
+      && lootLayout.character.right < lootLayout.main.left,
+      `три панели и 7 WEAR-слотов видимы (${JSON.stringify(lootLayout)})`);
+    check(lootLayout.durability === '100%', 'полоса прочности ящика связана с серверным состоянием');
     await invDump(page, 'after-openBox');
 
-    // Ранний отпуск отменяет быстрое перемещение: 250 мс ещё не истекли.
-    const cancelWoodSlot = await page.evaluate(() => window.__KUST__.state.inv.findIndex(s => s?.id === 'wood'));
-    const cancelBefore = await page.evaluate(() => ({
-      inventory: window.__KUST__.state.inv.reduce((n, s) => n + (s?.id === 'wood' ? s.count : 0), 0),
-      box: (window.__KUST__.boxSlots() || []).reduce((n, s) => n + (s?.id === 'wood' ? s.count : 0), 0),
-    }));
-    const cancelPoint = await page.$eval(`#inv-grid .slot[data-idx="${cancelWoodSlot}"]`, el => {
-      const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-    });
-    await page.mouse.move(cancelPoint.x, cancelPoint.y);
-    await page.mouse.down();
-    await sleep(90);
-    const partialRingVisible = await page.$eval(`#inv-grid .slot[data-idx="${cancelWoodSlot}"]`, el => !!el.querySelector('.ring'));
-    await page.mouse.up();
-    await sleep(250);
-    const cancelAfter = await page.evaluate(() => ({
-      inventory: window.__KUST__.state.inv.reduce((n, s) => n + (s?.id === 'wood' ? s.count : 0), 0),
-      box: (window.__KUST__.boxSlots() || []).reduce((n, s) => n + (s?.id === 'wood' ? s.count : 0), 0),
-    }));
-    check(partialRingVisible && cancelBefore.inventory === cancelAfter.inventory && cancelBefore.box === cancelAfter.box,
-      'кольцо появляется, но отпускание до 250 мс отменяет перенос');
-
-    // --- ЗЕЛЁНЫЙ КРУГ: удержание слота с деревом → перенос в ящик ---
-    const woodSlot = await page.evaluate(() => {
-      const s = window.__KUST__.state;
-      return s.inv.findIndex(x => x && x.id === 'wood');
-    });
+    // Одиночный клик запускает 220-мс кольцо; отпускание не отменяет перенос.
+    const woodSlot = await page.evaluate(() => window.__KUST__.state.inv.findIndex(s => s?.id === 'wood'));
     check(woodSlot >= 0, `слот с деревом найден (#${woodSlot})`);
-    await invDump(page, 'before-hold');
-    await holdMouse(page, `#inv-grid .slot[data-idx="${woodSlot}"]`, 900, 100, '16-hold-ring-green.png');
-    await sleep(600);
+    const clickBefore = await page.evaluate(() => ({
+      inventory: window.__KUST__.state.inv.reduce((n, s) => n + (s?.id === 'wood' ? s.count : 0), 0),
+      box: (window.__KUST__.boxSlots() || []).reduce((n, s) => n + (s?.id === 'wood' ? s.count : 0), 0),
+    }));
+    const clickMid = await page.evaluate((slot) => {
+      const el = document.querySelector(`#inv-grid .slot[data-idx="${slot}"]`);
+      const r = el.getBoundingClientRect();
+      const point = { bubbles: true, cancelable: true, button: 0, pointerId: 1, pointerType: 'mouse',
+        clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+      el.dispatchEvent(new PointerEvent('pointerdown', { ...point, buttons: 1 }));
+      el.dispatchEvent(new PointerEvent('pointerup', { ...point, buttons: 0 }));
+      const fg = el.querySelector('.ring-fg');
+      return {
+        ring: !!fg,
+        offset: fg ? Number(fg.getAttribute('stroke-dashoffset')) : null,
+        rotation: fg ? getComputedStyle(fg).transform : 'none',
+        inventory: window.__KUST__.state.inv.reduce((n, s) => n + (s?.id === 'wood' ? s.count : 0), 0),
+        box: (window.__KUST__.boxSlots() || []).reduce((n, s) => n + (s?.id === 'wood' ? s.count : 0), 0),
+      };
+    }, woodSlot);
+    check(clickMid.ring && clickMid.offset > 0 && clickMid.offset <= 2 * Math.PI * 19
+      && clickMid.rotation !== 'none'
+      && clickBefore.inventory === clickMid.inventory && clickBefore.box === clickMid.box,
+      'сразу после тапа виден начинающийся с 12 часов круг, предмет ещё не перемещён');
+    await sleep(240);
     st = await page.evaluate(() => window.__KUST__.state);
     const boxNow = await page.evaluate(() => window.__KUST__.boxSlots());
     const boxWood = (boxNow || []).reduce((a, s) => a + (s && s.id === 'wood' ? s.count : 0), 0);
-    check(boxWood > 0, `дерево перенесено в ящик (${boxWood})`);
-    check(invCount(st, 'wood') < 60 + 20, `дерева в инвентаре убавилось (${invCount(st, 'wood')})`);
+    check(boxWood > 0, `дерево перемещено в ящик после 220 мс (${boxWood})`);
+    check(invCount(st, 'wood') < clickBefore.inventory, `дерева в инвентаре убавилось (${invCount(st, 'wood')})`);
     await shot(page, '17-box-open.png');
 
-    // --- очередь: два удержания по разным предметам переносятся по очереди ---
+    // --- два быстрых клика запускают независимые круги и оба переносят предметы ---
     await page.evaluate(() => {
       window.__KUST__.give('foundation', 2);
       window.__KUST__.give('stone', 100);
     });
     await sleep(300);
-    const stoneSlot = await page.evaluate(() => {
-      const s = window.__KUST__.state;
-      return s.inv.findIndex(x => x && x.id === 'stone');
-    });
-    const foundSlot = await page.evaluate(() => {
-      const s = window.__KUST__.state;
-      return s.inv.findIndex(x => x && x.id === 'foundation');
-    });
+    const stoneSlot = await page.evaluate(() => window.__KUST__.state.inv.findIndex(x => x?.id === 'stone'));
+    const foundSlot = await page.evaluate(() => window.__KUST__.state.inv.findIndex(x => x?.id === 'foundation'));
     if (stoneSlot >= 0 && foundSlot >= 0) {
-      // удержание должно ПРЕВЫСИТЬ время кольца (250 мс) с запасом:
-      // mouseup до завершения кольца отменяет перенос.
-      await holdMouse(page, `#inv-grid .slot[data-idx="${foundSlot}"]`, 1100);
-      await holdMouse(page, `#inv-grid .slot[data-idx="${stoneSlot}"]`, 1600, 300, '18-queue.png');
-      await sleep(900);
+      await page.evaluate(([foundationIdx, stoneIdx]) => {
+        const tap = (idx, pointerId) => {
+          const el = document.querySelector(`#inv-grid .slot[data-idx="${idx}"]`);
+          const r = el.getBoundingClientRect();
+          const point = { bubbles: true, cancelable: true, button: 0, pointerId, pointerType: 'mouse',
+            clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+          el.dispatchEvent(new PointerEvent('pointerdown', { ...point, buttons: 1 }));
+          el.dispatchEvent(new PointerEvent('pointerup', { ...point, buttons: 0 }));
+        };
+        tap(foundationIdx, 1);
+        tap(stoneIdx, 2);
+      }, [foundSlot, stoneSlot]);
+      await sleep(450);
       const box2 = await page.evaluate(() => window.__KUST__.boxSlots() || []);
-      const hasStone = (box2 || []).some(s => s && s.id === 'stone');
-      const hasFound = (box2 || []).some(s => s && s.id === 'foundation');
-      check(hasStone && hasFound, 'оба предмета ушли по очереди (фундамент и камень)');
+      const hasStone = box2.some(s => s && s.id === 'stone');
+      const hasFound = box2.some(s => s && s.id === 'foundation');
+      check(hasStone && hasFound, 'оба одиночных клика перенесли предметы (фундамент и камень)');
     } else {
-      check(false, `нашли слоты для очереди (stone=${stoneSlot}, foundation=${foundSlot})`);
+      check(false, `нашли слоты для кликов (stone=${stoneSlot}, foundation=${foundSlot})`);
     }
 
     // --- перетаскивание: камень из ящика обратно в инвентарь ---
@@ -962,8 +983,8 @@ async function offlineSuite() {
     for (let g = 0; g < 6; g++) {
       const ws = await page.evaluate(() => window.__KUST__.state.inv.findIndex(x => x && x.id === 'wood'));
       if (ws < 0) break;
-      await holdMouse(page, `#inv-grid .slot[data-idx="${ws}"]`, 800);
-      await sleep(450);
+      await page.click(`#inv-grid .slot[data-idx="${ws}"]`);
+      await sleep(280);
     }
     // забиваем инвентарь камнем до отказа
     await page.evaluate(() => window.__KUST__.give('stone', 30 * 1000));
@@ -979,25 +1000,14 @@ async function offlineSuite() {
         const b = window.__KUST__.boxSlots();
         return b.reduce((a, s) => a + (s && s.id === 'wood' ? s.count : 0), 0);
       });
-      // удержание + ЧТЕНИЕ тоста до того, как он успеет «протухнуть» (скриншот в headless долгий)
-      const boxBbox = await page.$eval(`#box-grid .slot[data-idx="${boxWoodIdx}"]`, el => {
-        const r = el.getBoundingClientRect();
-        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-      });
-      await page.mouse.move(boxBbox.x, boxBbox.y);
-      await page.mouse.down();
-      // ждём и читаем тост с опросом: кольцо250мс + возможная кадровая просадка;
-      // тост живёт2800мс — успеваем прочитать
-      let toastText = '';
-      const tStart = Date.now();
-      while (Date.now() - tStart < 3200) {
-        await sleep(300);
-        toastText = await page.$$eval('.toast', els => els.map(e => e.textContent).join(' | '));
-        if (/Нет места/.test(toastText)) break;
-      }
+      // Клик с кольцом 220 мс; дождаться серверного отказа до того, как тост исчезнет.
+      await page.click(`#box-grid .slot[data-idx="${boxWoodIdx}"]`);
+      const noSpaceToast = await waitEval(page, () => {
+        const text = [...document.querySelectorAll('.toast')].map(el => el.textContent).join(' | ');
+        return /Нет места/.test(text) ? text : null;
+      }, null, 3200, 100);
+      const toastText = noSpaceToast || '';
       await shot(page, '20-no-space-toast.png');
-      await page.mouse.up();
-      await sleep(200);
       const boxWoodAfter = await page.evaluate(() => {
         const b = window.__KUST__.boxSlots();
         return b ? b.reduce((a, s) => a + (s && s.id === 'wood' ? s.count : 0), 0) : -1;

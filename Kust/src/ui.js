@@ -1,4 +1,4 @@
-// Интерфейс: HUD, инвентарь (удержание → зелёный круг → перенос; перетаскивание),
+// Интерфейс: HUD, инвентарь (клик → зелёный круг 220 мс → перенос; перетаскивание),
 // крафт, панель строительства, меню, тосты.
 
 import * as THREE from 'three';
@@ -11,9 +11,9 @@ import { iconFor } from './item-icons.js';
 
 const QUICK_CRAFT_RECIPES = ['r_hatchet', 'r_pickaxe', 'r_spear', 'r_bow', 'r_arrow', 'r_build_plan'];
 
-const HOLD_MS = Number.isFinite(Number(window.__HOLD_MS)) && Number(window.__HOLD_MS) > 0
-  ? Number(window.__HOLD_MS) : 250; // зелёное кольцо и быстрое действие
-const HOLD_MOVE_PX = 12;
+const TRANSFER_RING_MS = Number.isFinite(Number(window.__TRANSFER_RING_MS)) && Number(window.__TRANSFER_RING_MS) > 0
+  ? Number(window.__TRANSFER_RING_MS) : 220;
+const DRAG_THRESHOLD_PX = 12;
 const RING_C = 2 * Math.PI * 19; // длина окружности кольца действия
 
 const RADIAL_ICON_PATHS = {
@@ -60,9 +60,12 @@ export class UI {
     this.box = null;
     this.boxId = null;
     this.boxKind = 'box';
+    this.boxDurability = null;
     this.downedUntil = 0;
     this.queue = [];
     this.processing = false;
+    this.transferGeneration = 0;
+    this.activeTransferRings = new Map();
     this.buildHint = '';
     this.buildItem = null;
     this.buildPlanMode = false;
@@ -107,7 +110,7 @@ export class UI {
   }
 
   // ================= СОСТОЯНИЕ (здоровье/голод) =================
-  setStats(hp, food) {
+  setStats(hp, food, water) {
     const box = this.$('stats');
     box.classList.remove('hidden');
     hp = Math.max(0, Math.min(100, hp | 0));
@@ -123,6 +126,27 @@ export class UI {
     if (invFoodFill) invFoodFill.style.width = food + '%';
     if (this.$('inv-hp-num')) this.$('inv-hp-num').textContent = `${hp}%`;
     if (this.$('inv-food-num')) this.$('inv-food-num').textContent = `${food}%`;
+    if (water !== undefined) this.setWater(water);
+  }
+
+  setWater(value) {
+    const row = this.$('inv-water-num')?.closest('.inv-stat-row');
+    const fill = this.$('inv-water-fill');
+    const number = this.$('inv-water-num');
+    if (!row || !fill || !number) return;
+    const water = Number(value);
+    if (value === null || value === undefined || value === '' || !Number.isFinite(water)) {
+      row.classList.add('unavailable');
+      row.title = 'Жажда пока не отслеживается правилами Kust';
+      number.textContent = '—';
+      fill.style.width = '0%';
+      return;
+    }
+    const percent = Math.max(0, Math.min(100, water));
+    row.classList.remove('unavailable');
+    row.title = `Вода ${Math.round(percent)}%`;
+    number.textContent = `${Math.round(percent)}%`;
+    fill.style.width = `${percent}%`;
   }
 
   setEquipment(equipmentId) {
@@ -309,6 +333,10 @@ export class UI {
     this.$('btn-menu').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.api.openMenu(); });
     this.$('inv-close').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.closeInv(); });
     this.$('box-close').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.closeInv(); });
+    this.$('box-loot-all').addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!e.currentTarget.disabled) this.api.lootAll();
+    });
   }
 
   _bindBuildWheel() {
@@ -810,11 +838,11 @@ export class UI {
   closeInv() {
     this.invOverlay.classList.add('hidden');
     document.body.classList.remove('inventory-open');
-    this.cancelAllHolds();
-    document.getElementById('inv-panel').classList.remove('with-box');
+    this.cancelAllTransfers();
+    this.$('inv-panel').classList.remove('with-box', 'container-box', 'container-corpse');
     if (this.boxId) {
       const id = this.boxId, kind = this.boxKind;
-      this.boxId = null; this.boxKind = 'box'; this.box = null;
+      this.boxId = null; this.boxKind = 'box'; this.box = null; this.boxDurability = null;
       this.$('box-section').classList.add('hidden'); this.api.boxClosed(id, kind);
     }
   }
@@ -838,13 +866,18 @@ export class UI {
     if (!this.$('craft-section').classList.contains('hidden')) this.renderCraft();
   }
 
-  setBox(id, slots, kind = 'box', title = 'Ящик') {
+  setBox(id, slots, kind = 'box', title = 'Ящик', durability = null) {
+    if (this.boxId !== null && this.boxId !== id) this.cancelAllTransfers();
     this.boxId = id;
     this.boxKind = kind;
     this.box = slots;
+    this.boxDurability = kind === 'box' ? durability : null;
     this.$('box-title').textContent = title || (kind === 'corpse' ? 'Труп' : 'Ящик');
     this.$('box-section').classList.remove('hidden');
-    document.getElementById('inv-panel').classList.add('with-box');
+    const panel = this.$('inv-panel');
+    panel.classList.add('with-box');
+    panel.classList.toggle('container-box', kind === 'box');
+    panel.classList.toggle('container-corpse', kind === 'corpse');
     if (!this.isInvOpen()) { this.openInv(); this.renderBox(); }
     else { this.renderBox(); this.renderInv(); }
   }
@@ -852,10 +885,30 @@ export class UI {
   _container(ref) { return ref === 'box' ? this.box : this.inv; }
 
   renderBox() {
-    const g = this.$('box-grid');
-    g.innerHTML = '';
-    if (!this.box) return;
-    this.box.forEach((s, i) => g.appendChild(this._slotEl(s, 'box', i)));
+    const grid = this.$('box-grid');
+    if (!grid) return;
+    grid.replaceChildren();
+    if (this.box) this.box.forEach((slot, index) => grid.appendChild(this._slotEl(slot, 'box', index)));
+
+    const durabilityPanel = this.$('box-durability');
+    const durability = this.boxDurability;
+    const current = Number(durability?.current);
+    const max = Number(durability?.max);
+    const durabilityValue = this.$('box-durability-value');
+    const durabilityFill = this.$('box-durability-fill');
+    if (this.boxKind === 'box' && Number.isFinite(current) && Number.isFinite(max) && max > 0) {
+      const percent = Math.max(0, Math.min(100, current / max * 100));
+      durabilityPanel.classList.remove('hidden');
+      durabilityPanel.setAttribute('aria-label', `Прочность ящика ${Math.round(percent)}%`);
+      durabilityValue.textContent = `${Math.round(percent)}%`;
+      durabilityFill.style.width = `${percent}%`;
+      durabilityFill.style.background = percent <= 25 ? '#d65045' : percent <= 55 ? '#d9b94a' : '#48bb2d';
+    } else {
+      durabilityPanel.classList.add('hidden');
+      durabilityPanel.setAttribute('aria-label', 'Прочность не отслеживается для этого контейнера');
+    }
+    const lootAll = this.$('box-loot-all');
+    if (lootAll) lootAll.disabled = !this.box?.some(Boolean);
   }
 
   renderInv() {
@@ -897,6 +950,7 @@ export class UI {
       { label: 'ГОЛОВА' },
       { label: 'ЛИЦО' },
       { label: 'ТОРС' },
+      { label: 'РУКИ' },
       { label: 'НОГИ' },
       { label: 'ОБУВЬ' },
     ];
@@ -932,7 +986,7 @@ export class UI {
       : 'Перетащите цельный костюм в слот КОСТЮМ';
   }
 
-  // ---------- события слотов: удержание + перетаскивание ----------
+  // ---------- события слотов: одиночный клик-перенос + перетаскивание ----------
   _bindSlotEvents(grid) {
     grid.querySelectorAll('.slot').forEach(el => {
       el.addEventListener('pointerdown', (e) => this._slotDown(e, el));
@@ -949,42 +1003,16 @@ export class UI {
     const hasItem = !!slots[idx];
     if (!hasItem && !(ref === 'inv' && idx < HOTBAR_SIZE)) return;
     const startX = e.clientX, startY = e.clientY, pid = e.pointerId;
-    let dragging = false, holdStarted = false, holdCompleted = false;
-    let raf = 0, t0 = performance.now();
-    let ring = null;
-    let linger = 0;
+    let dragging = false;
 
     const cleanup = () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(linger);
-      if (ring) { ring.remove(); ring = null; }
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
     };
 
-    const startHold = () => {
-      holdStarted = true;
-      ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      ring.setAttribute('class', 'ring');
-      ring.setAttribute('viewBox', '0 0 44 44');
-      ring.innerHTML = `<circle cx="22" cy="22" r="19" class="ring-bg"/><circle cx="22" cy="22" r="19" class="ring-fg" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"/>`;
-      el.appendChild(ring);
-      const fg = ring.querySelector('.ring-fg');
-      const step = () => {
-        const p = Math.min(1, (performance.now() - t0) / HOLD_MS);
-        fg.setAttribute('stroke-dashoffset', String(RING_C * (1 - p)));
-        if (p >= 1) {
-          // Кольцо держится ещё мгновение, чтобы завершение действия было заметно.
-          holdCompleted = true;
-          this._enqueueHold(ref, idx);
-          linger = setTimeout(() => { if (ring) { ring.remove(); ring = null; } }, 300);
-        } else raf = requestAnimationFrame(step);
-      };
-      raf = requestAnimationFrame(step);
-    };
-
     const startDrag = () => {
+      if (!hasItem || dragging) return;
       dragging = true;
       cleanup();
       el.classList.add('dragging');
@@ -1033,97 +1061,137 @@ export class UI {
 
     const onMove = (ev) => {
       if (ev.pointerId !== pid) return;
-      if (hasItem && !dragging && !holdCompleted
-        && Math.hypot(ev.clientX - startX, ev.clientY - startY) > HOLD_MOVE_PX) {
-        if (holdStarted) cleanup();
-        startDrag();
-      }
+      if (hasItem && !dragging
+        && Math.hypot(ev.clientX - startX, ev.clientY - startY) > DRAG_THRESHOLD_PX) startDrag();
+    };
+    const showItemName = () => {
+      const grid = ref === 'box' ? this.$('box-grid') : this.$('inv-grid');
+      const current = grid?.querySelector(`.slot[data-idx="${idx}"]`);
+      if (!current) return;
+      current.classList.add('show-name');
+      setTimeout(() => current.classList.remove('show-name'), 900);
     };
     const onUp = (ev) => {
       if (ev.pointerId !== pid) return;
-      if (!dragging && !holdCompleted) {
-        // Короткий тап выбирает предмет; быстрый пояс сразу меняет предмет в руке.
-        if (ref === 'inv' && idx < HOTBAR_SIZE) {
-          const quickbarItem = this.inv[idx];
-          this.selectedInvSlot = quickbarItem && ITEMS[quickbarItem.id]?.wearable ? idx : null;
-          this.selectedInvItemId = this.selectedInvSlot === null ? null : quickbarItem.id;
-          this.api.selectSlot(idx);
-        } else if (ref === 'inv' && hasItem) {
-          this.selectedInvSlot = idx;
-          this.selectedInvItemId = this.inv[idx]?.id || null;
-          this.renderInv();
-        }
-        if (hasItem) {
-          el.classList.add('show-name');
-          setTimeout(() => el.classList.remove('show-name'), 900);
+      if (!dragging) {
+        if (hasItem && this.canTransferOnClick(ref)) {
+          // Обычный клик запускает анимацию независимо от длительности нажатия.
+          // Перетаскивание остаётся отдельным жестом с порогом перемещения.
+          const generation = this.transferGeneration;
+          const itemId = slots[idx]?.id;
+          this._ringOnSlot(ref, idx, itemId).then((finished) => {
+            if (finished && generation === this.transferGeneration && this.canTransferOnClick(ref)) {
+              this._enqueueTransfer(ref, idx, generation, itemId);
+            }
+          });
+        } else {
+          // Вне контейнера короткий тап выбирает предмет и синхронизирует пояс с рукой.
+          if (ref === 'inv' && idx < HOTBAR_SIZE) {
+            const quickbarItem = this.inv[idx];
+            this.selectedInvSlot = quickbarItem && ITEMS[quickbarItem.id]?.wearable ? idx : null;
+            this.selectedInvItemId = this.selectedInvSlot === null ? null : quickbarItem.id;
+            this.api.selectSlot(idx);
+          } else if (ref === 'inv' && hasItem) {
+            this.selectedInvSlot = idx;
+            this.selectedInvItemId = this.inv[idx]?.id || null;
+            this.renderInv();
+          }
+          if (hasItem) showItemName();
         }
       }
       cleanup();
     };
     const onCancel = (ev) => {
-      if (ev.pointerId !== pid) return;
-      cleanup();
+      if (ev.pointerId === pid) cleanup();
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
-    // Удержание запускается только для переноса в открытый ящик или из него.
-    if (hasItem && (ref === 'box' || this.boxId)) startHold();
   }
 
-  // ---------- очередь переносов («по очереди») ----------
-  canHoldTransfer(ref) { return !!this.boxId && (ref === 'box' || ref === 'inv'); }
+  // ---------- клик-переносы контейнер ↔ инвентарь ----------
+  canTransferOnClick(ref) { return !!this.boxId && (ref === 'box' || ref === 'inv'); }
 
-  _enqueueHold(ref, idx) {
-    if (!this.canHoldTransfer(ref)) return;
-    this.queue.push({ ref, idx, animated: true });
+  _enqueueTransfer(ref, idx, generation = this.transferGeneration, itemId = null) {
+    if (generation !== this.transferGeneration || !this.canTransferOnClick(ref)) return;
+    this.queue.push({ ref, idx, generation, itemId });
     this._updateQueueBadges();
     this._processQueue();
   }
 
-  async _processQueue() {
+  _processQueue() {
     if (this.processing) return;
     this.processing = true;
-    while (this.queue.length && this.boxId) {
-      const job = this.queue.shift();
-      this._updateQueueBadges();
-      const slots = this._container(job.ref);
-      if (!slots || !slots[job.ref === 'box' ? job.idx : job.idx]) continue;
-      if (!slots[job.idx]) continue;
-      // дождаться зелёного круга на слоте (если ещё не проигран)
-      if (!job.animated) {
-        const ok = await this._ringOnSlot(job.ref, job.idx);
-        if (!ok) continue;
+    try {
+      while (this.queue.length) {
+        const job = this.queue.shift();
+        this._updateQueueBadges();
+        if (job.generation !== this.transferGeneration || !this.canTransferOnClick(job.ref)) continue;
+        const slots = this._container(job.ref);
+        if (!slots || !slots[job.idx] || job.itemId && slots[job.idx].id !== job.itemId) continue;
+        const toRef = job.ref === 'inv' ? 'box' : 'inv';
+        this.api.transferSlot(job.ref, toRef, job.idx);
       }
-      const toRef = job.ref === 'inv' ? 'box' : 'inv';
-      await this.api.holdTransfer(job.ref, toRef, job.idx);
-      await new Promise(r => setTimeout(r, 160));
+    } finally {
+      this.processing = false;
+      this._updateQueueBadges();
     }
-    this.processing = false;
-    this._updateQueueBadges();
   }
 
-  _ringOnSlot(ref, idx) {
+  _ringOnSlot(ref, idx, itemId) {
+    const key = `${ref}:${idx}`;
+    if (this.activeTransferRings.has(key)) return Promise.resolve(false);
     return new Promise((resolve) => {
       const grid = ref === 'box' ? this.$('box-grid') : this.$('inv-grid');
-      const el = grid.querySelector(`.slot[data-idx="${idx}"]`);
-      if (!el || !el.querySelector('.icon')) { resolve(false); return; }
+      let element = grid?.querySelector(`.slot[data-idx="${idx}"]`);
+      if (!element || !element.querySelector('.icon')) { resolve(false); return; }
       const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       ring.setAttribute('class', 'ring');
       ring.setAttribute('viewBox', '0 0 44 44');
       ring.innerHTML = `<circle cx="22" cy="22" r="19" class="ring-bg"/><circle cx="22" cy="22" r="19" class="ring-fg" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"/>`;
-      el.appendChild(ring);
       const fg = ring.querySelector('.ring-fg');
-      const t0 = performance.now();
-      const step = () => {
-        if (!document.body.contains(el)) { ring.remove(); resolve(false); return; }
-        const p = Math.min(1, (performance.now() - t0) / HOLD_MS);
-        fg.setAttribute('stroke-dashoffset', String(RING_C * (1 - p)));
-        if (p >= 1) { ring.remove(); resolve(true); }
-        else requestAnimationFrame(step);
+      const session = {
+        ref, idx, itemId, ring, element, startedAt: performance.now(),
+        generation: this.transferGeneration, frame: 0, done: false, cancel: null,
       };
-      requestAnimationFrame(step);
+      const finish = (completed) => {
+        if (session.done) return;
+        session.done = true;
+        cancelAnimationFrame(session.frame);
+        ring.remove();
+        if (this.activeTransferRings.get(key) === session) this.activeTransferRings.delete(key);
+        resolve(completed);
+      };
+      session.cancel = () => finish(false);
+      this.activeTransferRings.set(key, session);
+      element.appendChild(ring);
+      const animate = () => {
+        if (session.done) return;
+        if (session.generation !== this.transferGeneration || !this.canTransferOnClick(ref)) {
+          finish(false);
+          return;
+        }
+        const currentSlots = this._container(ref);
+        const currentGrid = ref === 'box' ? this.$('box-grid') : this.$('inv-grid');
+        const currentElement = currentGrid?.querySelector(`.slot[data-idx="${idx}"]`);
+        if (!currentSlots?.[idx] || currentSlots[idx].id !== itemId
+          || !currentElement || !currentElement.querySelector('.icon')) {
+          finish(false);
+          return;
+        }
+        // Серверные обновления перерисовывают сетку; кольцо следует за тем же слотом.
+        if (currentElement !== session.element) {
+          ring.remove();
+          currentElement.appendChild(ring);
+          session.element = currentElement;
+        }
+        const progress = Math.min(1, (performance.now() - session.startedAt) / TRANSFER_RING_MS);
+        fg.setAttribute('stroke-dashoffset', String(RING_C * (1 - progress)));
+        if (progress >= 1) finish(true);
+        else session.frame = requestAnimationFrame(animate);
+      };
+      session.frame = requestAnimationFrame(animate);
     });
   }
 
@@ -1131,9 +1199,6 @@ export class UI {
     this.invOverlay.querySelectorAll('.slot.queued').forEach(x => {
       x.classList.remove('queued'); x.removeAttribute('data-queue');
     });
-    const counts = {};
-    for (const j of this.queue) counts[j.ref] = (counts[j.ref] || 0) + 1;
-    // просто показываем общую длину очереди на первом слоте каждой очереди — проще: на всех слотах очереди
     const bySlot = {};
     for (const j of this.queue) {
       const k = j.ref + j.idx;
@@ -1148,8 +1213,11 @@ export class UI {
     }
   }
 
-  cancelAllHolds() {
+  cancelAllTransfers() {
+    this.transferGeneration++;
     this.queue = [];
+    for (const session of this.activeTransferRings.values()) session.cancel();
+    this.activeTransferRings.clear();
     this._updateQueueBadges();
   }
 

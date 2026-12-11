@@ -91,7 +91,7 @@ export const RECIPES = [
 ];
 
 export const INV_SIZE = 30;      // 24 слота рюкзака + 6 слотов пояса
-export const BOX_SIZE = 24;      // слотов ящика
+export const BOX_SIZE = 30;      // слотов ящика
 export const HOTBAR_SIZE = 6;    // первые слоты = хотбар
 
 export function itemName(id) { return ITEMS[id] ? ITEMS[id].name : id; }

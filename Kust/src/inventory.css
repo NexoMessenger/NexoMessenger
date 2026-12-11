@@ -245,6 +245,8 @@ body.inventory-open #hud {
   background: rgba(208, 211, 205, .32);
 }
 .inv-stat-row.food .inv-stat-meter span { background: rgba(188, 181, 135, .42); }
+.inv-stat-row.water .inv-stat-meter span { background: rgba(104, 180, 204, .62); }
+.inv-stat-row.water.unavailable { opacity: .46; }
 .inv-stat-row.comfort .inv-stat-meter span { background: rgba(193, 205, 209, .42); }
 .inv-stat-icon {
   position: relative;
@@ -299,13 +301,14 @@ body.inventory-open #hud {
 #wear-grid.slot-grid,
 .inventory-items-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
   align-content: start;
   gap: clamp(2px, .58vw, 3px);
   width: 100%;
   min-width: 0;
   padding: 0;
 }
+#wear-grid.slot-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.inventory-items-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .inventory-slot-groups {
   display: flex;
   flex-direction: column;
@@ -439,7 +442,7 @@ body.inventory-open #hud {
 #inv-tip,
 #inv-slot-count { display: none !important; }
 
-/* Green hold ring and translucent mobile drag ghost. */
+/* Green click-transfer ring and translucent mobile drag ghost. */
 #inv-grid .slot .ring,
 #box-grid .slot .ring {
   z-index: 5;
@@ -597,4 +600,226 @@ body.inventory-open #hud {
   .inventory-column { top: 51%; left: 3%; width: 60%; }
   #quick-craft-section { top: 51%; left: 66%; width: 31%; }
   #inv-overlay #craft-section { left: 3%; right: 3%; }
+}
+
+/* Open container: three real game panels — storage, player/wear and MAIN/BELT. */
+#inv-overlay #inv-panel.with-box {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100%;
+  grid-template-columns: none;
+  column-gap: 0;
+}
+#inv-overlay #inv-panel.with-box #box-section {
+  position: absolute;
+  z-index: 4;
+  top: 12%;
+  left: 2%;
+  display: block;
+  width: 28.5%;
+  max-height: 76%;
+  overflow: auto;
+  padding: clamp(7px, 1.1vw, 12px);
+  border: 1px solid rgba(218, 222, 214, .16);
+  background: rgba(12, 15, 16, .58);
+  scrollbar-color: rgba(220, 220, 212, .3) transparent;
+  scrollbar-width: thin;
+}
+#inv-overlay #inv-panel.with-box #box-section .panel-title {
+  gap: 8px;
+  margin-bottom: 8px;
+  color: rgba(240, 240, 236, .94);
+  font-size: clamp(10px, 1.15vw, 13px);
+  letter-spacing: .08em;
+}
+#box-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#inv-overlay #inv-panel.with-box #box-close {
+  flex: 0 0 23px;
+  width: 23px;
+  height: 23px;
+  font-size: 16px;
+}
+.box-durability { margin: 0 0 8px; }
+.box-durability-caption {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+  color: rgba(221, 226, 219, .74);
+  font-size: clamp(6px, .82vw, 9px);
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+#box-durability-value { color: #e8ebe4; font-variant-numeric: tabular-nums; }
+.box-durability-meter {
+  height: 4px;
+  overflow: hidden;
+  background: rgba(230, 233, 227, .12);
+}
+#box-durability-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: #48bb2d;
+  transition: width .15s ease-out;
+}
+.box-loot-all {
+  width: 100%;
+  min-height: 30px;
+  margin: 0 0 9px;
+  padding: 5px 9px;
+  border: 1px solid rgba(99, 188, 113, .55);
+  border-radius: 2px;
+  background: rgba(52, 109, 63, .58);
+  color: #eaf1e8;
+  font: 700 clamp(8px, 1vw, 11px)/1 sans-serif;
+  letter-spacing: .06em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.box-loot-all:hover:not(:disabled),
+.box-loot-all:focus-visible { border-color: #75d98a; background: rgba(60, 132, 73, .78); outline: none; }
+.box-loot-all:disabled { opacity: .42; cursor: default; }
+#inv-overlay #inv-panel.with-box #box-grid.slot-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-content: start;
+  gap: clamp(2px, .42vw, 4px);
+}
+#inv-overlay #inv-panel.with-box #box-grid .slot { min-height: 0; }
+
+#inv-overlay #inv-panel.with-box #inv-avatar-card {
+  display: block;
+  position: absolute;
+  z-index: 2;
+  inset: 0 auto 0 32.5%;
+  width: 33.5%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+#inv-overlay #inv-panel.with-box #inv-avatar-stage {
+  top: 12%;
+  left: 1%;
+  width: 47%;
+  height: 51%;
+  min-width: 0;
+}
+#inv-overlay #inv-panel.with-box #inv-player-name {
+  top: 6%;
+  left: 1%;
+  max-width: 96%;
+  font-size: clamp(8px, 1vw, 11px);
+}
+#inv-overlay #inv-panel.with-box #inv-character-stats {
+  top: 22%;
+  left: 51%;
+  gap: 4px;
+  width: 46%;
+  min-width: 0;
+}
+#inv-overlay #inv-panel.with-box .inv-stat-row { height: clamp(19px, 3vh, 25px); }
+#inv-overlay #inv-panel.with-box #wear-column {
+  top: 66%;
+  left: 32.5%;
+  width: 33.5%;
+  padding-left: 0;
+}
+#inv-overlay #inv-panel.with-box #wear-grid.slot-grid { gap: clamp(2px, .38vw, 4px); }
+#inv-overlay #inv-panel.with-box #wear-hint { text-align: center; }
+#inv-overlay #inv-panel.with-box .inventory-column {
+  z-index: 3;
+  top: 12%;
+  left: 68%;
+  width: 29.5%;
+  max-height: 78%;
+  overflow: auto;
+  padding: 0 1px 6px;
+  scrollbar-color: rgba(220, 220, 212, .28) transparent;
+  scrollbar-width: thin;
+}
+#inv-overlay #inv-panel.with-box .inventory-column-heading { height: 17px; min-height: 17px; }
+#inv-overlay #inv-panel.with-box #quick-craft-section { display: none; }
+#inv-overlay #inv-panel.with-box.crafting #box-section { display: none; }
+
+@media (max-height: 520px) and (min-width: 761px) {
+  #inv-overlay #inv-panel.with-box #box-section,
+  #inv-overlay #inv-panel.with-box .inventory-column { top: 10%; max-height: 82%; }
+  #inv-overlay #inv-panel.with-box #inv-avatar-stage { top: 8%; height: 50%; }
+  #inv-overlay #inv-panel.with-box #inv-character-stats { top: 17%; }
+  #inv-overlay #inv-panel.with-box #wear-column { top: 63%; }
+}
+
+@media (max-width: 760px) and (orientation: landscape) {
+  #inv-overlay #inv-panel.with-box #box-section { left: 1.5%; width: 28%; }
+  #inv-overlay #inv-panel.with-box #inv-avatar-card,
+  #inv-overlay #inv-panel.with-box #wear-column { left: 30.5%; width: 37%; }
+  #inv-overlay #inv-panel.with-box .inventory-column { left: 69%; width: 29.5%; }
+  #inv-overlay #inv-panel.with-box #inv-avatar-stage { width: 45%; }
+  #inv-overlay #inv-panel.with-box #inv-character-stats { left: 49%; width: 49%; }
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  #inv-overlay.inventory-overlay { align-items: stretch; overflow-y: auto; }
+  #inv-overlay.inventory-overlay #inv-panel.with-box {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  #inv-overlay #inv-panel.with-box #box-section {
+    position: relative;
+    top: auto;
+    left: auto;
+    width: auto;
+    max-height: none;
+    margin: 34px 3% 0;
+    overflow: visible;
+  }
+  #inv-overlay #inv-panel.with-box #inv-section {
+    position: relative;
+    inset: auto;
+    min-height: 0;
+  }
+  #inv-overlay #inv-panel.with-box #inv-layout {
+    position: relative;
+    inset: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    padding: 14px 3% 24px;
+  }
+  #inv-overlay #inv-panel.with-box #inv-avatar-card {
+    position: relative;
+    inset: auto;
+    order: 0;
+    width: 100%;
+    height: clamp(250px, 43vh, 360px);
+  }
+  #inv-overlay #inv-panel.with-box #inv-avatar-stage {
+    top: 0;
+    left: 0;
+    width: 48%;
+    height: 100%;
+  }
+  #inv-overlay #inv-panel.with-box #inv-player-name { top: 1%; left: 0; max-width: 47%; }
+  #inv-overlay #inv-panel.with-box #inv-character-stats { top: 20%; left: 51%; width: 46%; }
+  #inv-overlay #inv-panel.with-box #wear-column,
+  #inv-overlay #inv-panel.with-box .inventory-column {
+    position: relative;
+    top: auto;
+    left: auto;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+  }
+  #inv-overlay #inv-panel.with-box #wear-column { order: 1; }
+  #inv-overlay #inv-panel.with-box .inventory-column { order: 2; }
+  #inv-overlay #inv-panel.with-box #quick-craft-section { display: none; }
+  #inv-overlay #inv-panel.with-box #box-grid.slot-grid { gap: 3px; }
+  #inv-overlay #inv-panel.with-box #box-grid .slot { min-height: 0; }
+  #inv-overlay #inv-panel.with-box #wear-hint { font-size: 8px; }
 }

@@ -471,9 +471,12 @@ const ui = new UI({
     state.boxKind = 'box';
     if (state.driver) state.driver.send({ t: 'containerClose' });
   },
-  holdTransfer(fromRef, toRef, fromSlot) {
+  transferSlot(fromRef, toRef, fromSlot) {
     if (!state.driver || !state.boxId) return;
     state.driver.send({ t: 'transfer', from: refName(fromRef), to: refName(toRef), fromSlot, toSlot: null });
+  },
+  lootAll() {
+    if (state.driver && state.boxId) state.driver.send({ t: 'lootAll' });
   },
   dragTransfer(fromRef, fromSlot, toRef, toSlot) {
     if (!state.driver) return;
@@ -819,7 +822,7 @@ function route(msg) {
     case 'box':
       state.boxId = msg.id;
       state.boxKind = msg.container || 'box';
-      ui.setBox(msg.id, msg.slots, state.boxKind, msg.title);
+      ui.setBox(msg.id, msg.slots, state.boxKind, msg.title, msg.durability);
       break;
     case 'containerGone':
       if (state.boxId === msg.id && state.boxKind === msg.kind) {
