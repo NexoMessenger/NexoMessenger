@@ -8,6 +8,7 @@ export class Controls {
     this.jumpQueued = false;
     this.actionHeld = false;
     this.sprint = false;
+    this.joystickSprint = false;
     this.keys = new Set();
 
     this.joyPointer = null;
@@ -44,7 +45,8 @@ export class Controls {
         knob.style.transform = `translate(${dx}px,${dy}px)`;
         this.move.x = dx / max;
         this.move.y = -dy / max;
-        this.sprint = Math.hypot(dx, dy) / max > 0.85;
+        this.joystickSprint = Math.hypot(dx, dy) / max > 0.85;
+        this.sprint = this.joystickSprint;
       } else if (e.pointerId === this.lookPointer) {
         this.lookDX += e.clientX - this.lastLook.x;
         this.lookDY += e.clientY - this.lastLook.y;
@@ -55,7 +57,7 @@ export class Controls {
     const release = (e) => {
       if (e.pointerId === this.joyPointer) {
         this.joyPointer = null;
-        this.move.x = 0; this.move.y = 0; this.sprint = false;
+        this.move.x = 0; this.move.y = 0; this.sprint = false; this.joystickSprint = false;
         joystick.classList.remove('on');
       }
       if (e.pointerId === this.lookPointer) this.lookPointer = null;
@@ -97,7 +99,8 @@ export class Controls {
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) y = -1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) x = -1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) x = 1;
-    if (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) this.sprint = true;
+    const keyboardSprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    this.sprint = this.joystickSprint || keyboardSprint;
     const len = Math.hypot(x, y);
     if (len > 1) { x /= len; y /= len; }
     return { x, y };

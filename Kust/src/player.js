@@ -27,6 +27,8 @@ export class Player {
     this.vy = 0;
     this.grounded = false;
     this.downed = false;
+    this.moveSpeed = 0;
+    this.isRunning = false;
     this._lastMoveSend = 0;
     this._ray = new THREE.Raycaster();
   }
@@ -76,6 +78,7 @@ export class Player {
 
     // --- движение ---
     const mv = ctl.getMove();
+    const startX = this.pos.x, startZ = this.pos.z;
     const speed = this.downed ? CRAWL : WALK * (ctl.sprint ? SPRINT_MUL : 1);
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     // forward = (-sin, 0, -cos), right = (cos, 0, -sin)
@@ -88,6 +91,10 @@ export class Player {
 
     if (dx) { if (!this._blocked(this.pos.x + dx, this.pos.z)) this.pos.x += dx; }
     if (dz) { if (!this._blocked(this.pos.x, this.pos.z + dz)) this.pos.z += dz; }
+
+    const moved = Math.hypot(this.pos.x - startX, this.pos.z - startZ);
+    this.moveSpeed = dt > 0 ? moved / dt : 0;
+    this.isRunning = !this.downed && this.moveSpeed > WALK * 1.18;
 
     // --- гравитация ---
     const prevY = this.pos.y;
