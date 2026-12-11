@@ -195,6 +195,7 @@
               <h1>KUST<span>_</span></h1>
               <p>Дикий остров. Ничего лишнего. Собирай ресурсы, строй укрытие и переживи ночь.</p>
               <button class="hero-link" data-menu-target="servers" type="button">ВЫБРАТЬ СЕРВЕР <span>↓</span></button>
+              <div id="menu-error" class="error hidden" role="status" aria-live="assertive"></div>
               <div class="hero-coordinate"><span>СЕВЕРНАЯ ГРАНИЦА</span><b>62° 14′ N&nbsp;&nbsp; 147° 08′ E</b></div>
             </section>
 
@@ -212,7 +213,6 @@
               </button>
               <div class="server-meta"><span><i class="status-dot"></i>Тестовый мир · сохранение на сервере</span><span>Мультиплеер</span></div>
               <div id="server-connect-status" class="server-connect-status" aria-live="polite">Выбери Test, чтобы подключиться</div>
-              <div id="menu-error" class="error hidden" role="status" aria-live="assertive"></div>
               <details id="server-advanced" class="server-advanced">
                 <summary>ДРУГОЙ АДРЕС СЕРВЕРА</summary>
                 <label class="field"><span>Адрес WebSocket (необязательно)</span><input id="inp-server" placeholder="wss://адрес-сервера" autocomplete="url" autocapitalize="none" /></label>
@@ -239,6 +239,15 @@
     // Ранний перехват ошибок: если игра упала при загрузке — покажем причину
     // прямо в меню, а не молчаливый белый экран / мёртвую кнопку.
     (function () {
+      // Показываем правильный offline CTA прямо из HTML, не дожидаясь
+      // загрузки тяжёлого игрового модуля на медленной мобильной сети.
+      if (document.body.dataset.offlineOnly === 'true') {
+        var hero = document.querySelector('.hero-link');
+        if (hero) {
+          hero.innerHTML = 'НАЧАТЬ ОДИНОЧНУЮ ИГРУ <span>→</span>';
+          hero.setAttribute('aria-label', 'Начать одиночную игру');
+        }
+      }
       function show(msg) {
         var el = document.getElementById('menu-error');
         if (el) { el.textContent = msg; el.classList.remove('hidden'); }
@@ -252,6 +261,6 @@
       });
     })();
   </script>
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="/src/bootstrap.js"></script>
 </body>
 </html>

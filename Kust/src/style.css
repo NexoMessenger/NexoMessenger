@@ -532,7 +532,7 @@ body.menu-open { touch-action: pan-y; }
   background:
     linear-gradient(90deg, rgba(4,8,10,.82) 0%, rgba(5,10,12,.64) 39%, rgba(5,10,12,.49) 100%),
     linear-gradient(0deg, rgba(3,7,8,.62), transparent 48%, rgba(3,7,8,.18)),
-    url('/kust-menu-background.jpg') center center / cover no-repeat;
+    url('/kust-menu-background.webp') center center / cover no-repeat;
   backdrop-filter: none;
 }
 #menu-panel.menu-shell {

@@ -1,8 +1,6 @@
 // Kust — точка входа: меню, режимы (оффлайн/сеть), игровой цикл.
 
 import * as THREE from 'three';
-import './style.css';
-import './inventory.css';
 import { Controls } from './controls.js';
 import { World } from './world3d.js';
 import { Player } from './player.js';
@@ -113,10 +111,9 @@ let world = null;
 // виды объектов мира по id — для звука и подсказок
 const KIND = { tree: new Set(), rock: new Set(), bush: new Set() };
 
-// Генерация мира тяжёлая (рельеф, трава, объекты). Раньше она блокировала
-// страницу ДО привязки кнопок меню — на телефоне «Играть» не нажималась.
-// Теперь: модуль грузится мгновенно, меню живое, мир строится сразу после
-// отрисовки; тап по «Играть» просто ждёт готовности и срабатывает.
+// Генерация мира тяжёлая (рельеф, трава, объекты). Стартовое меню живёт
+// в лёгком bootstrap-модуле; этот модуль загружается только по нажатию «Играть».
+// Мир создаётся при attachDriver, а не во время открытия стартовой страницы.
 function initWorld() {
   if (world) return world;
   world = new World(scene);
@@ -125,7 +122,6 @@ function initWorld() {
   for (const b of (world.props.bushes || [])) KIND.bush.add(b.id);
   return world;
 }
-setTimeout(initWorld, 30);
 function kindOf(id) {
   if (KIND.tree.has(id)) return 'tree';
   if (KIND.rock.has(id)) return 'rock';
@@ -263,6 +259,14 @@ const ui = new UI({
     if (state.driver) state.driver.send({ t: 'equip', unequip: true });
   },
 });
+
+// Публичные точки входа для небольшого bootstrap-модуля меню.
+export function startOfflineFromBootstrap(name) {
+  return ui.api.startOffline(name);
+}
+export function startOnlineFromBootstrap(name, url) {
+  return ui.api.startOnline(name, url);
+}
 
 // Кнопка с крюком остаётся одной контекстной кнопкой: обычные предметы
 // добывают/взаимодействуют при удержании, строительные предметы и киянка
