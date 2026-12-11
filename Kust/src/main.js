@@ -804,6 +804,8 @@ function route(msg) {
       prevTotals = t;
       state.inv = msg.slots;
       ui.setInv(msg.slots);
+      // Dragging into or out of the selected hotbar slot must update the 3D hand too.
+      vm.setHeld(state.inv[ui.selSlot]?.id || null);
       break;
     }
     case 'equipment':

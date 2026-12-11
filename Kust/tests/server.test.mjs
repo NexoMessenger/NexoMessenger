@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../server/game.js';
-import { makeSlots, addItem, countItem } from '../shared/inventory.js';
+import { makeSlots, addItem, countItem, slotTransfer } from '../shared/inventory.js';
 import { INV_SIZE, BOX_SIZE, RECIPES, ITEMS } from '../shared/items.js';
 import { SEED, ISLAND_RADIUS, findSpawn, heightAt } from '../shared/worldgen.js';
 import {
@@ -614,6 +614,26 @@ test('перенос: инвентарь → ящик и обратно, ост�
   assert.equal(lastToast('p1'), 'Нет места');
   assert.equal(countItem(invOf('p1'), 'wood'), 35, 'дерево осталось в инвентаре');
   assert.equal(countItem(game.boxes.get(box.id), 'wood'), 0, 'ничего не задублировалось');
+});
+
+test('перетаскивание внутри инвентаря перемещает, объединяет и меняет предметы местами', () => {
+  const inventory = makeSlots(INV_SIZE);
+  inventory[8] = { id: 'wood', count: 40 };
+  assert.deepEqual(slotTransfer(inventory, inventory, 8, 5), { ok: true });
+  assert.equal(inventory[8], null, 'источник очищен при перемещении между рюкзаком и поясом');
+  assert.deepEqual(inventory[5], { id: 'wood', count: 40 }, 'предмет перемещён в цельный слот пояса');
+
+  inventory[9] = { id: 'wood', count: 600 };
+  inventory[10] = { id: 'wood', count: 500 };
+  assert.deepEqual(slotTransfer(inventory, inventory, 9, 10), { ok: true });
+  assert.deepEqual(inventory[9], { id: 'wood', count: 100 }, 'лишний остаток остаётся в исходном стеке');
+  assert.deepEqual(inventory[10], { id: 'wood', count: 1000 }, 'стек объединяется до лимита');
+
+  inventory[11] = { id: 'rock', count: 1 };
+  inventory[12] = { id: 'torch', count: 1 };
+  assert.deepEqual(slotTransfer(inventory, inventory, 11, 12), { ok: true });
+  assert.deepEqual(inventory[11], { id: 'torch', count: 1 });
+  assert.deepEqual(inventory[12], { id: 'rock', count: 1 });
 });
 
 test('перенос: с несуществующего слота — отказ без изменений', () => {

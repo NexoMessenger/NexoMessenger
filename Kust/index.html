@@ -139,10 +139,24 @@
                 </div>
               </div>
             </section>
+            <section id="wear-column" aria-label="Экипировка, шесть слотов">
+              <div class="inventory-column-heading"><span>ЭКИПИРОВКА</span></div>
+              <div id="wear-grid" class="slot-grid"></div>
+              <div id="wear-hint">Сейчас доступен цельный костюм</div>
+            </section>
             <section class="inventory-column" aria-label="Предметы инвентаря">
               <div class="inventory-column-heading"><span>ИНВЕНТАРЬ</span><small id="inv-slot-count">0 / 30</small></div>
-              <div id="inv-grid" class="slot-grid"></div>
-              <div id="inv-tip">Нажми и удерживай предмет — зелёный круг перенесёт его. Или перетащи пальцем.</div>
+              <div id="inv-grid" class="inventory-slot-groups">
+                <section class="inventory-slot-group" aria-label="Рюкзак, 24 слота">
+                  <div class="inventory-group-label"><span>РЮКЗАК</span><span>24</span></div>
+                  <div id="main-grid" class="slot-grid inventory-items-grid"></div>
+                </section>
+                <section class="inventory-slot-group inventory-hotbar-group" aria-label="Быстрый доступ, шесть слотов">
+                  <div class="inventory-group-label"><span>БЫСТРЫЙ ДОСТУП</span><span>6</span></div>
+                  <div id="inv-hotbar-grid" class="slot-grid inventory-items-grid"></div>
+                </section>
+              </div>
+              <div id="inv-tip">Удержание 250 мс — быстрый перенос; сдвиг больше 12 px — перетаскивание.</div>
             </section>
             <section id="quick-craft-section" aria-label="Быстрый крафт">
               <div class="inventory-column-heading"><span>БЫСТРОЕ СОЗДАНИЕ</span></div>

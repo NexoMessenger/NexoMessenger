@@ -83,34 +83,32 @@ export function slotTransfer(from, to, fromSlot, toSlot) {
   if (!src) return { ok: false, error: 'Пустой слот' };
   if (from === to && fromSlot === toSlot) return { ok: false, error: 'Тот же слот' };
   const dst = to[toSlot];
-  if (!dst) {
-    const from2 = cloneSlots(from);
-    from2[fromSlot] = null;
-    const to2 = cloneSlots(to);
-    to2[toSlot] = src;
-    for (let i = 0; i < from.length; i++) from[i] = from2[i];
-    for (let i = 0; i < to.length; i++) to[i] = to2[i];
-    return { ok: true };
-  }
-  if (dst.id === src.id) {
-    const max = maxStack(src.id);
-    const move = Math.min(src.count, max - dst.count);
-    if (move <= 0) return { ok: false, error: 'Стек полон' };
-    const from2 = cloneSlots(from);
-    const to2 = cloneSlots(to);
-    from2[fromSlot].count -= move;
-    if (from2[fromSlot].count <= 0) from2[fromSlot] = null;
-    to2[toSlot].count += move;
-    for (let i = 0; i < from.length; i++) from[i] = from2[i];
-    for (let i = 0; i < to.length; i++) to[i] = to2[i];
-    return { ok: true };
-  }
-  // обмен (только если оба слота из разных контейнеров или одинаковый размер стека влезет — просто меняем местами)
+  // Для инвентаря источником и целью служит один и тот же массив. Клонируем
+  // его только один раз, иначе второй проход записи затирал перемещение.
   const from2 = cloneSlots(from);
-  const to2 = cloneSlots(to);
-  from2[fromSlot] = dst;
-  to2[toSlot] = src;
+  const to2 = from === to ? from2 : cloneSlots(to);
+  const source = from2[fromSlot];
+  const target = to2[toSlot];
+
+  if (!target) {
+    from2[fromSlot] = null;
+    to2[toSlot] = source;
+  } else if (target.id === source.id) {
+    const max = maxStack(source.id);
+    const move = Math.min(source.count, max - target.count);
+    if (move <= 0) return { ok: false, error: 'Стек полон' };
+    source.count -= move;
+    if (source.count <= 0) from2[fromSlot] = null;
+    target.count += move;
+  } else {
+    // Разные предметы — обмен слотами; одинаковый массив тоже обрабатывается.
+    from2[fromSlot] = target;
+    to2[toSlot] = source;
+  }
+
   for (let i = 0; i < from.length; i++) from[i] = from2[i];
-  for (let i = 0; i < to.length; i++) to[i] = to2[i];
+  if (from !== to) {
+    for (let i = 0; i < to.length; i++) to[i] = to2[i];
+  }
   return { ok: true };
 }

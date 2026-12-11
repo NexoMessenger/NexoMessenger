@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { CHARACTER_APPEARANCES, CHARACTER_MODEL_FILES } from '../src/character-models.js';
 import { createPlayerModel, yawFromDirection } from '../src/remote.js';
 import { ITEM_MODEL_IDS, createItemModel, ViewModel } from '../src/viewmodel.js';
-import { itemIconIds, iconFor } from '../src/item-icons.js';
+import { itemIconIds, iconFor, iconSrcFor } from '../src/item-icons.js';
 import { ITEMS } from '../shared/items.js';
 
 function disposeModel(model) {
@@ -100,8 +100,15 @@ test('every inventory item has a polished interface icon and a shaped 3D hand mo
   assert.deepEqual([...ITEM_MODEL_IDS].sort(), Object.keys(ITEMS).sort(), 'all item ids have a dedicated view model');
   assert.deepEqual(itemIconIds().sort(), Object.keys(ITEMS).sort(), 'all item ids have a dedicated interface icon');
   for (const id of Object.keys(ITEMS)) {
-    assert.match(iconFor(id), /<svg class="icon" viewBox="0 0 48 48"/, `${id} has a vector icon`);
+    assert.match(iconFor(id), new RegExp(`<img class="icon" src="\\.\\/item-icons\\/${id}\\.svg"`),
+      `${id} loads a local image icon`);
+    assert.match(iconSrcFor(id), new RegExp(`^\\.\\/item-icons\\/${id}\\.svg$`), `${id} URL stays relative for GitHub Pages`);
+    const asset = readFileSync(new URL(`../public/item-icons/${id}.svg`, import.meta.url), 'utf8');
+    assert.match(asset, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 48 48">/,
+      `${id} SVG asset exists and can be rendered as an image`);
   }
+  assert.equal(iconSrcFor('prototype_fake_item'), './item-icons/default.svg', 'unknown mock IDs use the local fallback');
+  assert.doesNotMatch(iconFor('prototype_fake_item'), /https?:\/\//, 'icons never reference external image hosts');
   for (const id of Object.keys(ITEMS)) {
     const model = createItemModel(id);
     try {
