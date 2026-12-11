@@ -10,9 +10,9 @@ body.inventory-open #hud {
   align-items: stretch;
   justify-content: center;
   overflow: hidden;
-  background: rgba(103, 105, 106, .42);
-  backdrop-filter: blur(2px) grayscale(.82) brightness(.86);
-  -webkit-backdrop-filter: blur(2px) grayscale(.82) brightness(.86);
+  background: rgba(12, 14, 16, .56);
+  backdrop-filter: blur(3px) grayscale(.35) brightness(.72);
+  -webkit-backdrop-filter: blur(3px) grayscale(.35) brightness(.72);
 }
 
 #inv-overlay.inventory-overlay #inv-panel {
@@ -257,7 +257,7 @@ body.inventory-open #hud {
 }
 .inv-stat-row.food .inv-stat-icon { color: rgba(222, 220, 198, .76); }
 
-/* Low-centered six-column inventory. First 24 cells are the pack, last row is the belt. */
+/* Separate Rust-style wear, 24-slot backpack and six-slot hotbar. */
 .inventory-column {
   position: absolute;
   top: 48.8%;
@@ -286,7 +286,18 @@ body.inventory-open #hud {
   white-space: nowrap;
 }
 .inventory-column-heading small { display: none; }
-#inv-grid.slot-grid {
+#wear-column {
+  position: absolute;
+  top: 31.5%;
+  left: 32.2%;
+  display: flex;
+  flex-direction: column;
+  width: min(39.7vw, 57vh, 480px);
+  min-width: 0;
+  padding-left: 1px;
+}
+#wear-grid.slot-grid,
+.inventory-items-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   align-content: start;
@@ -295,7 +306,29 @@ body.inventory-open #hud {
   min-width: 0;
   padding: 0;
 }
+.inventory-slot-groups {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(4px, .8vh, 7px);
+  width: 100%;
+  min-width: 0;
+}
+.inventory-slot-group { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.inventory-group-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 11px;
+  padding: 0 2px;
+  color: rgba(226, 231, 228, .78);
+  font-size: clamp(7px, .88vw, 9px);
+  font-weight: 700;
+  letter-spacing: .07em;
+  line-height: 1;
+}
+.inventory-hotbar-group .inventory-group-label { color: #a9d2f5; }
 #inv-grid .slot,
+#wear-grid .slot,
 #box-grid .slot {
   position: relative;
   width: 100%;
@@ -304,26 +337,89 @@ body.inventory-open #hud {
   height: auto;
   aspect-ratio: 1;
   overflow: hidden;
-  border: 1px solid rgba(198, 201, 196, .2);
-  border-radius: 0;
-  background: rgba(63, 64, 64, .82);
-  box-shadow: none;
+  border: 1px solid rgba(198, 201, 196, .24);
+  border-radius: 1px;
+  background: rgba(31, 33, 35, .86);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.035);
+  touch-action: none;
 }
 #inv-grid .slot .icon,
+#wear-grid .slot .icon,
 #box-grid .slot .icon {
   width: 78%;
   height: 78%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .72));
+  user-select: none;
+  -webkit-user-drag: none;
 }
 #inv-grid .slot .count,
+#wear-grid .slot .count,
 #box-grid .slot .count {
   right: 2px;
-  bottom: 0;
+  bottom: 1px;
   font-size: clamp(7px, .9vw, 9px);
 }
+#inv-grid .slot .item-durability {
+  position: absolute;
+  z-index: 2;
+  bottom: 3px;
+  left: 3px;
+  width: 32%;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, .72);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .75);
+}
+#inv-grid .slot .durability-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #48bb2d;
+}
+#wear-grid .slot {
+  border-style: dashed;
+  border-color: rgba(213, 219, 220, .36);
+  background: rgba(19, 22, 24, .7);
+}
+#wear-grid .slot.active-wear-slot { cursor: pointer; }
+#wear-grid .slot.unsupported-wear-slot {
+  opacity: .52;
+  cursor: not-allowed;
+  filter: grayscale(.7);
+}
+#wear-grid .slot.unsupported-wear-slot .wear-slot-label { color: rgba(227, 231, 228, .38); }
+#wear-grid .slot.active-wear-slot:not(.filled-wear-slot):hover { border-color: rgba(95, 201, 125, .75); }
+#wear-grid .slot .wear-slot-label {
+  position: absolute;
+  z-index: 2;
+  top: 2px;
+  left: 1px;
+  right: 1px;
+  overflow: hidden;
+  color: rgba(227, 231, 228, .52);
+  font-size: clamp(5px, .72vw, 8px);
+  font-weight: 700;
+  letter-spacing: .025em;
+  line-height: 1;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#wear-grid .slot .icon { width: 72%; height: 72%; }
+#wear-grid .slot.filled-wear-slot { border-style: solid; border-color: rgba(150, 188, 145, .55); }
+#wear-hint {
+  margin-top: 3px;
+  color: rgba(219, 223, 218, .54);
+  font-size: clamp(6px, .72vw, 8px);
+  line-height: 1.15;
+  letter-spacing: .025em;
+}
 #inv-grid .slot.hotbar-slot {
-  margin-top: 0;
-  border-top-color: rgba(223, 225, 220, .3);
-  background: rgba(34, 36, 35, .86);
+  border-bottom: 2px solid #3b82f6;
+  background: rgba(22, 34, 46, .9);
 }
 #inv-grid .slot.selected-inventory {
   border-color: rgba(75, 159, 228, .98);
@@ -335,12 +431,43 @@ body.inventory-open #hud {
   box-shadow: inset 0 0 0 1px rgba(205, 221, 175, .45);
 }
 #inv-grid .slot.drag-over,
+#wear-grid .slot.drag-over,
 #box-grid .slot.drag-over {
   border-color: #70d59a;
   background: rgba(41, 81, 55, .82);
 }
 #inv-tip,
 #inv-slot-count { display: none !important; }
+
+/* Green hold ring and translucent mobile drag ghost. */
+#inv-grid .slot .ring,
+#box-grid .slot .ring {
+  z-index: 5;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .88));
+}
+#inv-grid .slot .ring .ring-bg,
+#box-grid .slot .ring .ring-bg { stroke: rgba(8, 13, 10, .72); }
+#inv-grid .slot .ring .ring-fg,
+#box-grid .slot .ring .ring-fg {
+  stroke: #48bb2d;
+  filter: drop-shadow(0 0 3px rgba(72, 187, 45, .9));
+}
+#drag-ghost {
+  z-index: 9998;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed #48bb2d;
+  border-radius: 4px;
+  background: rgba(72, 187, 45, .32);
+  pointer-events: none;
+}
+#drag-ghost .icon {
+  width: 80%;
+  height: 80%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 5px rgba(0,0,0,.7));
+}
 
 /* Quick Craft: free-floating item icons at the far right, without modern card tiles. */
 #quick-craft-section {
@@ -446,9 +573,19 @@ body.inventory-open #hud {
 }
 #inv-overlay #inv-panel.with-box #box-grid.slot-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
 #inv-overlay #inv-panel.with-box #inv-avatar-card { display: none; }
-#inv-overlay #inv-panel.with-box .inventory-column { left: 33%; width: 40%; }
+#inv-overlay #inv-panel.with-box #wear-column { top: 31.5%; left: 33%; width: min(40%, 57vh, 480px); }
+#inv-overlay #inv-panel.with-box .inventory-column { left: 33%; width: min(40%, 57vh, 480px); }
 #inv-overlay #inv-panel.with-box #quick-craft-section { left: 74%; width: 24%; }
 #inv-overlay #inv-panel.with-box.crafting #box-section { display: none; }
+
+@media (max-height: 500px) and (min-width: 421px) {
+  #wear-column { top: 24%; }
+  .inventory-column { top: 40.5%; }
+  #inv-overlay #inv-panel.with-box #wear-column { top: 24%; }
+  #inv-overlay #inv-panel.with-box .inventory-column { top: 40.5%; }
+  #inv-overlay #inv-panel.with-box #quick-craft-section { top: 61%; }
+  #inv-overlay #inv-panel.with-box #box-section { top: 8%; max-height: 84%; }
+}
 
 @media (max-width: 420px) and (orientation: portrait) {
   #inv-overlay.inventory-overlay { overflow-y: auto; }
@@ -456,6 +593,7 @@ body.inventory-open #hud {
   #inv-avatar-stage { width: 22%; height: 50vh; }
   #inv-player-name { left: 24%; top: 8%; max-width: 48%; }
   #inv-character-stats { top: 31%; left: 23%; width: 30%; }
+  #wear-column { top: 41.8%; left: 3%; width: 60%; }
   .inventory-column { top: 51%; left: 3%; width: 60%; }
   #quick-craft-section { top: 51%; left: 66%; width: 31%; }
   #inv-overlay #craft-section { left: 3%; right: 3%; }

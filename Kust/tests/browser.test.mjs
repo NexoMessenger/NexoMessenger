@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launch, shot } from './helpers/browser.mjs';
+import { HOTBAR_SIZE } from '../shared/items.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OFFLINE_BASE = process.env.OFFLINE_BASE || 'http://127.0.0.1:8090';
@@ -18,6 +19,17 @@ async function tapTouch(page, selector) {
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   });
   await page.touchscreen.tap(point.x, point.y);
+}
+async function dragMouse(page, fromSelector, toSelector, steps = 8) {
+  const point = async selector => page.$eval(selector, el => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  const from = await point(fromSelector), to = await point(toSelector);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps });
+  await page.mouse.up();
 }
 let failures = 0;
 function check(cond, name) {
@@ -375,22 +387,66 @@ async function offlineSuite() {
         avatarVisible: !!avatar && avatar.getBoundingClientRect().width > 0 && avatar.getBoundingClientRect().height > 0,
         avatarRendered: !!avatar && avatar.width > 0 && avatar.height > 0,
         inventorySlots: document.querySelectorAll('#inv-grid .slot').length,
+        backpackSlots: document.querySelectorAll('#main-grid .slot').length,
+        quickbarSlots: document.querySelectorAll('#inv-hotbar-grid .slot').length,
         beltSlots: document.querySelectorAll('#inv-grid .slot.hotbar-slot').length,
+        wearSlots: document.querySelectorAll('#wear-grid .slot').length,
+        iconImagesLoaded: [...document.querySelectorAll('#inv-grid img.icon')].every(img => img.complete && img.naturalWidth > 0),
         quickCraftItems: document.querySelectorAll('#quick-craft-grid .quick-craft-item').length,
         craftToggle: document.getElementById('inventory-craft-toggle')?.textContent.trim(),
         craftToggleTitle: document.getElementById('inventory-craft-toggle')?.title,
-        inventoryHeading: document.querySelector('.inventory-column-heading span')?.textContent.trim(),
+        inventoryHeading: document.querySelector('.inventory-column .inventory-column-heading span')?.textContent.trim(),
         quickCraftHeading: document.querySelector('#quick-craft-section .inventory-column-heading')?.textContent.trim(),
       };
     });
     check(inventoryLayout.avatarVisible && inventoryLayout.avatarRendered, 'в инвентаре показана 3D-модель игрока');
-    check(inventoryLayout.inventorySlots === 30 && inventoryLayout.beltSlots === 6 && inventoryLayout.quickCraftItems === 6,
-      'видны 24 слота рюкзака, шесть слотов пояса и шесть быстрых рецептов');
+    check(inventoryLayout.inventorySlots === 30 && inventoryLayout.backpackSlots === 24
+      && inventoryLayout.quickbarSlots === 6 && inventoryLayout.beltSlots === 6
+      && inventoryLayout.wearSlots === 6 && inventoryLayout.quickCraftItems === 6,
+      'видны отдельные 24 слота рюкзака, 6 слотов экипировки, 6 слотов быстрого доступа и рецепты');
+    check(inventoryLayout.iconImagesLoaded, 'предметы загружают локальные SVG-иконки');
     check(inventoryLayout.craftToggle === 'СОЗДАНИЕ' && inventoryLayout.craftToggleTitle === 'Открыть список рецептов'
       && inventoryLayout.inventoryHeading === 'ИНВЕНТАРЬ' && inventoryLayout.quickCraftHeading === 'БЫСТРОЕ СОЗДАНИЕ',
       'подписи инвентаря, быстрого создания и кнопки полностью на русском языке');
     const survivorPreview = await waitEval(page, () => window.__KUST__.avatarPreviewAppearance() === 'survivor');
     check(!!survivorPreview, 'инвентарь загружает статичное превью стартового Survivor');
+    await tapTouch(page, '#inv-hotbar-grid .slot[data-idx="1"]');
+    const torchSelected = await waitEval(page, () => window.__KUST__.state.sel === 1
+      && window.__KUST__.viewModel().curId === 'torch');
+    check(!!torchSelected, 'короткий тап по слоту хотбара выбирает предмет для Three.js');
+
+    const inventoryTestSlots = await page.evaluate((hotbarSize) => {
+      const inventory = window.__KUST__.state.inv;
+      return {
+        hotbar: inventory.findIndex((s, i) => i < hotbarSize && s?.id === 'wood'),
+        backpack: inventory.findIndex((s, i) => i >= hotbarSize && !s),
+      };
+    }, HOTBAR_SIZE);
+    check(inventoryTestSlots.hotbar >= 0 && inventoryTestSlots.backpack >= HOTBAR_SIZE,
+      `тестовые слоты найдены (${JSON.stringify(inventoryTestSlots)})`);
+    if (inventoryTestSlots.hotbar >= 0 && inventoryTestSlots.backpack >= HOTBAR_SIZE) {
+      await dragMouse(page, `#inv-hotbar-grid .slot[data-idx="${inventoryTestSlots.hotbar}"]`,
+        `#main-grid .slot[data-idx="${inventoryTestSlots.backpack}"]`);
+      const backpackDrop = await waitEval(page, slots => {
+        const inventory = window.__KUST__.state.inv;
+        return inventory[slots.backpack]?.id === 'wood' && !inventory[slots.hotbar];
+      }, inventoryTestSlots, 4000);
+      check(!!backpackDrop, 'перетаскивание пояс → рюкзак переносит предмет без дублирования');
+      await tapTouch(page, `#inv-hotbar-grid .slot[data-idx="${inventoryTestSlots.hotbar}"]`);
+      const selectedEmpty = await waitEval(page, slots => window.__KUST__.state.sel === slots.hotbar
+        && window.__KUST__.viewModel().curId === null, inventoryTestSlots);
+      check(!!selectedEmpty, 'пустой слот быстрого доступа можно выбрать для нового предмета');
+      await dragMouse(page, `#main-grid .slot[data-idx="${inventoryTestSlots.backpack}"]`,
+        `#inv-hotbar-grid .slot[data-idx="${inventoryTestSlots.hotbar}"]`);
+      const heldWood = await waitEval(page, slots => window.__KUST__.state.inv[slots.hotbar]?.id === 'wood'
+        && window.__KUST__.viewModel().curId === 'wood', inventoryTestSlots);
+      check(!!heldWood, 'перетаскивание в выбранный слот обновляет предмет в руке Three.js');
+      await dragMouse(page, `#inv-hotbar-grid .slot[data-idx="${inventoryTestSlots.hotbar}"]`,
+        `#main-grid .slot[data-idx="${inventoryTestSlots.backpack}"]`);
+      const releasedHand = await waitEval(page, slots => !window.__KUST__.state.inv[slots.hotbar]
+        && window.__KUST__.viewModel().curId === null, inventoryTestSlots);
+      check(!!releasedHand, 'из выбранного слота предмет можно перетащить обратно, рука обновляется');
+    }
 
     await page.evaluate(() => {
       const K = window.__KUST__;
@@ -410,7 +466,7 @@ async function offlineSuite() {
     await tapTouch(page, `#inv-grid .slot[data-idx="${hazmatSlot}"]`);
     const wearButtonVisible = await page.$eval('#inv-wear-button', el => !el.classList.contains('hidden') && el.textContent.trim() === 'НАДЕТЬ');
     check(wearButtonVisible, 'выбранный предмет Hazmat открывает действие «НАДЕТЬ»');
-    await tapTouch(page, '#inv-wear-button');
+    await dragMouse(page, `#inv-grid .slot[data-idx="${hazmatSlot}"]`, '#wear-grid .slot[data-wear-index="0"]');
     const hazmatEquipped = await waitEval(page, () => window.__KUST__.state.equipment === 'hazmat_suit');
     const hazmatPreview = await waitEval(page, () => window.__KUST__.avatarPreviewAppearance() === 'hazmat_suit');
     const hazmatStats = await page.evaluate(() => ({
@@ -806,6 +862,28 @@ async function offlineSuite() {
     check(boxOpen, 'панель ящика открыта');
     await invDump(page, 'after-openBox');
 
+    // Ранний отпуск отменяет быстрое перемещение: 250 мс ещё не истекли.
+    const cancelWoodSlot = await page.evaluate(() => window.__KUST__.state.inv.findIndex(s => s?.id === 'wood'));
+    const cancelBefore = await page.evaluate(() => ({
+      inventory: window.__KUST__.state.inv.reduce((n, s) => n + (s?.id === 'wood' ? s.count : 0), 0),
+      box: (window.__KUST__.boxSlots() || []).reduce((n, s) => n + (s?.id === 'wood' ? s.count : 0), 0),
+    }));
+    const cancelPoint = await page.$eval(`#inv-grid .slot[data-idx="${cancelWoodSlot}"]`, el => {
+      const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    await page.mouse.move(cancelPoint.x, cancelPoint.y);
+    await page.mouse.down();
+    await sleep(90);
+    const partialRingVisible = await page.$eval(`#inv-grid .slot[data-idx="${cancelWoodSlot}"]`, el => !!el.querySelector('.ring'));
+    await page.mouse.up();
+    await sleep(250);
+    const cancelAfter = await page.evaluate(() => ({
+      inventory: window.__KUST__.state.inv.reduce((n, s) => n + (s?.id === 'wood' ? s.count : 0), 0),
+      box: (window.__KUST__.boxSlots() || []).reduce((n, s) => n + (s?.id === 'wood' ? s.count : 0), 0),
+    }));
+    check(partialRingVisible && cancelBefore.inventory === cancelAfter.inventory && cancelBefore.box === cancelAfter.box,
+      'кольцо появляется, но отпускание до 250 мс отменяет перенос');
+
     // --- ЗЕЛЁНЫЙ КРУГ: удержание слота с деревом → перенос в ящик ---
     const woodSlot = await page.evaluate(() => {
       const s = window.__KUST__.state;
@@ -813,7 +891,7 @@ async function offlineSuite() {
     });
     check(woodSlot >= 0, `слот с деревом найден (#${woodSlot})`);
     await invDump(page, 'before-hold');
-    await holdMouse(page, `#inv-grid .slot[data-idx="${woodSlot}"]`, 900, 350, '16-hold-ring-green.png');
+    await holdMouse(page, `#inv-grid .slot[data-idx="${woodSlot}"]`, 900, 100, '16-hold-ring-green.png');
     await sleep(600);
     st = await page.evaluate(() => window.__KUST__.state);
     const boxNow = await page.evaluate(() => window.__KUST__.boxSlots());
@@ -837,8 +915,8 @@ async function offlineSuite() {
       return s.inv.findIndex(x => x && x.id === 'foundation');
     });
     if (stoneSlot >= 0 && foundSlot >= 0) {
-      // удержание должно ПРЕВЫСИТЬ время кольца (550мс) с большим запасом:
-      // mouseup до завершения кольца отменяет перенос (известная гонка)
+      // удержание должно ПРЕВЫСИТЬ время кольца (250 мс) с запасом:
+      // mouseup до завершения кольца отменяет перенос.
       await holdMouse(page, `#inv-grid .slot[data-idx="${foundSlot}"]`, 1100);
       await holdMouse(page, `#inv-grid .slot[data-idx="${stoneSlot}"]`, 1600, 300, '18-queue.png');
       await sleep(900);
@@ -908,7 +986,7 @@ async function offlineSuite() {
       });
       await page.mouse.move(boxBbox.x, boxBbox.y);
       await page.mouse.down();
-      // ждём и читаем тост с опросом: кольцо550мс + возможная кадровая просадка;
+      // ждём и читаем тост с опросом: кольцо250мс + возможная кадровая просадка;
       // тост живёт2800мс — успеваем прочитать
       let toastText = '';
       const tStart = Date.now();

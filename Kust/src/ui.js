@@ -11,7 +11,9 @@ import { iconFor } from './item-icons.js';
 
 const QUICK_CRAFT_RECIPES = ['r_hatchet', 'r_pickaxe', 'r_spear', 'r_bow', 'r_arrow', 'r_build_plan'];
 
-const HOLD_MS = window.__HOLD_MS || 550; // длительность зелёного круга (тестовый хук)
+const HOLD_MS = Number.isFinite(Number(window.__HOLD_MS)) && Number(window.__HOLD_MS) > 0
+  ? Number(window.__HOLD_MS) : 250; // зелёное кольцо и быстрое действие
+const HOLD_MOVE_PX = 12;
 const RING_C = 2 * Math.PI * 19; // длина окружности кольца действия
 
 const RADIAL_ICON_PATHS = {
@@ -133,6 +135,7 @@ export class UI {
     if (this.$('inv-comfort-num')) this.$('inv-comfort-num').textContent = `${comfort}%`;
     if (this.$('inv-comfort-fill')) this.$('inv-comfort-fill').style.width = `${comfort}%`;
     this._updateWearButton();
+    this.renderWear();
     if (this.avatarRenderer) this._loadAvatarPreview();
   }
 
@@ -596,10 +599,21 @@ export class UI {
     el.dataset.ref = ref;
     el.dataset.idx = String(idx);
     if (slot) {
+      const name = ITEMS[slot.id] ? ITEMS[slot.id].name : slot.id;
+      const hasDurabilityPct = slot.durabilityPct !== undefined && slot.durabilityPct !== null;
+      let durability = Number(hasDurabilityPct ? slot.durabilityPct : slot.durability);
+      if (!Number.isFinite(durability)) durability = null;
+      else if (!hasDurabilityPct && Number.isFinite(Number(slot.durabilityMax)) && Number(slot.durabilityMax) > 0) {
+        durability = durability / Number(slot.durabilityMax) * 100;
+      } else if (durability >= 0 && durability <= 1) durability *= 100;
+      if (durability !== null) durability = Math.max(0, Math.min(100, durability));
+      const durabilityMarkup = durability === null ? '' :
+        `<span class="item-durability" role="img" aria-label="Прочность ${Math.round(durability)}%" title="Прочность ${Math.round(durability)}%"><span class="durability-fill" style="width:${durability}%;background:${durability <= 25 ? '#d65045' : durability <= 55 ? '#d9b94a' : '#48bb2d'}"></span></span>`;
       el.innerHTML = iconFor(slot.id) +
         (slot.count > 1 ? `<span class="count">${slot.count}</span>` : '') +
-        `<span class="name">${ITEMS[slot.id] ? ITEMS[slot.id].name : slot.id}</span>`;
-      el.title = ITEMS[slot.id] ? ITEMS[slot.id].name : slot.id;
+        durabilityMarkup +
+        `<span class="name">${name}</span>`;
+      el.title = durability === null ? name : `${name} · прочность ${Math.round(durability)}%`;
     }
     return el;
   }
@@ -845,26 +859,77 @@ export class UI {
   }
 
   renderInv() {
-    const g = this.$('inv-grid');
-    g.innerHTML = '';
+    const backpack = this.$('main-grid');
+    const quickbar = this.$('inv-hotbar-grid');
+    if (!backpack || !quickbar) return;
+    backpack.innerHTML = '';
+    quickbar.innerHTML = '';
     const hotbarSize = Math.min(HOTBAR_SIZE, this.inv.length);
-    const order = [
-      ...Array.from({ length: this.inv.length - hotbarSize }, (_, i) => i + hotbarSize),
-      ...Array.from({ length: hotbarSize }, (_, i) => i),
-    ];
-    for (const i of order) {
+
+    for (let i = hotbarSize; i < this.inv.length; i++) {
       const el = this._slotEl(this.inv[i], 'inv', i);
-      if (i < hotbarSize) el.classList.add('hotbar-slot');
+      if (i === this.selectedInvSlot) el.classList.add('selected-item');
+      backpack.appendChild(el);
+    }
+    for (let i = 0; i < hotbarSize; i++) {
+      const el = this._slotEl(this.inv[i], 'inv', i);
+      el.classList.add('hotbar-slot');
       if (i === this.selSlot) el.classList.add('selected-inventory');
       if (i === this.selectedInvSlot) el.classList.add('selected-item');
-      g.appendChild(el);
+      quickbar.appendChild(el);
     }
+
     const occupied = this.inv.reduce((n, slot) => n + (slot ? 1 : 0), 0);
-    this.$('inv-slot-count').textContent = `${occupied} / ${this.inv.length}`;
+    const count = this.$('inv-slot-count');
+    if (count) count.textContent = `${occupied} / ${this.inv.length}`;
+    this.renderWear();
     this.renderBox();
     this._bindSlotEvents(this.$('inv-grid'));
     this._bindSlotEvents(this.$('box-grid'));
     this._updateWearButton();
+  }
+
+  renderWear() {
+    const grid = this.$('wear-grid');
+    if (!grid) return;
+    const wearSlots = [
+      { label: 'КОСТЮМ', active: true },
+      { label: 'ГОЛОВА' },
+      { label: 'ЛИЦО' },
+      { label: 'ТОРС' },
+      { label: 'НОГИ' },
+      { label: 'ОБУВЬ' },
+    ];
+    grid.replaceChildren();
+    wearSlots.forEach((wearSlot, index) => {
+      const equipped = wearSlot.active && this.equipmentId ? { id: this.equipmentId, count: 1 } : null;
+      const el = document.createElement('div');
+      el.className = 'slot wear-slot' + (wearSlot.active ? ' active-wear-slot' : ' unsupported-wear-slot');
+      if (equipped) el.classList.add('filled-wear-slot');
+      if (!wearSlot.active) el.setAttribute('aria-disabled', 'true');
+      el.dataset.wearIndex = String(index);
+      el.setAttribute('aria-label', wearSlot.active
+        ? (equipped ? `${ITEMS[equipped.id].name}, надетый цельный костюм` : 'Слот цельного костюма')
+        : `${wearSlot.label}: отдельный слот экипировки не поддерживается`);
+      el.title = wearSlot.active
+        ? (equipped ? `${ITEMS[equipped.id].name} · нажмите, чтобы снять` : 'Перетащите сюда цельный костюм')
+        : `${wearSlot.label}: в Kust экипировка хранится одним цельным костюмом`;
+      el.innerHTML = `<span class="wear-slot-label" aria-hidden="true">${wearSlot.label}</span>`;
+      if (equipped) el.innerHTML += iconFor(equipped.id);
+      if (wearSlot.active) {
+        el.addEventListener('pointerdown', (event) => {
+          if (!this.equipmentId || event.button !== 0) return;
+          event.preventDefault();
+          event.stopPropagation();
+          this.api.unequip();
+        });
+      }
+      grid.appendChild(el);
+    });
+    const hint = this.$('wear-hint');
+    if (hint) hint.textContent = this.equipmentId
+      ? 'Нажмите на костюм, чтобы снять его в рюкзак'
+      : 'Перетащите цельный костюм в слот КОСТЮМ';
   }
 
   // ---------- события слотов: удержание + перетаскивание ----------
@@ -875,13 +940,16 @@ export class UI {
   }
 
   _slotDown(e, el) {
+    if (e.button !== 0) return;
     e.preventDefault();
     const ref = el.dataset.ref;
     const idx = Number(el.dataset.idx);
     const slots = this._container(ref);
-    if (!slots || !slots[idx]) return;
+    if (!slots) return;
+    const hasItem = !!slots[idx];
+    if (!hasItem && !(ref === 'inv' && idx < HOTBAR_SIZE)) return;
     const startX = e.clientX, startY = e.clientY, pid = e.pointerId;
-    let dragging = false, holdStarted = false;
+    let dragging = false, holdStarted = false, holdCompleted = false;
     let raf = 0, t0 = performance.now();
     let ring = null;
     let linger = 0;
@@ -892,7 +960,7 @@ export class UI {
       if (ring) { ring.remove(); ring = null; }
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('pointercancel', onCancel);
     };
 
     const startHold = () => {
@@ -907,7 +975,8 @@ export class UI {
         const p = Math.min(1, (performance.now() - t0) / HOLD_MS);
         fg.setAttribute('stroke-dashoffset', String(RING_C * (1 - p)));
         if (p >= 1) {
-          // кольцо замирает на полном круге300мс — игрок видит завершение
+          // Кольцо держится ещё мгновение, чтобы завершение действия было заметно.
+          holdCompleted = true;
           this._enqueueHold(ref, idx);
           linger = setTimeout(() => { if (ring) { ring.remove(); ring = null; } }, 300);
         } else raf = requestAnimationFrame(step);
@@ -924,58 +993,83 @@ export class UI {
       ghost.innerHTML = iconFor(slots[idx].id);
       document.body.appendChild(ghost);
       const move = (ev) => {
+        if (ev.pointerId !== pid) return;
         ghost.style.left = ev.clientX + 'px';
         ghost.style.top = ev.clientY + 'px';
         const under = document.elementFromPoint(ev.clientX, ev.clientY);
         const target = under && under.closest ? under.closest('.slot') : null;
         this.invOverlay.querySelectorAll('.drag-over').forEach(x => x.classList.remove('drag-over'));
-        if (target && target !== el) target.classList.add('drag-over');
+        if (target && target !== el && (target.dataset.ref || target.dataset.wearIndex === '0')) {
+          target.classList.add('drag-over');
+        }
       };
-      const up = (ev) => {
+      const finish = (ev, cancelled = false) => {
+        if (ev.pointerId !== pid) return;
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', cancelDrag);
         ghost.remove();
         el.classList.remove('dragging');
         this.invOverlay.querySelectorAll('.drag-over').forEach(x => x.classList.remove('drag-over'));
+        if (cancelled) return;
         const under = document.elementFromPoint(ev.clientX, ev.clientY);
         const target = under && under.closest ? under.closest('.slot') : null;
-        if (target && target !== el) {
+        if (target?.dataset.wearIndex === '0' && ref === 'inv') {
+          const wearable = ITEMS[slots[idx]?.id]?.wearable;
+          if (wearable?.slot === 'suit') this.api.equip(idx);
+          else this.toast('В экипировку можно надеть только цельный костюм', 'bad');
+        } else if (target && target !== el && target.dataset.ref) {
           const toRef = target.dataset.ref, toIdx = Number(target.dataset.idx);
           const toSlots = this._container(toRef);
           if (toSlots) this.api.dragTransfer(ref, idx, toRef, toIdx);
         }
       };
+      const up = (ev) => finish(ev);
+      const cancelDrag = (ev) => finish(ev, true);
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', cancelDrag);
     };
 
     const onMove = (ev) => {
       if (ev.pointerId !== pid) return;
-      if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 10) {
+      if (hasItem && !dragging && !holdCompleted
+        && Math.hypot(ev.clientX - startX, ev.clientY - startY) > HOLD_MOVE_PX) {
         if (holdStarted) cleanup();
         startDrag();
       }
     };
     const onUp = (ev) => {
       if (ev.pointerId !== pid) return;
-      if (!dragging && !holdStarted) {
-        // Короткое нажатие на предмет в рюкзаке выбирает его для действий с костюмом.
-        if (ref === 'inv') {
+      if (!dragging && !holdCompleted) {
+        // Короткий тап выбирает предмет; быстрый пояс сразу меняет предмет в руке.
+        if (ref === 'inv' && idx < HOTBAR_SIZE) {
+          const quickbarItem = this.inv[idx];
+          this.selectedInvSlot = quickbarItem && ITEMS[quickbarItem.id]?.wearable ? idx : null;
+          this.selectedInvItemId = this.selectedInvSlot === null ? null : quickbarItem.id;
+          this.api.selectSlot(idx);
+        } else if (ref === 'inv' && hasItem) {
           this.selectedInvSlot = idx;
           this.selectedInvItemId = this.inv[idx]?.id || null;
           this.renderInv();
         }
-        el.classList.add('show-name');
-        setTimeout(() => el.classList.remove('show-name'), 900);
+        if (hasItem) {
+          el.classList.add('show-name');
+          setTimeout(() => el.classList.remove('show-name'), 900);
+        }
       }
+      cleanup();
+    };
+    const onCancel = (ev) => {
+      if (ev.pointerId !== pid) return;
       cleanup();
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-    // удержание начинается только если перенос вообще возможен (есть открытый ящик)
-    if (ref === 'box' || this.boxId) startHold();
+    window.addEventListener('pointercancel', onCancel);
+    // Удержание запускается только для переноса в открытый ящик или из него.
+    if (hasItem && (ref === 'box' || this.boxId)) startHold();
   }
 
   // ---------- очередь переносов («по очереди») ----------
