@@ -10,7 +10,7 @@ import {
   makeSlots, cloneSlots, addItem, countItem, hasItems, removeItem,
   autoTransfer, slotTransfer,
 } from '../shared/inventory.js';
-import { SEED, generateProps, heightAt, slopeAt, findSpawn } from '../shared/worldgen.js';
+import { SEED, CELL, ISLAND_RADIUS, generateProps, heightAt, slopeAt, findSpawn } from '../shared/worldgen.js';
 import {
   MAX_SLOPE, PLACE_RANGE, BUILD_ACTION_RANGE, MAX_BUILD_LEVEL, INTERACT_RANGE,
   FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT,
@@ -38,6 +38,8 @@ const RESPAWN_MS = 45000;
 const DOWNED_MS = 30000;      // сколько можно ползти до смерти
 const REVIVE_MS = 4000;
 const REVIVE_HP = 25;
+// Разрешаем строительство по всему расширенному острову, включая стартовые пляжи.
+const MAX_BUILD_CELL = Math.ceil(ISLAND_RADIUS / CELL) + 12;
 const REVIVE_RANGE = 2.8;
 const CORPSE_MS = 180000;     // труп хранится три минуты
 const ATK_MS = 600;           // кулдаун атаки
@@ -427,7 +429,7 @@ export class Game {
     // базовая проверка разумности координат (анти-чит позицией — грубо, но лучше ничего)
     const [x, y, z] = msg.p.map(Number);
     if (!isFinite(x) || !isFinite(y) || !isFinite(z)) return;
-    if (Math.hypot(x, z) > 400 || y > 200 || y < -50) return;
+    if (Math.hypot(x, z) > ISLAND_RADIUS * 1.3 || y > 200 || y < -50) return;
     p.pos = [x, y, z];
     if (Array.isArray(msg.r) && msg.r.length === 2) p.rot = [Number(msg.r[0]) || 0, Number(msg.r[1]) || 0];
     this.broadcast({ t: 'pmove', pid, p: p.pos, r: p.rot }, pid);
@@ -648,7 +650,7 @@ export class Game {
     let edge = msg.edge === undefined || msg.edge === null ? null : Number(msg.edge);
     let rotation = msg.rotation === undefined ? 0 : Number(msg.rotation);
     let halfLevel = item.place === 'floor_half' ? 1 : (msg.halfLevel ? 1 : 0);
-    if (!Number.isInteger(i) || !Number.isInteger(j) || Math.abs(i) > 100 || Math.abs(j) > 100
+    if (!Number.isInteger(i) || !Number.isInteger(j) || Math.abs(i) > MAX_BUILD_CELL || Math.abs(j) > MAX_BUILD_CELL
       || !Number.isInteger(level) || level < 0 || level > MAX_BUILD_LEVEL
       || ![0, 1].includes(halfLevel)) {
       this.toast(pid, 'Неподходящее место для постройки'); return;

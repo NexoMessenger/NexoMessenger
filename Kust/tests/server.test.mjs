@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Game } from '../server/game.js';
 import { makeSlots, addItem, countItem } from '../shared/inventory.js';
 import { INV_SIZE, BOX_SIZE, RECIPES, ITEMS } from '../shared/items.js';
-import { SEED, findSpawn, heightAt } from '../shared/worldgen.js';
+import { SEED, ISLAND_RADIUS, findSpawn, heightAt } from '../shared/worldgen.js';
 import {
   cellCenter, wallKey, wallTransform, buildAABB, buildAABBs, buildRampSurface, normalizeWallPlacement,
   normalizeFoundationHeights, foundationYAt, foundationHeightRange,
@@ -52,6 +52,9 @@ test('спавн: игрок получает камень, факел и поз
   assert.deepEqual(p.inv.slice(0, 2), [{ id: 'rock', count: 1 }, { id: 'torch', count: 1 }]);
   const spawn = findSpawn(SEED);
   assert.ok(Math.hypot(p.pos[0] - spawn.x, p.pos[2] - spawn.z) < 1);
+  const beachMove = [spawn.x + 4, spawn.y + 1.2, spawn.z];
+  game.handle('p1', { t: 'move', p: beachMove, r: [0, 0] });
+  assert.deepEqual(p.pos, beachMove, `сервер принимает координаты у внешнего берега острова радиусом ${ISLAND_RADIUS} м`);
 });
 
 test('стартовый набор сохраняется после выхода и не выдается повторно', () => {
@@ -728,7 +731,8 @@ test('инструменты: топор быстрее и даёт больше
   assert.equal(countItem(invOf('p1'), 'wood'), 6, 'слишком часто — блок');
 
   // кирка по камню (находим слот с киркой — перед этим в инвентаре уже есть дерево)
-  const rock = game.props.rocks[0];
+  const rock = game.props.rocks.find(candidate => !candidate.ore);
+  assert.ok(rock, 'на острове есть обычная каменная глыба для проверки кирки');
   p.pos = [rock.x, rock.y + 1, rock.z];
   addItem(p.inv, 'pickaxe', 1);
   p.selSlot = invOf('p1').findIndex(s => s && s.id === 'pickaxe');

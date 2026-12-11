@@ -159,7 +159,7 @@
       <div id="map-panel">
         <div class="panel-title">Карта острова <button id="map-close" class="x-btn">×</button></div>
         <canvas id="map-canvas" width="640" height="640"></canvas>
-        <div id="map-coords"><span>ЛАНДШАФТНАЯ КАРТА ОСТРОВА</span><span class="map-north-label">↑ СЕВЕР</span></div>
+        <div id="map-coords"><span id="map-player-coords" aria-live="polite">X: — м · Z: — м</span><span class="map-north-label">↑ СЕВЕР</span></div>
         <div id="map-legend" aria-label="Легенда биомов">
           <span><i class="map-swatch plains"></i>Равнины</span>
           <span><i class="map-swatch snow"></i>Снежная зона</span>
@@ -167,6 +167,7 @@
           <span><i class="map-swatch jungle"></i>Джунгли</span>
           <span><i class="map-swatch ocean"></i>Океан</span>
           <span><i class="map-swatch route"></i>Дороги и реки</span>
+          <span><i class="map-swatch player"></i>Вы здесь</span>
         </div>
       </div>
     </div>

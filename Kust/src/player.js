@@ -12,7 +12,9 @@ const SPRINT_MUL = 1.5;
 const RADIUS = 0.35;
 const EYE = 1.62;
 const STEP = 0.62;          // максимальный шаг вверх
-const WATER_LEVEL = -0.12;  // в воде плывём по поверхности
+const SWIM_SPEED = 2.45;
+const SWIM_SPRINT_MUL = 1.28;
+const SWIM_FOOT_OFFSET = 0.98;
 
 export class Player {
   constructor({ camera, controls, world, driver }) {
@@ -29,6 +31,9 @@ export class Player {
     this.downed = false;
     this.moveSpeed = 0;
     this.isRunning = false;
+    this.isSwimming = false;
+    this._swimTime = 0;
+    this._swimStroke = 0;
     this._lastMoveSend = 0;
     this._ray = new THREE.Raycaster();
   }
@@ -42,6 +47,8 @@ export class Player {
     this.pos.set(p[0], p[1], p[2]);
     if (rot) { this.yaw = rot[0]; this.pitch = rot[1]; }
     this.vy = 0;
+    this.isSwimming = false;
+    this._swimStroke = 0;
   }
 
   teleport(x, z, yaw) {
@@ -49,6 +56,8 @@ export class Player {
     this.pos.set(x, h + 0.6, z);
     if (yaw !== undefined) this.yaw = yaw;
     this.vy = 0;
+    this.isSwimming = false;
+    this._swimStroke = 0;
     // сразу сообщить логике новую позицию (не ждать следующий кадр)
     this._lastMoveSend = performance.now();
     this.driver.send({
@@ -79,7 +88,12 @@ export class Player {
     // --- движение ---
     const mv = ctl.getMove();
     const startX = this.pos.x, startZ = this.pos.z;
-    const speed = this.downed ? CRAWL : WALK * (ctl.sprint ? SPRINT_MUL : 1);
+    const startWater = this._waterInfo(startX, startZ);
+    const swimmingAtStart = !!startWater && startWater.depth > 0.42
+      && this.pos.y < startWater.surfaceY + 0.42;
+    const speed = swimmingAtStart
+      ? SWIM_SPEED * (ctl.sprint && !this.downed ? SWIM_SPRINT_MUL : 1)
+      : this.downed ? CRAWL : WALK * (ctl.sprint ? SPRINT_MUL : 1);
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     // forward = (-sin, 0, -cos), right = (cos, 0, -sin)
     let wx = -sin * mv.y + cos * mv.x;
@@ -94,29 +108,51 @@ export class Player {
 
     const moved = Math.hypot(this.pos.x - startX, this.pos.z - startZ);
     this.moveSpeed = dt > 0 ? moved / dt : 0;
-    this.isRunning = !this.downed && this.moveSpeed > WALK * 1.18;
 
-    // --- гравитация ---
-    const prevY = this.pos.y;
+    // --- плавание / гравитация ---
     const jumpPressed = ctl.takeJump();
-    if (!this.downed && jumpPressed && this.grounded) { this.vy = JUMP_V; this.grounded = false; }
-    this.vy -= GRAVITY * dt;
-    this.pos.y += this.vy * dt;
+    const water = this._waterInfo(this.pos.x, this.pos.z);
+    this.isSwimming = !!water && water.depth > 0.42 && this.pos.y < water.surfaceY + 0.42;
+    this.isRunning = !this.downed && !this.isSwimming && this.moveSpeed > WALK * 1.18;
 
-    const g = this._groundY(this.pos.x, this.pos.z, prevY);
-    if (this.pos.y <= g) {
-      const impact = this.vy;
-      this.pos.y = g; this.vy = 0; this.grounded = true;
-      // урон от падения (как в Rust): сервер сам считает урон по скорости
-      if (impact < -11 && this.driver) {
-        this.driver.send({ t: 'land', vy: +impact.toFixed(1) });
-      }
-    } else {
+    if (this.isSwimming) {
+      this._swimTime += dt;
+      if (jumpPressed && !this.downed) this._swimStroke = 0.72;
+      else this._swimStroke = Math.max(0, this._swimStroke - dt);
+
+      const strokeProgress = 1 - this._swimStroke / 0.72;
+      const strokeLift = this._swimStroke > 0 ? Math.sin(strokeProgress * Math.PI) * 0.72 : 0;
+      const bob = Math.sin(this._swimTime * 2.6) * 0.035;
+      const targetY = Math.max(water.groundY + 0.05,
+        water.surfaceY - SWIM_FOOT_OFFSET + strokeLift + bob);
+      // Плавучесть удерживает голову над водой, даже при падении с берега на большой глубине.
+      this.pos.y = Math.max(water.groundY + 0.04, Math.min(water.surfaceY + 0.22, targetY));
+      this.vy = 0;
       this.grounded = false;
+    } else {
+      const prevY = this.pos.y;
+      this._swimTime = 0;
+      this._swimStroke = 0;
+      if (!this.downed && jumpPressed && this.grounded) { this.vy = JUMP_V; this.grounded = false; }
+      this.vy -= GRAVITY * dt;
+      this.pos.y += this.vy * dt;
+
+      const g = this._groundY(this.pos.x, this.pos.z, prevY);
+      if (this.pos.y <= g) {
+        const impact = this.vy;
+        this.pos.y = g; this.vy = 0; this.grounded = true;
+        // урон от падения (как в Rust): сервер сам считает урон по скорости
+        if (impact < -11 && this.driver) {
+          this.driver.send({ t: 'land', vy: +impact.toFixed(1) });
+        }
+      } else {
+        this.grounded = false;
+      }
     }
 
     // --- камера ---
-    this.camera.position.set(this.pos.x, this.pos.y + (this.downed ? CRAWL_EYE : EYE), this.pos.z);
+    const swimBob = this.isSwimming ? Math.sin(this._swimTime * 2.6) * 0.025 : 0;
+    this.camera.position.set(this.pos.x, this.pos.y + (this.downed ? CRAWL_EYE : EYE) + swimBob, this.pos.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
 
     // --- отправка позиции (10 раз в сек, по НАСТОЯЩЕМУ времени, не по игровому dt) ---
@@ -129,6 +165,14 @@ export class Player {
         r: [+this.yaw.toFixed(3), +this.pitch.toFixed(3)],
       });
     }
+  }
+
+  _waterInfo(x, z) {
+    const water = this.world.water;
+    if (!water || !this.world.heightAt) return null;
+    const surfaceY = Number.isFinite(water.position?.y) ? water.position.y : 0;
+    const groundY = this.world.heightAt(x, z);
+    return { surfaceY, groundY, depth: surfaceY - groundY };
   }
 
   _blocked(x, z) {
@@ -157,7 +201,6 @@ export class Player {
 
   _groundY(x, z, prevY) {
     let g = this.world.heightAt(x, z);
-    if (g < WATER_LEVEL) g = WATER_LEVEL; // водная поверхность
     for (const s of this.world.groundStructures(x, z)) {
       if (s.top <= prevY + STEP && s.top > g) g = s.top;
     }
