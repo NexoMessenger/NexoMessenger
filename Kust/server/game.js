@@ -8,7 +8,7 @@
 import { ITEMS, RECIPES, STARTER_KIT, INV_SIZE, BOX_SIZE } from '../shared/items.js';
 import {
   makeSlots, cloneSlots, addItem, countItem, hasItems, removeItem,
-  autoTransfer, slotTransfer,
+  autoTransfer, slotTransfer, transferAll,
 } from '../shared/inventory.js';
 import { SEED, CELL, ISLAND_RADIUS, generateProps, heightAt, slopeAt, findSpawn } from '../shared/worldgen.js';
 import {
@@ -28,6 +28,7 @@ import {
 const TREE_HP = 10;
 const ROCK_HP = 12;
 const BUSH_HP = 3;
+const BOX_HP = 100; // значение прочности сохранено на постройке и отображается в интерфейсе ящика.
 const MINE_DMG = 1;
 const WOOD_PER_HIT = 2;
 const STONE_PER_HIT = 2;
@@ -209,6 +210,7 @@ export class Game {
         case 'move': return this.onMove(pid, msg);
         case 'mine': return this.onMine(pid, msg);
         case 'transfer': return this.onTransfer(pid, msg);
+        case 'lootAll': return this.onLootAll(pid);
         case 'craft': return this.onCraft(pid, msg);
         case 'equip': return this.onEquip(pid, msg);
         case 'place': return this.onPlace(pid, msg);
@@ -566,11 +568,56 @@ export class Game {
     if (from.kind === 'corpse') this.sendCorpseUpdate(from.corpseId);
   }
 
+  onLootAll(pid) {
+    const player = this.playerByPid(pid);
+    if (!player || !player.openContainer) return;
+    const from = this.containers(pid, player.openContainer);
+    const to = this.containers(pid, 'inv');
+    if (!from || !to || !['box', 'corpse'].includes(from.kind)) {
+      this.toast(pid, 'Контейнер больше недоступен');
+      return;
+    }
+
+    if (from.kind === 'box') {
+      const build = this.findBuild(from.boxId);
+      if (!build) { this.toast(pid, 'Ящик не найден'); return; }
+      const center = cellCenter(build.i, build.j);
+      if (this.distTo(pid, center.x, this.foundationAt(build.i, build.j)?.y ?? 0, center.z) > INTERACT_RANGE + 1.0) {
+        this.toast(pid, 'Слишком далеко от ящика'); return;
+      }
+    } else {
+      const corpse = from.corpse;
+      if (!corpse || corpse.expiresAt <= this.now() || player.openContainer !== `corpse:${from.corpseId}`) {
+        this.toast(pid, 'Труп уже недоступен'); return;
+      }
+      if (this.distTo(pid, corpse.pos[0], corpse.pos[1], corpse.pos[2]) > INTERACT_RANGE + 1.0) {
+        this.toast(pid, 'Слишком далеко от трупа'); return;
+      }
+    }
+
+    const result = transferAll(from.slots, to.slots);
+    if (!result.ok) { this.toast(pid, result.error || 'Нет места в инвентаре'); return; }
+    this.dirty();
+    this.sendTo(pid, { t: 'inv', slots: player.inv });
+    if (from.kind === 'box') this.sendBoxUpdate(from.boxId);
+    else this.sendCorpseUpdate(from.corpseId);
+    const remains = from.slots.some(Boolean);
+    this.toast(pid, remains
+      ? `Перенесено ${result.moved}; остальное не поместилось`
+      : `Перенесено предметов: ${result.moved}`);
+  }
+
   sendBoxUpdate(boxId) {
     const slots = this.boxes.get(boxId);
     if (!slots) return;
+    const build = this.findBuild(boxId);
+    const durability = build && Number.isFinite(build.hp) && Number.isFinite(build.maxHp)
+      ? { current: build.hp, max: build.maxHp }
+      : null;
     for (const [pid, p] of this.players) {
-      if (p.openContainer === `box:${boxId}`) this.sendTo(pid, { t: 'box', id: boxId, container: 'box', slots });
+      if (p.openContainer === `box:${boxId}`) {
+        this.sendTo(pid, { t: 'box', id: boxId, container: 'box', slots, durability });
+      }
     }
   }
 
@@ -843,7 +890,9 @@ export class Game {
     const build = {
       id: 'b' + this.nextBuildId++, type: item.place, i, j,
       owner: pid, builtAt: this.now(), grade,
-      ...(Number.isFinite(gradeHp) ? { hp: gradeHp, maxHp: gradeHp } : {}),
+      ...(item.place === 'box'
+        ? { hp: BOX_HP, maxHp: BOX_HP }
+        : Number.isFinite(gradeHp) ? { hp: gradeHp, maxHp: gradeHp } : {}),
     };
     if (wallPiece) {
       build.edge = edge; build.level = level; build.halfLevel = halfLevel;
@@ -1020,7 +1069,10 @@ export class Game {
     p.openContainer = `box:${b.id}`;
     const slots = this.boxes.get(b.id) || makeSlots(BOX_SIZE);
     this.boxes.set(b.id, slots);
-    this.sendTo(pid, { t: 'box', id: b.id, container: 'box', title: 'Ящик', slots });
+    this.sendTo(pid, {
+      t: 'box', id: b.id, container: 'box', title: 'Ящик', slots,
+      durability: { current: b.hp, max: b.maxHp },
+    });
   }
 
   onCorpseGet(pid, msg) {
@@ -1244,9 +1296,14 @@ export class Game {
       }
     }
     let migratedBuilds = false;
+    let migratedBoxes = false;
     if (Array.isArray(data.builds)) {
       this.builds = data.builds.filter(b => b && typeof b.id === 'string' && typeof b.type === 'string');
       for (const b of this.builds) {
+        if (b.type === 'box') {
+          if (!Number.isFinite(b.hp) || b.hp <= 0) { b.hp = BOX_HP; migratedBuilds = true; }
+          if (!Number.isFinite(b.maxHp) || b.maxHp <= 0) { b.maxHp = BOX_HP; migratedBuilds = true; }
+        }
         if (b.type === 'foundation_triangle' && (!Number.isInteger(b.rotation) || b.rotation < 0 || b.rotation > 9)) {
           b.rotation = 0;
           migratedBuilds = true;
@@ -1333,7 +1390,17 @@ export class Game {
       }
       if (normalizeFoundationHeights(this.builds, this.seed).length) migratedBuilds = true;
     }
-    if (data.boxes) this.boxes = new Map(Object.entries(data.boxes));
+    this.boxes = new Map();
+    if (data.boxes && typeof data.boxes === 'object') {
+      for (const [id, savedSlots] of Object.entries(data.boxes)) {
+        if (!Array.isArray(savedSlots)) continue;
+        const slots = cloneSlots(savedSlots);
+        // Старые сохранения содержат 24 ячейки; расширяем контейнер без потери лута.
+        if (slots.length < BOX_SIZE) migratedBoxes = true;
+        while (slots.length < BOX_SIZE) slots.push(null);
+        this.boxes.set(id, slots);
+      }
+    }
     this.corpses = new Map();
     for (const c of (Array.isArray(data.corpses) ? data.corpses : [])) {
       if (!c || typeof c.id !== 'string' || !Array.isArray(c.pos) || !Array.isArray(c.slots) || !Number.isFinite(c.expiresAt)) continue;
@@ -1342,7 +1409,7 @@ export class Game {
     if (typeof data.nextBuildId === 'number') this.nextBuildId = data.nextBuildId;
     if (typeof data.nextCorpseId === 'number') this.nextCorpseId = data.nextCorpseId;
     this.savedPlayers = data.players || {};
-    if (migratedBuilds) this.dirty();
+    if (migratedBuilds || migratedBoxes) this.dirty();
     // восстановить таймеры респавна для «исчезнувших» узлов
     for (const [id, n] of Object.entries(this.nodes)) {
       if (n.gone) {

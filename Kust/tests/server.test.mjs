@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../server/game.js';
-import { makeSlots, addItem, countItem, slotTransfer } from '../shared/inventory.js';
+import { makeSlots, addItem, countItem, slotTransfer, transferAll } from '../shared/inventory.js';
 import { INV_SIZE, BOX_SIZE, RECIPES, ITEMS } from '../shared/items.js';
 import { SEED, ISLAND_RADIUS, findSpawn, heightAt } from '../shared/worldgen.js';
 import {
@@ -97,6 +97,23 @@ test('старый 24-слотовый инвентарь расширяется
   assert.deepEqual(player.inv[1], { id: 'torch', count: 1 });
   assert.deepEqual(player.inv[23], { id: 'wood', count: 321 });
   assert.deepEqual(player.inv.slice(24), Array(6).fill(null));
+});
+
+test('старый 24-слотовый ящик расширяется до 30 слотов с сохранением лута и прочности', () => {
+  const { game } = makeGame();
+  const oldBoxSlots = makeSlots(24);
+  oldBoxSlots[23] = { id: 'wood', count: 321 };
+  assert.equal(game.load({
+    version: 1,
+    seed: SEED,
+    builds: [{ id: 'b1', type: 'box', i: 1, j: 1, grade: 'wood' }],
+    boxes: { b1: oldBoxSlots },
+  }), true);
+  assert.equal(game.boxes.get('b1').length, BOX_SIZE);
+  assert.deepEqual(game.boxes.get('b1')[23], { id: 'wood', count: 321 });
+  assert.deepEqual(game.boxes.get('b1').slice(24), Array(6).fill(null));
+  assert.deepEqual({ hp: game.findBuild('b1').hp, maxHp: game.findBuild('b1').maxHp }, { hp: 100, maxHp: 100 });
+  assert.equal(game.takeDirty(), true, 'миграция сохранится в следующий autosave');
 });
 
 test('добыча: удары дают дерево, объект исчезает на нуле', () => {
@@ -292,6 +309,7 @@ test('строительство: фундамент → стена → проё
   assert.ok(box, 'ящик установлен');
   assert.ok(game.boxes.has(box.id));
   assert.equal(game.boxes.get(box.id).length, BOX_SIZE);
+  assert.equal(box.hp, box.maxHp, 'ящик хранит начальную прочность для панели контейнера');
 
   // все постройки разосланы всем: фундамент, 3 стены, проём, дверь, ящик
   assert.equal(broadcasts.filter(b => b.msg.t === 'badd').length, 7);
@@ -616,6 +634,46 @@ test('перенос: инвентарь → ящик и обратно, ост�
   assert.equal(countItem(game.boxes.get(box.id), 'wood'), 0, 'ничего не задублировалось');
 });
 
+test('Loot All работает только для открытого контейнера и уважает ёмкость инвентаря', () => {
+  const { game, invOf, lastToast, sent } = makeGame();
+  game.addPlayer('p1', 'Т');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  addItem(invOf('p1'), 'foundation', 1);
+  addItem(invOf('p1'), 'box', 1);
+  game.handle('p1', { t: 'place', item: 'foundation', i, j });
+  game.handle('p1', { t: 'place', item: 'box', i, j });
+  const box = game.builds.find(build => build.type === 'box');
+  const stored = game.boxes.get(box.id);
+  addItem(stored, 'wood', 40);
+  addItem(stored, 'berries', 3);
+
+  game.handle('p1', { t: 'lootAll' });
+  assert.equal(countItem(stored, 'wood'), 40, 'закрытый контейнер нельзя лутать');
+  game.handle('p1', { t: 'boxGet', buildId: box.id });
+  const opened = sent.find(entry => entry.pid === 'p1' && entry.msg.t === 'box');
+  assert.deepEqual(opened.msg.durability, { current: box.hp, max: box.maxHp });
+  game.handle('p1', { t: 'lootAll' });
+  assert.equal(countItem(invOf('p1'), 'wood'), 40);
+  assert.equal(countItem(invOf('p1'), 'berries'), 3);
+  assert.equal(stored.some(Boolean), false);
+  assert.equal(lastToast('p1'), 'Перенесено предметов: 43');
+
+  // Полный пояс/рюкзак: объединить можно только 10 дерева; остаток и камень остаются.
+  const player = game.players.get('p1');
+  player.inv = makeSlots(INV_SIZE);
+  for (let slot = 0; slot < player.inv.length; slot++) player.inv[slot] = { id: 'rock', count: 1 };
+  player.inv[0] = { id: 'wood', count: 990 };
+  addItem(stored, 'wood', 20);
+  addItem(stored, 'stone', 1);
+  game.handle('p1', { t: 'lootAll' });
+  assert.equal(countItem(player.inv, 'wood'), 1000);
+  assert.equal(countItem(stored, 'wood'), 10);
+  assert.equal(countItem(stored, 'stone'), 1);
+  assert.equal(lastToast('p1'), 'Перенесено 10; остальное не поместилось');
+});
+
 test('перетаскивание внутри инвентаря перемещает, объединяет и меняет предметы местами', () => {
   const inventory = makeSlots(INV_SIZE);
   inventory[8] = { id: 'wood', count: 40 };
@@ -634,6 +692,30 @@ test('перетаскивание внутри инвентаря переме�
   assert.deepEqual(slotTransfer(inventory, inventory, 11, 12), { ok: true });
   assert.deepEqual(inventory[11], { id: 'torch', count: 1 });
   assert.deepEqual(inventory[12], { id: 'rock', count: 1 });
+});
+
+test('Loot All частично объединяет стеки и не меняет массивы, если места нет', () => {
+  const container = makeSlots(3);
+  container[0] = { id: 'wood', count: 20 };
+  container[1] = { id: 'stone', count: 1 };
+  container[2] = { id: 'wood', count: 30 };
+  const inventory = makeSlots(2);
+  inventory[0] = { id: 'wood', count: 990 };
+
+  assert.deepEqual(transferAll(container, inventory), { ok: true, moved: 50 });
+  assert.equal(inventory[0].count, 1000, 'перенос сначала объединяет имеющийся стек');
+  assert.equal(inventory[1].count, 40, 'следующий стек дерева занимает свободный слот');
+  assert.equal(container[0], null);
+  assert.deepEqual(container[1], { id: 'stone', count: 1 }, 'предмет без места остаётся в ящике');
+  assert.equal(container[2], null);
+
+  const noRoomSource = [{ id: 'wood', count: 10 }];
+  const fullInventory = [{ id: 'rock', count: 1 }];
+  const beforeSource = structuredClone(noRoomSource);
+  const beforeInventory = structuredClone(fullInventory);
+  assert.deepEqual(transferAll(noRoomSource, fullInventory), { ok: false, error: 'Нет места в инвентаре' });
+  assert.deepEqual(noRoomSource, beforeSource);
+  assert.deepEqual(fullInventory, beforeInventory);
 });
 
 test('перенос: с несуществующего слота — отказ без изменений', () => {

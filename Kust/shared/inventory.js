@@ -112,3 +112,27 @@ export function slotTransfer(from, to, fromSlot, toSlot) {
   }
   return { ok: true };
 }
+
+// Перенести максимум содержимого контейнера в другой массив. Операция атомарна:
+// если места нет совсем, исходный контейнер и инвентарь не меняются.
+export function transferAll(from, to) {
+  if (from === to) return { ok: false, error: 'Нельзя перенести содержимое в тот же контейнер' };
+  const from2 = cloneSlots(from);
+  const to2 = cloneSlots(to);
+  let moved = 0;
+
+  for (let i = 0; i < from2.length; i++) {
+    const source = from2[i];
+    if (!source) continue;
+    const remaining = addItem(to2, source.id, source.count);
+    const transferred = source.count - remaining;
+    if (transferred <= 0) continue;
+    moved += transferred;
+    from2[i] = remaining > 0 ? { ...source, count: remaining } : null;
+  }
+
+  if (!moved) return { ok: false, error: 'Нет места в инвентаре' };
+  for (let i = 0; i < from.length; i++) from[i] = from2[i];
+  for (let i = 0; i < to.length; i++) to[i] = to2[i];
+  return { ok: true, moved };
+}

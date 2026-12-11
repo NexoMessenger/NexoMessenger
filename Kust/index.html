@@ -103,9 +103,14 @@
             <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 2.5h7v13h-7zM6 5h1.7v2H6zm0 4h1.7v2H6zM8.5 9h7m-2.8-2.7L15.5 9l-2.8 2.7"/></svg>
           </button>
         </header>
-        <div id="box-section" class="hidden">
+        <div id="box-section" class="hidden" aria-label="Контейнер">
           <div class="panel-title"><span id="box-title">Ящик</span> <button id="box-close" class="x-btn" type="button" aria-label="Закрыть ящик">×</button></div>
-          <div id="box-grid" class="slot-grid"></div>
+          <div id="box-durability" class="box-durability" role="img" aria-label="Прочность ящика">
+            <div class="box-durability-caption"><span>ПРОЧНОСТЬ</span><span id="box-durability-value">—</span></div>
+            <div class="box-durability-meter"><span id="box-durability-fill"></span></div>
+          </div>
+          <button id="box-loot-all" class="box-loot-all" type="button">Loot All</button>
+          <div id="box-grid" class="slot-grid" aria-label="Слоты контейнера"></div>
         </div>
         <div id="inv-section">
           <div id="inv-layout">
@@ -127,6 +132,11 @@
                   <div class="inv-stat-meter"><span id="inv-food-fill"></span></div>
                   <span class="inv-stat-icon" aria-hidden="true">✣</span>
                 </div>
+                <div class="inv-stat-row water unavailable" title="Жажда пока не отслеживается правилами Kust">
+                  <span class="inv-stat-value" id="inv-water-num">—</span>
+                  <div class="inv-stat-meter"><span id="inv-water-fill" style="width: 0%"></span></div>
+                  <span class="inv-stat-icon" aria-hidden="true">◒</span>
+                </div>
                 <div class="inv-stat-row comfort" title="Комфорт костюма">
                   <span class="inv-stat-value" id="inv-comfort-num">50%</span>
                   <div class="inv-stat-meter"><span id="inv-comfort-fill" style="width: 50%"></span></div>
@@ -139,8 +149,8 @@
                 </div>
               </div>
             </section>
-            <section id="wear-column" aria-label="Экипировка, шесть слотов">
-              <div class="inventory-column-heading"><span>ЭКИПИРОВКА</span></div>
+            <section id="wear-column" aria-label="WEAR, семь визуальных слотов; экипируется только цельный костюм">
+              <div class="inventory-column-heading"><span>WEAR</span></div>
               <div id="wear-grid" class="slot-grid"></div>
               <div id="wear-hint">Сейчас доступен цельный костюм</div>
             </section>
@@ -148,15 +158,15 @@
               <div class="inventory-column-heading"><span>ИНВЕНТАРЬ</span><small id="inv-slot-count">0 / 30</small></div>
               <div id="inv-grid" class="inventory-slot-groups">
                 <section class="inventory-slot-group" aria-label="Рюкзак, 24 слота">
-                  <div class="inventory-group-label"><span>РЮКЗАК</span><span>24</span></div>
+                  <div class="inventory-group-label"><span>MAIN</span><span>24</span></div>
                   <div id="main-grid" class="slot-grid inventory-items-grid"></div>
                 </section>
                 <section class="inventory-slot-group inventory-hotbar-group" aria-label="Быстрый доступ, шесть слотов">
-                  <div class="inventory-group-label"><span>БЫСТРЫЙ ДОСТУП</span><span>6</span></div>
+                  <div class="inventory-group-label"><span>BELT</span><span>6</span></div>
                   <div id="inv-hotbar-grid" class="slot-grid inventory-items-grid"></div>
                 </section>
               </div>
-              <div id="inv-tip">Удержание 250 мс — быстрый перенос; сдвиг больше 12 px — перетаскивание.</div>
+              <div id="inv-tip">В ящике: одиночный клик запускает перенос с кольцом 220 мс; перетаскивание — точное размещение.</div>
             </section>
             <section id="quick-craft-section" aria-label="Быстрый крафт">
               <div class="inventory-column-heading"><span>БЫСТРОЕ СОЗДАНИЕ</span></div>
