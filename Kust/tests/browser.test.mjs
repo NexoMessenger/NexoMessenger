@@ -1,5 +1,5 @@
 // Сквозные тесты Kust в реальном браузере (WebGL): офлайн-игрок, инвентарь,
-// зелёный круг переноса, крафт, строительство, двое игроков по сети, сохранение.
+// заливной индикатор и свайп-перенос, крафт, строительство, сеть и сохранение.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -884,7 +884,7 @@ async function offlineSuite() {
     check(lootLayout.durability === '100%', 'полоса прочности ящика связана с серверным состоянием');
     await invDump(page, 'after-openBox');
 
-    // Одиночный клик запускает 220-мс кольцо; отпускание не отменяет перенос.
+    // Одиночный клик запускает заливку; отпускание не отменяет перенос.
     const woodSlot = await page.evaluate(() => window.__KUST__.state.inv.findIndex(s => s?.id === 'wood'));
     check(woodSlot >= 0, `слот с деревом найден (#${woodSlot})`);
     const clickBefore = await page.evaluate(() => ({
@@ -898,24 +898,30 @@ async function offlineSuite() {
         clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
       el.dispatchEvent(new PointerEvent('pointerdown', { ...point, buttons: 1 }));
       el.dispatchEvent(new PointerEvent('pointerup', { ...point, buttons: 0 }));
-      const fg = el.querySelector('.ring-fg');
+      const fill = el.querySelector('.transfer-progress .transfer-fill');
+      const path = fill?.getAttribute('d') || '';
       return {
-        ring: !!fg,
-        offset: fg ? Number(fg.getAttribute('stroke-dashoffset')) : null,
-        rotation: fg ? getComputedStyle(fg).transform : 'none',
+        fill: !!fill,
+        background: !!el.querySelector('.transfer-progress .transfer-bg'),
+        ring: !!el.querySelector('.ring'),
+        path,
+        arcCount: (path.match(/A19 19/g) || []).length,
         inventory: window.__KUST__.state.inv.reduce((n, s) => n + (s?.id === 'wood' ? s.count : 0), 0),
         box: (window.__KUST__.boxSlots() || []).reduce((n, s) => n + (s?.id === 'wood' ? s.count : 0), 0),
       };
     }, woodSlot);
-    check(clickMid.ring && clickMid.offset > 0 && clickMid.offset <= 2 * Math.PI * 19
-      && clickMid.rotation !== 'none'
+    check(clickMid.fill && clickMid.background && !clickMid.ring
+      && clickMid.path.startsWith('M22 22 L22 3') && clickMid.arcCount === 1
       && clickBefore.inventory === clickMid.inventory && clickBefore.box === clickMid.box,
-      'сразу после тапа виден начинающийся с 12 часов круг, предмет ещё не перемещён');
-    await sleep(240);
+      `сразу после тапа виден частично заполненный круг от 12 часов, без кольца; предмет ещё на месте (${JSON.stringify(clickMid)})`);
+    await waitEval(page, before => {
+      const box = window.__KUST__.boxSlots() || [];
+      return box.reduce((n, slot) => n + (slot?.id === 'wood' ? slot.count : 0), 0) > before;
+    }, clickBefore.box, 5000, 60);
     st = await page.evaluate(() => window.__KUST__.state);
     const boxNow = await page.evaluate(() => window.__KUST__.boxSlots());
     const boxWood = (boxNow || []).reduce((a, s) => a + (s && s.id === 'wood' ? s.count : 0), 0);
-    check(boxWood > 0, `дерево перемещено в ящик после 220 мс (${boxWood})`);
+    check(boxWood > clickBefore.box, `дерево перемещено в ящик после заливки (${boxWood})`);
     check(invCount(st, 'wood') < clickBefore.inventory, `дерева в инвентаре убавилось (${invCount(st, 'wood')})`);
     await shot(page, '17-box-open.png');
 
@@ -940,13 +946,120 @@ async function offlineSuite() {
         tap(foundationIdx, 1);
         tap(stoneIdx, 2);
       }, [foundSlot, stoneSlot]);
-      await sleep(450);
+      await waitEval(page, () => {
+        const box = window.__KUST__.boxSlots() || [];
+        return box.some(slot => slot?.id === 'stone') && box.some(slot => slot?.id === 'foundation');
+      }, null, 5000, 60);
       const box2 = await page.evaluate(() => window.__KUST__.boxSlots() || []);
       const hasStone = box2.some(s => s && s.id === 'stone');
       const hasFound = box2.some(s => s && s.id === 'foundation');
       check(hasStone && hasFound, 'оба одиночных клика перенесли предметы (фундамент и камень)');
     } else {
       check(false, `нашли слоты для кликов (stone=${stoneSlot}, foundation=${foundSlot})`);
+    }
+
+    // --- свайп через три занятых слота переносит каждый строго по порядку ---
+    const swipeFixture = await page.evaluate(() => {
+      const K = window.__KUST__;
+      const game = K.game();
+      const player = game.players.get('me');
+      const boxId = K.state.boxId;
+      const boxSlots = game.boxes.get(boxId);
+      const indices = [6, 7, 8]; // три соседних MAIN-слота в одном ряду
+      const ids = ['metal_fragments', 'hq_metal', 'sulfur_ore'];
+      const clone = slots => slots.map(slot => slot ? { ...slot } : null);
+      const fixture = {
+        K, game, player, boxId, boxSlots, indices, ids,
+        invSnapshot: clone(player.inv),
+        boxSnapshot: clone(boxSlots),
+        beforeCounts: ids.map(id => boxSlots.reduce((n, slot) => n + (slot?.id === id ? slot.count : 0), 0)),
+        originalHandle: game.handle,
+        order: [],
+      };
+      game.handle = function (pid, message) {
+        if (message?.t === 'transfer' && message.from === 'inv' && message.to === `box:${boxId}`) {
+          fixture.order.push(message.fromSlot);
+        }
+        return fixture.originalHandle.call(this, pid, message);
+      };
+      indices.forEach((index, i) => { player.inv[index] = { id: ids[i], count: 1 }; });
+      window.__KUST_SWIPE_FIXTURE__ = fixture;
+      K.give('wood', 0); // синхронизировать тестовые предметы с интерфейсом
+      return { indices, ids, beforeCounts: fixture.beforeCounts };
+    });
+    let swipeMid = null;
+    let swipeFinal = null;
+    try {
+      await page.evaluate(({ indices }) => {
+        const pointAt = index => {
+          const element = document.querySelector(`#main-grid .slot[data-idx="${index}"]`);
+          const rect = element.getBoundingClientRect();
+          return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, element };
+        };
+        const pointer = (type, point, buttons) => new PointerEvent(type, {
+          bubbles: true, cancelable: true, button: 0, buttons, pointerId: 77, pointerType: 'touch',
+          clientX: point.x, clientY: point.y,
+        });
+        const start = pointAt(indices[0]);
+        start.element.dispatchEvent(pointer('pointerdown', start, 1));
+        // Пропускаем промежуточный pointermove: UI должен найти слот 7 на самом пути.
+        const end = pointAt(indices[indices.length - 1]);
+        window.dispatchEvent(pointer('pointermove', end, 1));
+        window.dispatchEvent(pointer('pointerup', end, 0));
+      }, swipeFixture);
+      await waitEval(page, () => window.__KUST_SWIPE_FIXTURE__?.order.length >= 1, null, 3500, 20);
+      swipeMid = await page.evaluate(() => {
+        const fixture = window.__KUST_SWIPE_FIXTURE__;
+        const inventory = window.__KUST__.state.inv;
+        const box = window.__KUST__.boxSlots() || [];
+        const count = id => box.reduce((n, slot) => n + (slot?.id === id ? slot.count : 0), 0);
+        return {
+          order: [...fixture.order],
+          sourceIds: fixture.indices.map(index => inventory[index]?.id || null),
+          boxCounts: fixture.ids.map(count),
+        };
+      });
+      const firstMovedOnly = swipeMid.order.length === 1
+        && swipeMid.order[0] === swipeFixture.indices[0]
+        && swipeMid.sourceIds[0] === null
+        && swipeMid.sourceIds[1] === swipeFixture.ids[1]
+        && swipeMid.sourceIds[2] === swipeFixture.ids[2]
+        && swipeMid.boxCounts[0] === swipeFixture.beforeCounts[0] + 1
+        && swipeMid.boxCounts[1] === swipeFixture.beforeCounts[1]
+        && swipeMid.boxCounts[2] === swipeFixture.beforeCounts[2];
+      check(firstMovedOnly, `после первого шага перенесён только слот ${swipeFixture.indices[0]} (${JSON.stringify(swipeMid)})`);
+
+      await waitEval(page, () => {
+        const fixture = window.__KUST_SWIPE_FIXTURE__;
+        return fixture?.order.length === 3
+          && fixture.indices.every(index => !window.__KUST__.state.inv[index]);
+      }, null, 3500, 60);
+      swipeFinal = await page.evaluate(() => {
+        const fixture = window.__KUST_SWIPE_FIXTURE__;
+        const inventory = window.__KUST__.state.inv;
+        const box = window.__KUST__.boxSlots() || [];
+        const count = id => box.reduce((n, slot) => n + (slot?.id === id ? slot.count : 0), 0);
+        return {
+          order: [...fixture.order],
+          sourceIds: fixture.indices.map(index => inventory[index]?.id || null),
+          boxCounts: fixture.ids.map(count),
+        };
+      });
+      const allMovedInOrder = JSON.stringify(swipeFinal.order) === JSON.stringify(swipeFixture.indices)
+        && swipeFinal.sourceIds.every(id => id === null)
+        && swipeFinal.boxCounts.every((count, index) => count === swipeFixture.beforeCounts[index] + 1);
+      check(allMovedInOrder, `свайп перенёс предметы в порядке ${swipeFixture.indices.join(' → ')} (${JSON.stringify(swipeFinal)})`);
+    } finally {
+      await page.evaluate(() => {
+        const fixture = window.__KUST_SWIPE_FIXTURE__;
+        if (!fixture) return;
+        fixture.game.handle = fixture.originalHandle;
+        fixture.player.inv.splice(0, fixture.player.inv.length, ...fixture.invSnapshot.map(slot => slot ? { ...slot } : null));
+        fixture.boxSlots.splice(0, fixture.boxSlots.length, ...fixture.boxSnapshot.map(slot => slot ? { ...slot } : null));
+        fixture.K.give('wood', 0);
+        fixture.game.sendBoxUpdate(fixture.boxId);
+        delete window.__KUST_SWIPE_FIXTURE__;
+      }).catch(() => {});
     }
 
     // --- перетаскивание: камень из ящика обратно в инвентарь ---
@@ -1000,7 +1113,7 @@ async function offlineSuite() {
         const b = window.__KUST__.boxSlots();
         return b.reduce((a, s) => a + (s && s.id === 'wood' ? s.count : 0), 0);
       });
-      // Клик с кольцом 220 мс; дождаться серверного отказа до того, как тост исчезнет.
+      // Клик с заливным кругом 220 мс; дождаться серверного отказа до исчезновения тоста.
       await page.click(`#box-grid .slot[data-idx="${boxWoodIdx}"]`);
       const noSpaceToast = await waitEval(page, () => {
         const text = [...document.querySelectorAll('.toast')].map(el => el.textContent).join(' | ');

@@ -442,19 +442,34 @@ body.inventory-open #hud {
 #inv-tip,
 #inv-slot-count { display: none !important; }
 
-/* Green click-transfer ring and translucent mobile drag ghost. */
-#inv-grid .slot .ring,
-#box-grid .slot .ring {
+/* Solid clockwise fill used by click and swipe transfers; the icon remains readable beneath it. */
+#inv-grid .slot .transfer-progress,
+#box-grid .slot .transfer-progress {
+  position: absolute;
   z-index: 5;
-  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .88));
+  inset: -2px;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .75));
 }
-#inv-grid .slot .ring .ring-bg,
-#box-grid .slot .ring .ring-bg { stroke: rgba(8, 13, 10, .72); }
-#inv-grid .slot .ring .ring-fg,
-#box-grid .slot .ring .ring-fg {
-  stroke: #48bb2d;
-  filter: drop-shadow(0 0 3px rgba(72, 187, 45, .9));
+#inv-grid .slot .transfer-bg,
+#box-grid .slot .transfer-bg {
+  fill: rgba(7, 13, 9, .24);
+  stroke: rgba(225, 236, 218, .36);
+  stroke-width: 1;
 }
+#inv-grid .slot .transfer-fill,
+#box-grid .slot .transfer-fill {
+  fill: rgba(72, 187, 45, .58);
+  stroke: rgba(138, 238, 108, .84);
+  stroke-width: .55;
+  filter: drop-shadow(0 0 2px rgba(72, 187, 45, .62));
+}
+#inv-grid .slot .count,
+#box-grid .slot .count,
+#inv-grid .slot .item-durability { z-index: 6; }
 #drag-ghost {
   z-index: 9998;
   display: flex;

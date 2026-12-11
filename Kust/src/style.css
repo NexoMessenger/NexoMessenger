@@ -100,15 +100,6 @@ body.menu-open { touch-action: pan-y; }
 .slot.drag-over { border-color: #6fe39b; background: rgba(40,80,55,.85); }
 .slot.empty .icon { opacity: .25; }
 
-/* зелёный круговой индикатор переноса */
-.slot .ring { position: absolute; inset: -3px; pointer-events: none; }
-.slot .ring circle { fill: none; stroke-width: 4; }
-.slot .ring .ring-bg { stroke: rgba(255,255,255,.15); }
-.slot .ring .ring-fg {
-  stroke: #43d17a; stroke-linecap: round;
-  transform: rotate(-90deg); transform-origin: center;
-  filter: drop-shadow(0 0 3px rgba(67,209,122,.8));
-}
 .slot.queued::after {
   content: attr(data-queue); position: absolute; left: -6px; top: -6px;
   width: 16px; height: 16px; border-radius: 50%; background: #43d17a; color: #08130c;
