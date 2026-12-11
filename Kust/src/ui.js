@@ -1,4 +1,4 @@
-// Интерфейс: HUD, инвентарь (клик → зелёный круг 220 мс → перенос; перетаскивание),
+// Интерфейс: HUD, инвентарь (клик → заливной круг → перенос; свайп-очередь; drag-and-drop),
 // крафт, панель строительства, меню, тосты.
 
 import * as THREE from 'three';
@@ -11,10 +11,23 @@ import { iconFor } from './item-icons.js';
 
 const QUICK_CRAFT_RECIPES = ['r_hatchet', 'r_pickaxe', 'r_spear', 'r_bow', 'r_arrow', 'r_build_plan'];
 
-const TRANSFER_RING_MS = Number.isFinite(Number(window.__TRANSFER_RING_MS)) && Number(window.__TRANSFER_RING_MS) > 0
-  ? Number(window.__TRANSFER_RING_MS) : 220;
+const TRANSFER_FILL_MS = Number.isFinite(Number(window.__TRANSFER_FILL_MS)) && Number(window.__TRANSFER_FILL_MS) > 0
+  ? Number(window.__TRANSFER_FILL_MS) : 220;
 const DRAG_THRESHOLD_PX = 12;
+const SWIPE_SAMPLE_PX = 8;
+const TRANSFER_FILL_R = 19;
 const RING_C = 2 * Math.PI * 19; // длина окружности кольца действия
+
+function circularFillPath(progress) {
+  const cx = 22, cy = 22, r = TRANSFER_FILL_R;
+  if (progress <= 0) return '';
+  if (progress >= 1) return `M${cx} ${cy - r} A${r} ${r} 0 1 1 ${cx} ${cy + r} A${r} ${r} 0 1 1 ${cx} ${cy - r} Z`;
+  const endAngle = -Math.PI / 2 + Math.PI * 2 * progress;
+  const x = cx + Math.cos(endAngle) * r;
+  const y = cy + Math.sin(endAngle) * r;
+  const largeArc = progress > .5 ? 1 : 0;
+  return `M${cx} ${cy} L${cx} ${cy - r} A${r} ${r} 0 ${largeArc} 1 ${x} ${y} Z`;
+}
 
 const RADIAL_ICON_PATHS = {
   foundation: '<path d="m5 12 11-6 11 6-11 6-11-6Z M5 12v8l11 6 11-6v-8 M16 18v8"/>',
@@ -65,7 +78,7 @@ export class UI {
     this.queue = [];
     this.processing = false;
     this.transferGeneration = 0;
-    this.activeTransferRings = new Map();
+    this.activeTransferFills = new Map();
     this.buildHint = '';
     this.buildItem = null;
     this.buildPlanMode = false;
@@ -986,7 +999,13 @@ export class UI {
       : 'Перетащите цельный костюм в слот КОСТЮМ';
   }
 
-  // ---------- события слотов: одиночный клик-перенос + перетаскивание ----------
+  _slotGridKey(el) {
+    if (el?.dataset.ref === 'box') return 'box-grid';
+    if (el?.dataset.ref === 'inv') return el.closest('#main-grid, #inv-hotbar-grid')?.id || 'inv-grid';
+    return null;
+  }
+
+  // ---------- события слотов: клик, свайп-перенос по очереди + перетаскивание ----------
   _bindSlotEvents(grid) {
     grid.querySelectorAll('.slot').forEach(el => {
       el.addEventListener('pointerdown', (e) => this._slotDown(e, el));
@@ -1059,10 +1078,88 @@ export class UI {
       window.addEventListener('pointercancel', cancelDrag);
     };
 
+    const pointerCanSweep = (e.pointerType === 'touch' || e.pointerType === 'pen')
+      && hasItem && this.canTransferOnClick(ref);
+    const sourceGrid = this._slotGridKey(el);
+    let touchMoved = false;
+    let sweeping = false;
+    let sweepGeneration = null;
+    const startItemId = slots[idx]?.id || null;
+    const sweepTargets = new Map();
+    const sweepVisited = new Set();
+    const queueSweepSlot = (slotIndex, expectedItemId = null) => {
+      const currentSlots = this._container(ref);
+      const item = currentSlots?.[slotIndex];
+      if (!item || (expectedItemId && item.id !== expectedItemId) || sweepVisited.has(slotIndex)) return;
+      sweepVisited.add(slotIndex);
+      this._enqueueTransfer(ref, slotIndex, sweepGeneration, expectedItemId || item.id, { animate: true });
+    };
+    const startSweep = () => {
+      if (sweeping) return;
+      sweeping = true;
+      sweepGeneration = this.transferGeneration;
+      // Start at the item under the finger, then enqueue visited items in path order.
+      queueSweepSlot(idx, startItemId);
+      for (const [targetIdx, itemId] of sweepTargets) queueSweepSlot(targetIdx, itemId);
+    };
+    const findSlotAt = (x, y) => {
+      const under = document.elementFromPoint(x, y);
+      return under?.closest ? under.closest('.slot') : null;
+    };
+    let lastPointerX = startX;
+    let lastPointerY = startY;
+    const slotsAlongMove = (ev) => {
+      const dx = ev.clientX - lastPointerX;
+      const dy = ev.clientY - lastPointerY;
+      const distance = Math.hypot(dx, dy);
+      const steps = Math.max(1, Math.ceil(distance / SWIPE_SAMPLE_PX));
+      const crossed = [];
+      let previous = null;
+      for (let step = 1; step <= steps; step++) {
+        const t = step / steps;
+        const target = findSlotAt(lastPointerX + dx * t, lastPointerY + dy * t);
+        if (target && target !== previous) crossed.push(target);
+        previous = target;
+      }
+      lastPointerX = ev.clientX;
+      lastPointerY = ev.clientY;
+      return crossed;
+    };
     const onMove = (ev) => {
-      if (ev.pointerId !== pid) return;
-      if (hasItem && !dragging
-        && Math.hypot(ev.clientX - startX, ev.clientY - startY) > DRAG_THRESHOLD_PX) startDrag();
+      if (ev.pointerId !== pid || !hasItem || dragging) return;
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) <= DRAG_THRESHOLD_PX) return;
+
+      if (pointerCanSweep) {
+        touchMoved = true;
+        // Sample the whole segment so a fast finger cannot skip over narrow item slots.
+        for (const target of slotsAlongMove(ev)) {
+          if (dragging) return;
+          if (sweeping) {
+            if (target.dataset.ref === ref && this._slotGridKey(target) === sourceGrid) {
+              const targetIdx = Number(target.dataset.idx);
+              queueSweepSlot(targetIdx, this._container(ref)?.[targetIdx]?.id || null);
+            }
+            continue;
+          }
+          if (target.dataset.wearIndex === '0'
+            || target.dataset.ref && (target.dataset.ref !== ref || this._slotGridKey(target) !== sourceGrid)) {
+            startDrag();
+            return;
+          }
+          if (target.dataset.ref === ref && this._slotGridKey(target) === sourceGrid) {
+            const targetIdx = Number(target.dataset.idx);
+            const targetItem = this._container(ref)?.[targetIdx];
+            if (target !== el && targetItem && !sweepTargets.has(targetIdx)) {
+              sweepTargets.set(targetIdx, targetItem.id);
+              // One destination remains an ordinary drag/drop; crossing a second item
+              // disambiguates a swipe and transfers every visited slot in order.
+              if (sweepTargets.size >= 2) startSweep();
+            }
+          }
+        }
+        return;
+      }
+      startDrag();
     };
     const showItemName = () => {
       const grid = ref === 'box' ? this.$('box-grid') : this.$('inv-grid');
@@ -1073,13 +1170,24 @@ export class UI {
     };
     const onUp = (ev) => {
       if (ev.pointerId !== pid) return;
-      if (!dragging) {
-        if (hasItem && this.canTransferOnClick(ref)) {
-          // Обычный клик запускает анимацию независимо от длительности нажатия.
-          // Перетаскивание остаётся отдельным жестом с порогом перемещения.
+      if (!dragging && !sweeping) {
+        if (touchMoved) {
+          // Touch drags to a single destination still place/swap; a path over
+          // multiple occupied slots was already consumed as an ordered sweep.
+          const target = findSlotAt(ev.clientX, ev.clientY);
+          if (target?.dataset.wearIndex === '0' && ref === 'inv') {
+            const wearable = ITEMS[slots[idx]?.id]?.wearable;
+            if (wearable?.slot === 'suit') this.api.equip(idx);
+            else this.toast('В экипировку можно надеть только цельный костюм', 'bad');
+          } else if (target && target !== el && target.dataset.ref) {
+            const toRef = target.dataset.ref, toIdx = Number(target.dataset.idx);
+            if (this._container(toRef)) this.api.dragTransfer(ref, idx, toRef, toIdx);
+          }
+        } else if (hasItem && this.canTransferOnClick(ref)) {
+          // Обычный клик запускает заливной круг независимо от длительности нажатия.
           const generation = this.transferGeneration;
           const itemId = slots[idx]?.id;
-          this._ringOnSlot(ref, idx, itemId).then((finished) => {
+          this._fillOnSlot(ref, idx, itemId).then((finished) => {
             if (finished && generation === this.transferGeneration && this.canTransferOnClick(ref)) {
               this._enqueueTransfer(ref, idx, generation, itemId);
             }
@@ -1113,14 +1221,14 @@ export class UI {
   // ---------- клик-переносы контейнер ↔ инвентарь ----------
   canTransferOnClick(ref) { return !!this.boxId && (ref === 'box' || ref === 'inv'); }
 
-  _enqueueTransfer(ref, idx, generation = this.transferGeneration, itemId = null) {
+  _enqueueTransfer(ref, idx, generation = this.transferGeneration, itemId = null, { animate = false } = {}) {
     if (generation !== this.transferGeneration || !this.canTransferOnClick(ref)) return;
-    this.queue.push({ ref, idx, generation, itemId });
+    this.queue.push({ ref, idx, generation, itemId, animate });
     this._updateQueueBadges();
     this._processQueue();
   }
 
-  _processQueue() {
+  async _processQueue() {
     if (this.processing) return;
     this.processing = true;
     try {
@@ -1128,8 +1236,14 @@ export class UI {
         const job = this.queue.shift();
         this._updateQueueBadges();
         if (job.generation !== this.transferGeneration || !this.canTransferOnClick(job.ref)) continue;
-        const slots = this._container(job.ref);
+        let slots = this._container(job.ref);
         if (!slots || !slots[job.idx] || job.itemId && slots[job.idx].id !== job.itemId) continue;
+        if (job.animate) {
+          const completed = await this._fillOnSlot(job.ref, job.idx, job.itemId);
+          if (!completed || job.generation !== this.transferGeneration) continue;
+          slots = this._container(job.ref);
+          if (!slots?.[job.idx] || job.itemId && slots[job.idx].id !== job.itemId) continue;
+        }
         const toRef = job.ref === 'inv' ? 'box' : 'inv';
         this.api.transferSlot(job.ref, toRef, job.idx);
       }
@@ -1139,33 +1253,37 @@ export class UI {
     }
   }
 
-  _ringOnSlot(ref, idx, itemId) {
+  _fillOnSlot(ref, idx, itemId) {
     const key = `${ref}:${idx}`;
-    if (this.activeTransferRings.has(key)) return Promise.resolve(false);
+    if (this.activeTransferFills.has(key)) return Promise.resolve(false);
     return new Promise((resolve) => {
       const grid = ref === 'box' ? this.$('box-grid') : this.$('inv-grid');
       let element = grid?.querySelector(`.slot[data-idx="${idx}"]`);
       if (!element || !element.querySelector('.icon')) { resolve(false); return; }
-      const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      ring.setAttribute('class', 'ring');
-      ring.setAttribute('viewBox', '0 0 44 44');
-      ring.innerHTML = `<circle cx="22" cy="22" r="19" class="ring-bg"/><circle cx="22" cy="22" r="19" class="ring-fg" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"/>`;
-      const fg = ring.querySelector('.ring-fg');
+      const fill = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      fill.setAttribute('class', 'transfer-progress');
+      fill.setAttribute('viewBox', '0 0 44 44');
+      fill.setAttribute('aria-hidden', 'true');
+      fill.setAttribute('focusable', 'false');
+      fill.innerHTML = `<circle cx="22" cy="22" r="${TRANSFER_FILL_R}" class="transfer-bg"/><path class="transfer-fill" d=""/>`;
+      const sector = fill.querySelector('.transfer-fill');
+      // Give the new full-circle indicator a tiny visible starting wedge before the first frame.
+      sector.setAttribute('d', circularFillPath(0.001));
       const session = {
-        ref, idx, itemId, ring, element, startedAt: performance.now(),
+        ref, idx, itemId, fill, element, startedAt: performance.now(),
         generation: this.transferGeneration, frame: 0, done: false, cancel: null,
       };
       const finish = (completed) => {
         if (session.done) return;
         session.done = true;
         cancelAnimationFrame(session.frame);
-        ring.remove();
-        if (this.activeTransferRings.get(key) === session) this.activeTransferRings.delete(key);
+        fill.remove();
+        if (this.activeTransferFills.get(key) === session) this.activeTransferFills.delete(key);
         resolve(completed);
       };
       session.cancel = () => finish(false);
-      this.activeTransferRings.set(key, session);
-      element.appendChild(ring);
+      this.activeTransferFills.set(key, session);
+      element.appendChild(fill);
       const animate = () => {
         if (session.done) return;
         if (session.generation !== this.transferGeneration || !this.canTransferOnClick(ref)) {
@@ -1180,14 +1298,14 @@ export class UI {
           finish(false);
           return;
         }
-        // Серверные обновления перерисовывают сетку; кольцо следует за тем же слотом.
+        // Сетку могут перерисовать при предыдущем переносе; заливка следует за слотом.
         if (currentElement !== session.element) {
-          ring.remove();
-          currentElement.appendChild(ring);
+          fill.remove();
+          currentElement.appendChild(fill);
           session.element = currentElement;
         }
-        const progress = Math.min(1, (performance.now() - session.startedAt) / TRANSFER_RING_MS);
-        fg.setAttribute('stroke-dashoffset', String(RING_C * (1 - progress)));
+        const progress = Math.min(1, (performance.now() - session.startedAt) / TRANSFER_FILL_MS);
+        sector.setAttribute('d', circularFillPath(progress));
         if (progress >= 1) finish(true);
         else session.frame = requestAnimationFrame(animate);
       };
@@ -1216,8 +1334,8 @@ export class UI {
   cancelAllTransfers() {
     this.transferGeneration++;
     this.queue = [];
-    for (const session of this.activeTransferRings.values()) session.cancel();
-    this.activeTransferRings.clear();
+    for (const session of this.activeTransferFills.values()) session.cancel();
+    this.activeTransferFills.clear();
     this._updateQueueBadges();
   }
 

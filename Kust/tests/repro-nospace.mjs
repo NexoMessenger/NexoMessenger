@@ -1,4 +1,4 @@
-// Репро для гонки «Нет места»: забитый инвентарь + удержание слота ящика.
+// Репро для отказа «Нет места»: забитый инвентарь + клик по слоту ящика.
 // Запуск: node tests/repro-nospace.mjs   (нужен веб на8090)
 import { launch } from './helpers/browser.mjs';
 
@@ -58,28 +58,25 @@ for (let run = 1; run <= 3; run++) {
 
   await page.mouse.move(box.x, box.y);
   await page.mouse.down();
-  await sleep(650);
+  await page.mouse.up(); // перенос запускается на отпускании
+  await sleep(90);
   const mid = await page.evaluate(() => {
-    const fg = document.querySelector('#box-grid .ring .ring-fg');
+    const fill = document.querySelector('#box-grid .transfer-progress .transfer-fill');
     return {
-      rings: document.querySelectorAll('.ring').length,
-      ringP: fg ? fg.getAttribute('stroke-dashoffset') : null,
+      fill: !!fill,
+      fillPath: fill?.getAttribute('d') || null,
       st: window.__KUST__.state,
       toasts: [...document.querySelectorAll('.toast')].map(t => t.textContent),
     };
   });
-  console.log(`run${run}: after650ms rings=${mid.rings} ringOffset=${mid.ringP} processing=${mid.st.processing} queue=${mid.st.queue} boxOpen=${mid.st.boxOpen} toasts=[${mid.toasts}]`);
-  await sleep(450);
-  const late = await page.evaluate(() => {
-    const fg = document.querySelector('#box-grid .ring .ring-fg');
-    return {
-      toasts: [...document.querySelectorAll('.toast')].map(t => t.textContent),
-      ringP: fg ? fg.getAttribute('stroke-dashoffset') : null,
-      st: window.__KUST__.state,
-    };
-  });
-  console.log(`run${run}: after1100ms ringOffset=${late.ringP} toasts=[${late.toasts}] processing=${late.st.processing} queue=${late.st.queue}`);
-  await page.mouse.up();
+  console.log(`run${run}: after90ms fill=${mid.fill} path=${mid.fillPath} processing=${mid.st.processing} queue=${mid.st.queue} boxOpen=${mid.st.boxOpen} toasts=[${mid.toasts}]`);
+  await sleep(400);
+  const late = await page.evaluate(() => ({
+    fill: !!document.querySelector('#box-grid .transfer-progress'),
+    toasts: [...document.querySelectorAll('.toast')].map(t => t.textContent),
+    st: window.__KUST__.state,
+  }));
+  console.log(`run${run}: after490ms fill=${late.fill} toasts=[${late.toasts}] processing=${late.st.processing} queue=${late.st.queue}`);
   await page.close();
 }
 console.log('РЕПРО ГОТОВ');
