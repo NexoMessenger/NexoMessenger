@@ -31,6 +31,7 @@ const BUSH_HP = 3;
 const MINE_DMG = 1;
 const WOOD_PER_HIT = 2;
 const STONE_PER_HIT = 2;
+const HQM_PER_HIT = 1;
 const BERRY_PER_HIT = 2;
 const MINE_MS = 700;          // минимум между ударами (анти-спам и более медленная добыча)
 const RESPAWN_MS = 45000;
@@ -462,22 +463,28 @@ export class Game {
     let giveId, giveN;
     if (node.kind === 'tree') { giveId = 'wood'; giveN = WOOD_PER_HIT; }
     else if (node.kind === 'rock') {
-      // руда: серная/железная жила даёт свою руду (остальное — камень)
-      giveId = prop.ore === 'sulfur' ? 'sulfur_ore' : prop.ore === 'iron' ? 'iron_ore' : 'stone';
-      giveN = STONE_PER_HIT;
+      // Рудные глыбы дают соответствующий ресурс; МВК — редкий прямой дроп.
+      giveId = prop.ore === 'sulfur' ? 'sulfur_ore'
+        : prop.ore === 'iron' ? 'iron_ore'
+          : prop.ore === 'hqm' ? 'hq_metal' : 'stone';
+      giveN = prop.ore === 'hqm' ? HQM_PER_HIT : STONE_PER_HIT;
     }
     else { giveId = 'berries'; giveN = BERRY_PER_HIT; }
     const toolMatches = tool && (Array.isArray(tool.on) ? tool.on.includes(node.kind) : tool.on === node.kind);
-    if (toolMatches) { ms = tool.ms; dmg = tool.dmg; giveN = tool.yield; }
+    if (toolMatches) {
+      ms = tool.ms;
+      dmg = tool.dmg;
+      giveN = node.kind === 'rock' && prop.ore === 'hqm' ? HQM_PER_HIT : tool.yield;
+    }
 
     const t = this.now();
     if (t - p.lastMineAt < ms) return; // слишком часто
     p.lastMineAt = t;
 
-    // БОНУС: удар точно по метке (красный крестик/искра) — вдвое больше ресурса
+    // Точный удар по метке удваивает урожай, кроме МВК с фиксированной добычей.
     const baseGive = giveN;
     let bonus = false;
-    if (pt && node.mk) {
+    if (prop.ore !== 'hqm' && pt && node.mk) {
       bonus = Math.hypot(pt[0] - node.mk[0], pt[1] - node.mk[1], pt[2] - node.mk[2]) <= BONUS_R;
     }
     if (bonus) giveN = Math.ceil(giveN * 2);

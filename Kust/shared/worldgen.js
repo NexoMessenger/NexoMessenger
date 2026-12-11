@@ -189,7 +189,7 @@ export function generateProps(seed = SEED) {
     if (Math.hypot(x - spawn.x, z - spawn.z) < SPAWN_CLEAR_R) continue;
     if (!farFromOthers(x, z, 3.0)) continue;
     occupied.push([x, z]);
-    // руда: ~22% камней — серная или железная жила (видна по цвету породы)
+    // Сера и железо распределяются как прежде, не меняя позиции и RNG мира.
     const oreRoll = rand();
     rocks.push({
       id: 'r' + rocks.length,
@@ -200,6 +200,14 @@ export function generateProps(seed = SEED) {
       ore: oreRoll < 0.12 ? 'sulfur' : oreRoll < 0.22 ? 'iron' : null,
     });
   }
+
+  // Гарантированно размещаем жилы МВК среди обычных каменных глыб. Хеш по
+  // seed и id не расходует общий ГПСЧ и не сдвигает старые позиции/руды.
+  const hqmCandidates = rocks.filter(rock => !rock.ore);
+  const hqmCount = Math.min(hqmCandidates.length, Math.max(4, Math.round(rocks.length * 0.08)));
+  const hqmRank = (rock) => (Math.imul(Number(rock.id.slice(1)) + 1, 0x9e3779b1) ^ seed) >>> 0;
+  hqmCandidates.sort((a, b) => hqmRank(a) - hqmRank(b));
+  for (const rock of hqmCandidates.slice(0, hqmCount)) rock.ore = 'hqm';
 
   // кусты ягод — еда (в духе Rust: собери ягоды, чтобы не умереть с голоду)
   attempts = 0;

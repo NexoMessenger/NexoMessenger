@@ -666,10 +666,12 @@ export class World {
     this.imPineL = mk(pineLeaf, leafMat, pines, (it, i, c) => c.setHSL(0.33, 0.5, 0.26 + (i % 7) * 0.022));
     this.imLeafT = mk(leafTrunk, trunkMat, leafs, (it, i, c) => c.setHSL(0.06, 0.42, 0.34 + (i % 5) * 0.018));
     this.imLeafL = mk(leafBlob, leafMat, leafs, (it, i, c) => c.setHSL(0.28, 0.5, 0.32 + (i % 6) * 0.025));
-    // порода: рудные камни отличаются цветом (сера — желтоватые, железо — ржавые)
+    // Рудные глыбы отличаются породой: сера — жёлтая, железо — ржавое,
+    // МВК — холодная светлая сталь.
     const rockColor = (it, i, c) => {
       if (it.ore === 'sulfur') return c.setHSL(0.13, 0.62, 0.5);
       if (it.ore === 'iron') return c.setHSL(0.04, 0.5, 0.46);
+      if (it.ore === 'hqm') return c.setHSL(0.56, 0.18, 0.69);
       return c.setHSL(it.kind === 0 ? 0.08 : 0.55, 0.05, (it.kind === 0 ? 0.5 : 0.46) + (i % 5) * 0.03);
     };
     this.imRock0 = mk(rockGeo0, rockMat, r0, rockColor);
@@ -680,7 +682,7 @@ export class World {
     if (this.oreList.length) {
       const blobGeo = new THREE.DodecahedronGeometry(0.5, 0);
       const im = new THREE.InstancedMesh(blobGeo,
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, flatShading: true }),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.38, metalness: 0.22, flatShading: true }),
         this.oreList.length * 4);
       im.castShadow = false;
       im.receiveShadow = true;
@@ -884,7 +886,8 @@ export class World {
         d.rotation.set(a, a * 0.7, 0);
         d.updateMatrix();
         this.oreBlobs.setMatrixAt(i, d.matrix);
-        this.oreBlobs.setColorAt(i, col.set(it.ore === 'sulfur' ? 0xf7de66 : 0xe08850));
+        const oreColor = it.ore === 'sulfur' ? 0xf7de66 : it.ore === 'iron' ? 0xe08850 : 0xdaf4ff;
+        this.oreBlobs.setColorAt(i, col.set(oreColor));
         i++;
       }
     }
@@ -1012,15 +1015,16 @@ export class World {
       }
       g.globalCompositeOperation = 'source-over';
     } else {
-      // золотая искра: яркое ядро + четыре длинных луча + коротые диагонали
+      // Искра: для обычной руды золотая, для МВК — холодная голубая.
+      const hqm = kind === 'hqm';
       const star = (rot, len, wid, a) => {
         g.save();
         g.translate(S / 2, S / 2);
         g.rotate(rot);
         const lg = g.createLinearGradient(-len, 0, len, 0);
-        lg.addColorStop(0, 'rgba(255,190,60,0)');
-        lg.addColorStop(0.5, `rgba(255,236,170,${a})`);
-        lg.addColorStop(1, 'rgba(255,190,60,0)');
+        lg.addColorStop(0, hqm ? 'rgba(110,210,255,0)' : 'rgba(255,190,60,0)');
+        lg.addColorStop(0.5, hqm ? `rgba(225,250,255,${a})` : `rgba(255,236,170,${a})`);
+        lg.addColorStop(1, hqm ? 'rgba(110,210,255,0)' : 'rgba(255,190,60,0)');
         g.fillStyle = lg;
         g.beginPath();
         g.moveTo(-len, 0);
@@ -1031,9 +1035,9 @@ export class World {
       };
       const glow = g.createRadialGradient(S / 2, S / 2, 2, S / 2, S / 2, 74);
       glow.addColorStop(0, 'rgba(255,255,235,1)');
-      glow.addColorStop(0.18, 'rgba(255,224,120,0.92)');
-      glow.addColorStop(0.5, 'rgba(255,180,50,0.34)');
-      glow.addColorStop(1, 'rgba(255,170,40,0)');
+      glow.addColorStop(0.18, hqm ? 'rgba(180,235,255,0.96)' : 'rgba(255,224,120,0.92)');
+      glow.addColorStop(0.5, hqm ? 'rgba(85,190,255,0.4)' : 'rgba(255,180,50,0.34)');
+      glow.addColorStop(1, hqm ? 'rgba(80,180,255,0)' : 'rgba(255,170,40,0)');
       g.fillStyle = glow;
       g.fillRect(0, 0, S, S);
       star(-0.18, 118, 12, 0.95);   // главные лучи (горизонталь)
@@ -1043,8 +1047,8 @@ export class World {
       // огненное ядро
       const core = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, 20);
       core.addColorStop(0, 'rgba(255,255,255,1)');
-      core.addColorStop(0.55, 'rgba(255,246,200,0.95)');
-      core.addColorStop(1, 'rgba(255,210,90,0)');
+      core.addColorStop(0.55, hqm ? 'rgba(220,250,255,0.98)' : 'rgba(255,246,200,0.95)');
+      core.addColorStop(1, hqm ? 'rgba(150,225,255,0)' : 'rgba(255,210,90,0)');
       g.fillStyle = core;
       g.fillRect(0, 0, S, S);
     }
@@ -1118,6 +1122,7 @@ export class World {
     }
     const kind = id[0] === 't' ? 'tree' : id[0] === 'r' ? 'rock' : null;
     if (!kind) return;
+    const visualKind = kind === 'rock' && this.itemById?.get(id)?.ore === 'hqm' ? 'hqm' : kind;
     const geometry = this._markSurface(id, mk, kind);
     if (!geometry) {
       if (rec) rec.mesh.visible = false;
@@ -1127,7 +1132,7 @@ export class World {
     let marker = rec;
     if (!marker) {
       const material = new THREE.MeshBasicMaterial({
-        map: this._markTex(kind), transparent: true, depthTest: true, depthWrite: false,
+        map: this._markTex(visualKind), transparent: true, depthTest: true, depthWrite: false,
         side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3,
         blending: kind === 'rock' ? THREE.AdditiveBlending : THREE.NormalBlending,
       });
@@ -1135,7 +1140,7 @@ export class World {
       mesh.renderOrder = 5;
       mesh.userData.nodeId = id;
       this.markGroup.add(mesh);
-      marker = { mesh, material, kind };
+      marker = { mesh, material, kind: visualKind };
       this.marks.set(id, marker);
     } else {
       marker.mesh.geometry.dispose();
