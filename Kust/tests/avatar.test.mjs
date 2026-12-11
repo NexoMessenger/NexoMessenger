@@ -137,6 +137,42 @@ test('starting stone is centered and visibly held with both hands', () => {
     'held stone is horizontally centered after compensating for the hand-side offset');
 });
 
+test('every held item renders hands that match Survivor, Hazmat, and Metal Armor', () => {
+  const viewModel = new ViewModel(new THREE.PerspectiveCamera());
+  const disposeHeld = held => held.traverse(object => object.geometry?.dispose());
+  disposeHeld(viewModel.holder.children[0]); // default unarmed model from the constructor
+
+  for (const itemId of ITEM_MODEL_IDS) {
+    viewModel.setHeld(itemId);
+    const held = viewModel.holder.children[0];
+    const sleeves = [];
+    const gloves = [];
+    held.traverse(object => {
+      if (object.userData.viewModelArmPart === 'sleeve') sleeves.push(object);
+      if (object.userData.viewModelArmPart === 'glove') gloves.push(object);
+    });
+    assert.ok(sleeves.length > 0 && gloves.length > 0, `${itemId} exposes both held-arm materials`);
+
+    viewModel.setAppearance('survivor');
+    assert.ok(sleeves.every(object => object.userData.viewModelArmAppearance === 'survivor'
+      && object.material === object.userData.viewModelBaseMaterial), `${itemId} restores Survivor sleeves`);
+    assert.ok(gloves.every(object => object.material === object.userData.viewModelBaseMaterial), `${itemId} restores Survivor hands`);
+
+    viewModel.setAppearance('hazmat_suit');
+    assert.ok(sleeves.every(object => object.userData.viewModelArmAppearance === 'hazmat_suit'
+      && object.material.color.getHex() === 0xd1ae34), `${itemId} uses yellow Hazmat sleeves`);
+    assert.ok(gloves.every(object => object.userData.viewModelArmAppearance === 'hazmat_suit'
+      && object.material.color.getHex() === 0x879094), `${itemId} uses covered Hazmat hands`);
+
+    viewModel.setAppearance('metal_armor');
+    assert.ok(sleeves.every(object => object.userData.viewModelArmAppearance === 'metal_armor'
+      && object.material.color.getHex() === 0x737e83), `${itemId} uses armored sleeves`);
+    assert.ok(gloves.every(object => object.userData.viewModelArmAppearance === 'metal_armor'
+      && object.material.color.getHex() === 0x879094), `${itemId} uses armored gloves`);
+    disposeHeld(held);
+  }
+});
+
 test('yaw matches the game camera forward axis and all four movement directions', () => {
   const close = (actual, expected) => assert.ok(Math.abs(Math.atan2(Math.sin(actual - expected), Math.cos(actual - expected))) < 1e-8);
   close(yawFromDirection(0, -1), 0);             // forward (-Z)

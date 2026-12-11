@@ -172,12 +172,18 @@ function armTo(to, from = [0.5, -0.62, 0.42], sleeve = MAT.sleeve) {
   const dir = b.clone().sub(a);
   const len = dir.length();
   const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, len, 7), sleeve);
+  fore.userData.viewModelArmPart = 'sleeve';
+  fore.userData.viewModelBaseMaterial = sleeve;
   fore.position.copy(a).addScaledVector(dir, 0.5);
   fore.quaternion.setFromUnitVectors(V(0, 1, 0), dir.clone().normalize());
   const hand = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.08, 0.13), MAT.skin);
+  hand.userData.viewModelArmPart = 'glove';
+  hand.userData.viewModelBaseMaterial = MAT.skin;
   hand.position.copy(b);
   hand.quaternion.copy(fore.quaternion);
   const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.05, 0.07), MAT.skin);
+  thumb.userData.viewModelArmPart = 'glove';
+  thumb.userData.viewModelBaseMaterial = MAT.skin;
   thumb.position.copy(b).add(V(0, 0.045, -0.02));
   g.add(fore, hand, thumb);
   return g;
@@ -907,6 +913,7 @@ export class ViewModel {
     this.group.add(this.holder);
     this.swingT = 1; // >=1 — не качается
     this.curId = undefined;
+    this.appearance = 'survivor';
     this.setHeld(null);
   }
 
@@ -921,6 +928,24 @@ export class ViewModel {
       model.scale.multiplyScalar(1.08);
     }
     this.holder.add(model);
+    this._applyArmAppearance();
+  }
+
+  setAppearance(appearance = 'survivor') {
+    this.appearance = ['hazmat_suit', 'metal_armor'].includes(appearance) ? appearance : 'survivor';
+    this._applyArmAppearance();
+  }
+
+  _applyArmAppearance() {
+    const sleeve = this.appearance === 'hazmat_suit' ? MAT.hazmat
+      : this.appearance === 'metal_armor' ? MAT.armorPlate : null;
+    const glove = this.appearance === 'survivor' ? MAT.skin : MAT.gunDark;
+    this.holder.traverse((object) => {
+      const part = object.userData.viewModelArmPart;
+      if (part === 'sleeve') object.material = sleeve || object.userData.viewModelBaseMaterial;
+      else if (part === 'glove') object.material = glove;
+      if (part) object.userData.viewModelArmAppearance = this.appearance;
+    });
   }
 
   swing() { this.swingT = 0; }

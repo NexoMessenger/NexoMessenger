@@ -189,29 +189,71 @@ async function offlineSuite() {
         height: model.userData.playerHeight,
         cutHeight: model.userData.firstPersonCutHeight,
         clipped: !!plane && plane.normal.y < -0.99 && Number.isFinite(plane.constant),
+        armTrianglesRemoved: model.userData.firstPersonArmTrianglesRemoved,
       };
     }, null, 15000);
     check(firstPerson?.appearance === 'survivor' && firstPerson.height > 1.5
-      && firstPerson.clipped && firstPerson.cutHeight < firstPerson.height,
-      `от первого лица используется новая модель Survivor, верх скрыт плоскостью отсечения (${JSON.stringify(firstPerson)})`);
+      && firstPerson.clipped && firstPerson.cutHeight < firstPerson.height
+      && firstPerson.armTrianglesRemoved > 0,
+      `Survivor обрезан по пояс, а полигоны рук удалены (${JSON.stringify(firstPerson)})`);
     const hqmNodes = await page.evaluate(() => window.__KUST__.findOre('hqm'));
     check(hqmNodes.length >= 4, `на острове сгенерированы глыбы МВК (${hqmNodes.length})`);
-    await page.evaluate(() => { window.__KUST__.player().pitch = -1.2; });
-    await sleep(120);
-    const firstPersonView = await page.evaluate(() => {
-      const model = window.__KUST__.firstPersonModel();
+    await page.evaluate(() => {
+      const K = window.__KUST__;
+      K.wake();
+      K.player().pitch = -1.2;
+    });
+    const firstPersonView = await waitEval(page, () => {
+      const K = window.__KUST__;
+      const model = K.firstPersonModel();
+      if (!model?.visible) return null;
       let mesh = null;
-      model?.traverse(object => { if (!mesh && object.isMesh) mesh = object; });
+      model.traverse(object => { if (!mesh && object.isMesh) mesh = object; });
       const plane = mesh?.material?.clippingPlanes?.[0];
-      const feetY = window.__KUST__.state.pos?.[1];
+      const feetY = K.state.pos?.[1];
       return {
-        visible: model?.visible === true,
+        visible: true,
         cutAtHeight: !!plane && plane.normal.y < -0.99
           && Math.abs(plane.constant - feetY - model.userData.firstPersonCutHeight) < 0.02,
+        clipPlaneCount: model.userData.firstPersonClipPlaneCount,
+        armTrianglesRemoved: model.userData.firstPersonArmTrianglesRemoved,
       };
+    }, null, 8000);
+    check(!!firstPersonView?.visible, 'новая модель тела показывается при взгляде вниз');
+    check(firstPersonView?.cutAtHeight, 'плоскость отсекает верх модели, оставляя нижнюю часть');
+    check(firstPersonView?.clipPlaneCount === 1 && firstPersonView.armTrianglesRemoved > 0,
+      'геометрия рук тела удалена, поэтому остаются только руки удерживаемого предмета');
+    await page.evaluate(() => {
+      const controls = window.__KUST__.player().controls;
+      controls.keys.clear();
+      controls.keys.add('KeyW');
     });
-    check(firstPersonView.visible, 'новая модель тела показывается при взгляде вниз');
-    check(firstPersonView.cutAtHeight, 'плоскость отсекает верх модели, оставляя нижнюю часть');
+    await sleep(450);
+    const walkingBody = await page.evaluate(() => ({
+      ...window.__KUST__.firstPersonState(),
+      playerRunning: window.__KUST__.player().isRunning,
+    }));
+    await page.evaluate(() => { window.__KUST__.player().controls.keys.clear(); });
+    check(walkingBody.animation === 'walking' && !walkingBody.runningActionPlaying
+      && !walkingBody.playerRunning && walkingBody.moveSpeed > 3 && walkingBody.moveSpeed < 5,
+      `при движении проигрывается анимация ходьбы (${JSON.stringify(walkingBody)})`);
+    await page.evaluate(() => {
+      const controls = window.__KUST__.player().controls;
+      controls.keys.clear();
+      controls.keys.add('KeyW');
+      controls.keys.add('ShiftLeft');
+    });
+    await sleep(700);
+    const runningBody = await page.evaluate(() => ({
+      ...window.__KUST__.firstPersonState(),
+      playerRunning: window.__KUST__.player().isRunning,
+      sprint: window.__KUST__.player().controls.sprint,
+    }));
+    await page.evaluate(() => { window.__KUST__.player().controls.keys.clear(); });
+    check(runningBody.animation === 'running' && runningBody.runningActionPlaying
+      && runningBody.playerRunning && runningBody.sprint && runningBody.moveSpeed > 5,
+      `от первого лица проигрывается беговая анимация (${JSON.stringify(runningBody)})`);
+    check(runningBody.anchorError < 0.02, 'анимированная модель остаётся привязана к ногам без левитации');
     await page.evaluate(() => { window.__KUST__.player().pitch = -0.05; });
     await sleep(120);
 
@@ -377,6 +419,48 @@ async function offlineSuite() {
     }));
     check(!!hazmatEquipped && !!hazmatPreview && hazmatStats.protection === '12%' && hazmatStats.comfort === '85%',
       'Hazmat надевается из рюкзака и меняет модель, комфорт и защиту');
+    const firstPersonHazmat = await waitEval(page, () => {
+      const K = window.__KUST__;
+      return K.firstPersonState().appearance === 'hazmat_suit'
+        && K.viewModel().appearance === 'hazmat_suit';
+    }, null, 15000);
+    check(!!firstPersonHazmat, 'в первом лице и в руках предмета отображается костюм химзащиты');
+    await tapTouch(page, '#inv-close');
+    await page.evaluate(() => {
+      const K = window.__KUST__;
+      K.wake();
+      K.player().pitch = -1.2;
+    });
+    const hazmatDownView = await waitEval(page, () => {
+      const K = window.__KUST__;
+      const body = K.firstPersonState();
+      if (!body.visible) return null;
+      const armParts = [];
+      K.viewModel().holder.traverse(object => {
+        if (object.userData.viewModelArmPart) {
+          armParts.push({ part: object.userData.viewModelArmPart, appearance: object.userData.viewModelArmAppearance });
+        }
+      });
+      return {
+        visible: body.visible,
+        inventoryOpen: K.state.invOpen,
+        sleeping: K.state.sleeping,
+        pitch: K.player().pitch,
+        bodyAppearance: body.appearance,
+        viewModelAppearance: K.viewModel().appearance,
+        armTrianglesRemoved: body.armTrianglesRemoved,
+        armParts,
+      };
+    }, null, 8000);
+    check(!!hazmatDownView && hazmatDownView.visible && !hazmatDownView.inventoryOpen && !hazmatDownView.sleeping
+      && hazmatDownView.bodyAppearance === 'hazmat_suit'
+      && hazmatDownView.viewModelAppearance === 'hazmat_suit'
+      && hazmatDownView.armTrianglesRemoved > 0
+      && hazmatDownView.armParts.length > 0
+      && hazmatDownView.armParts.every(part => part.appearance === 'hazmat_suit'),
+      `при взгляде вниз костюм не пропадает и лишние руки не накладываются (${JSON.stringify(hazmatDownView)})`);
+    await page.keyboard.press('KeyI');
+    await waitEval(page, () => window.__KUST__.state.invOpen);
 
     const armorSlot = await page.evaluate(() => window.__KUST__.state.inv.findIndex(s => s?.id === 'metal_armor'));
     await tapTouch(page, `#inv-grid .slot[data-idx="${armorSlot}"]`);
@@ -391,10 +475,51 @@ async function offlineSuite() {
     check(!!armorEquipped && !!armorPreview && swappedSuits.hazmat === 1
       && swappedSuits.button === 'СНЯТЬ' && swappedSuits.protection === '40%',
       'Metal Armor меняет внешность, возвращая снятый Hazmat в инвентарь');
+    const firstPersonArmor = await waitEval(page, () => {
+      const K = window.__KUST__;
+      return K.firstPersonState().appearance === 'metal_armor'
+        && K.viewModel().appearance === 'metal_armor';
+    }, null, 15000);
+    check(!!firstPersonArmor, 'боевая броня меняет модель и руки от первого лица');
+    await tapTouch(page, '#inv-close');
+    await page.evaluate(() => {
+      const K = window.__KUST__;
+      K.wake();
+      K.player().pitch = -1.2;
+    });
+    const armorDownView = await waitEval(page, () => {
+      const K = window.__KUST__;
+      const body = K.firstPersonState();
+      if (!body.visible) return null;
+      const armAppearances = [];
+      K.viewModel().holder.traverse(object => {
+        if (object.userData.viewModelArmPart) armAppearances.push(object.userData.viewModelArmAppearance);
+      });
+      return {
+        bodyAppearance: body.appearance,
+        viewModelAppearance: K.viewModel().appearance,
+        armTrianglesRemoved: body.armTrianglesRemoved,
+        armAppearances,
+      };
+    }, null, 8000);
+    check(!!armorDownView && armorDownView.bodyAppearance === 'metal_armor'
+      && armorDownView.viewModelAppearance === 'metal_armor'
+      && armorDownView.armTrianglesRemoved > 0
+      && armorDownView.armAppearances.length > 0
+      && armorDownView.armAppearances.every(appearance => appearance === 'metal_armor'),
+      `при взгляде вниз броня и соответствующие руки совпадают (${JSON.stringify(armorDownView)})`);
+    await page.keyboard.press('KeyI');
+    await waitEval(page, () => window.__KUST__.state.invOpen);
     await tapTouch(page, '#inv-wear-button');
     const armorUnequipped = await waitEval(page, () => window.__KUST__.state.equipment === null);
     check(!!armorUnequipped && invCount(await page.evaluate(() => window.__KUST__.state), 'metal_armor') === 1,
       'снятая броня возвращается в инвентарь');
+    const firstPersonSurvivor = await waitEval(page, () => {
+      const K = window.__KUST__;
+      return K.firstPersonState().appearance === 'survivor'
+        && K.viewModel().appearance === 'survivor';
+    }, null, 15000);
+    check(!!firstPersonSurvivor, 'после снятия костюма восстанавливается Survivor и его руки');
 
     const quickCraftReady = await page.$eval('#quick-craft-grid [data-recipe="r_build_plan"]', el => !el.disabled);
     check(quickCraftReady, 'быстрый крафт активируется при наличии ресурсов');

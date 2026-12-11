@@ -5,8 +5,8 @@ import { Controls } from './controls.js';
 import { World } from './world3d.js';
 import { Player } from './player.js';
 import { BuildSystem } from './buildsys.js';
-import { RemotePlayers } from './remote.js';
-import { loadCharacterPreview } from './character-models.js';
+import { RemotePlayers, disposeObjectTree } from './remote.js';
+import { loadAnimatedCharacter, normalizeAppearance } from './character-models.js';
 import { UI } from './ui.js';
 import { LocalDriver, NetDriver } from './drivers.js';
 import { Sounds } from './sounds.js';
@@ -61,48 +61,241 @@ scene.add(camera); // камера в сцене — чтобы в ней рен
 const sounds = new Sounds();
 const vm = new ViewModel(camera);
 
-// В первом лице показываем ноги из нового лёгкого GLB-персонажа, а не старый
-// процедурный манекен. Верх тела срезан clipping plane, чтобы не закрывать камеру.
+// Локальная модель использует тот же rigged-вариант и комплект одежды, что и
+// сетевые персонажи. Верх тела обрезан по пояс, а части рук удалены по весам
+// Mixamo-скелета, чтобы не дублировать руки предмета, прикреплённые к камере.
 const FP_BODY_CUT_HEIGHT = 0.94;
-// Three.js сохраняет положительную сторону: нормаль вниз оставляет ноги под срезом.
+const FP_ARM_WEIGHT_THRESHOLD = 0.65;
 const fpBodyClipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+const fpBodyClipPlanes = [fpBodyClipPlane];
+const FP_ARM_BONE = /(?:mixamorig:)?(?:Left|Right)(?:Shoulder|Arm|ForeArm|Hand)$/i;
+const FP_ARM_TRACK = /(?:mixamorig:)?(?:Left|Right)(?:Shoulder|Arm|ForeArm|Hand)\./i;
+const FP_ROOT_TRANSLATION_TRACK = /(?:mixamorig:)?Hips\.position$/i;
 let fpBody = null;
 let fpBodyBaseY = 0;
+let fpBodyMixer = null;
+let fpBodyActions = {};
+let fpBodyActiveAction = null;
+let fpBodyActiveAnimation = null;
+let fpBodyAppearance = null;
+let fpBodyWantedAppearance = null;
 let fpBodyLoad = null;
+let fpBodyRequest = 0;
+let fpBodyOwnedGeometries = new Set();
+let fpBodyOwnedMaterials = new Set();
 
-function ensureFirstPersonBody() {
-  if (fpBody) return Promise.resolve(fpBody);
-  if (fpBodyLoad) return fpBodyLoad;
-  fpBodyLoad = loadCharacterPreview('survivor').then(({ model }) => {
-    model.name = 'first-person-survivor';
-    model.userData.firstPersonAppearance = 'survivor';
-    model.userData.firstPersonCutHeight = FP_BODY_CUT_HEIGHT;
-    model.traverse((object) => {
+function equipmentAppearance(equipmentId) {
+  return normalizeAppearance(ITEMS[equipmentId]?.wearable?.appearance || 'survivor');
+}
+
+function removeFirstPersonArmTriangles(model, ownedGeometries) {
+  let removedTriangles = 0;
+
+  model.traverse((object) => {
+    if (!object.isSkinnedMesh) return;
+    const source = object.geometry;
+    const positions = source.getAttribute('position');
+    const skinIndices = source.getAttribute('skinIndex');
+    const skinWeights = source.getAttribute('skinWeight');
+    if (!positions || !skinIndices || !skinWeights) return;
+
+    const armJoints = new Set();
+    object.skeleton?.bones.forEach((bone, index) => {
+      if (FP_ARM_BONE.test(bone.name)) armJoints.add(index);
+    });
+    if (!armJoints.size) return;
+
+    const sourceIndex = source.getIndex();
+    const indexCount = sourceIndex ? sourceIndex.count : positions.count;
+    if (indexCount < 3 || indexCount % 3 !== 0) return;
+    const geometry = source.clone();
+    const geometrySkinIndices = geometry.getAttribute('skinIndex');
+    const geometrySkinWeights = geometry.getAttribute('skinWeight');
+    const keptIndices = [];
+    let removedFromMesh = 0;
+
+    for (let face = 0; face < indexCount; face += 3) {
+      let armWeight = 0;
+      const faceIndices = [];
+      for (let corner = 0; corner < 3; corner++) {
+        const vertexIndex = sourceIndex ? sourceIndex.getX(face + corner) : face + corner;
+        faceIndices.push(vertexIndex);
+        for (let influence = 0; influence < geometrySkinIndices.itemSize; influence++) {
+          if (armJoints.has(geometrySkinIndices.getComponent(vertexIndex, influence))) {
+            armWeight += geometrySkinWeights.getComponent(vertexIndex, influence) / 3;
+          }
+        }
+      }
+      if (armWeight > FP_ARM_WEIGHT_THRESHOLD) {
+        removedFromMesh++;
+        continue;
+      }
+      keptIndices.push(...faceIndices);
+    }
+
+    if (!removedFromMesh) {
+      geometry.dispose();
+      return;
+    }
+    geometry.setIndex(keptIndices);
+    geometry.clearGroups();
+    geometry.setDrawRange(0, keptIndices.length);
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    object.geometry = geometry;
+    ownedGeometries.add(geometry);
+    removedTriangles += removedFromMesh;
+  });
+
+  return removedTriangles;
+}
+
+function releaseFirstPersonBody() {
+  if (fpBodyMixer) {
+    fpBodyMixer.stopAllAction();
+    fpBodyMixer.uncacheRoot(fpBodyMixer.getRoot());
+    fpBodyMixer = null;
+  }
+  fpBodyActiveAction = null;
+  fpBodyActiveAnimation = null;
+  fpBodyActions = {};
+  if (fpBody) {
+    scene.remove(fpBody);
+    disposeObjectTree(fpBody);
+    fpBody = null;
+  }
+  for (const geometry of fpBodyOwnedGeometries) geometry.dispose();
+  fpBodyOwnedGeometries.clear();
+  for (const material of fpBodyOwnedMaterials) material.dispose();
+  fpBodyOwnedMaterials.clear();
+  fpBodyAppearance = null;
+  fpBodyBaseY = 0;
+}
+
+function createFirstPersonAnimation(source) {
+  const clip = source.clone();
+  // Управление уже перемещает игрока, поэтому убираем root motion и качание рук:
+  // ноги продолжают анимироваться, руки предмета остаются единственными в кадре.
+  clip.tracks = clip.tracks.filter((track) =>
+    !FP_ARM_TRACK.test(track.name) && !FP_ROOT_TRANSLATION_TRACK.test(track.name));
+  return clip;
+}
+
+function setFirstPersonAppearance(appearance = 'survivor') {
+  appearance = normalizeAppearance(appearance);
+  if (fpBody && fpBodyAppearance === appearance) {
+    fpBodyWantedAppearance = appearance;
+    if (fpBodyLoad) {
+      fpBodyRequest++;
+      fpBodyLoad = null;
+    }
+    return Promise.resolve(fpBody);
+  }
+  if (fpBodyLoad && fpBodyWantedAppearance === appearance) return fpBodyLoad;
+
+  const request = ++fpBodyRequest;
+  fpBodyWantedAppearance = appearance;
+  const load = loadAnimatedCharacter(appearance).then((asset) => {
+    if (request !== fpBodyRequest) {
+      disposeObjectTree(asset.model);
+      return null;
+    }
+
+    const ownedGeometries = new Set();
+    const ownedMaterials = new Set();
+    const removedArmTriangles = removeFirstPersonArmTriangles(asset.model, ownedGeometries);
+    asset.model.name = `first-person-${appearance}`;
+    asset.model.userData.firstPersonAppearance = appearance;
+    asset.model.userData.firstPersonCutHeight = FP_BODY_CUT_HEIGHT;
+    asset.model.userData.firstPersonArmTrianglesRemoved = removedArmTriangles;
+    asset.model.userData.firstPersonClipPlaneCount = fpBodyClipPlanes.length;
+    asset.model.traverse((object) => {
       if (!object.isMesh || !object.material) return;
       const clipMaterial = (material) => {
         const clipped = material.clone();
-        clipped.clippingPlanes = [fpBodyClipPlane];
+        clipped.clippingPlanes = fpBodyClipPlanes;
         clipped.clipIntersection = false;
         clipped.needsUpdate = true;
+        ownedMaterials.add(clipped);
         return clipped;
       };
       object.material = Array.isArray(object.material)
         ? object.material.map(clipMaterial)
         : clipMaterial(object.material);
       object.castShadow = false;
+      object.receiveShadow = false;
       object.userData.firstPersonCharacterMesh = true;
     });
-    fpBodyBaseY = model.position.y;
-    model.visible = false;
-    scene.add(model);
-    fpBody = model;
-    return model;
-  }).catch((error) => {
+
+    releaseFirstPersonBody();
+    fpBody = asset.model;
+    fpBodyBaseY = fpBody.position.y;
+    fpBodyAppearance = appearance;
+    fpBodyOwnedGeometries = ownedGeometries;
+    fpBodyOwnedMaterials = ownedMaterials;
+    fpBody.visible = false;
+    scene.add(fpBody);
+
+    fpBodyMixer = new THREE.AnimationMixer(asset.animationRoot);
+    const clips = asset.animations.map(createFirstPersonAnimation);
+    const running = clips.find((clip) => /^running$/i.test(clip.name))
+      || clips.find((clip) => /^run/i.test(clip.name));
+    const walking = clips.find((clip) => /^walking$/i.test(clip.name))
+      || clips.find((clip) => /walk/i.test(clip.name));
+    if (running) fpBodyActions.running = fpBodyMixer.clipAction(running);
+    if (walking) fpBodyActions.walking = fpBodyMixer.clipAction(walking);
+    fpBody.userData.firstPersonAnimationReady = !!(fpBodyActions.running || fpBodyActions.walking);
     fpBodyLoad = null;
-    console.warn('Не удалось загрузить новую модель от первого лица', error);
+    return fpBody;
+  }).catch((error) => {
+    if (request === fpBodyRequest) {
+      fpBodyLoad = null;
+      fpBodyWantedAppearance = fpBodyAppearance;
+    }
+    console.warn(`Не удалось загрузить модель от первого лица (${appearance})`, error);
     return null;
   });
-  return fpBodyLoad;
+  fpBodyLoad = load;
+  return load;
+}
+
+function syncEquippedAppearance(equipmentId) {
+  const appearance = equipmentAppearance(equipmentId);
+  vm.setAppearance(appearance);
+  void setFirstPersonAppearance(appearance);
+}
+
+function updateFirstPersonBody(dt) {
+  if (!fpBody || !player) return;
+  fpBody.visible = player.pitch < -0.42 && !ui.isInvOpen()
+    && !state.sleeping && !state.dead && !state.downed;
+  fpBody.position.set(player.pos.x, player.pos.y + fpBodyBaseY, player.pos.z);
+  fpBody.rotation.set(0, player.yaw, 0);
+
+  fpBodyClipPlane.constant = player.pos.y + FP_BODY_CUT_HEIGHT;
+
+  const canMove = state.playing && !state.sleeping && !state.dead && !state.downed && !ui.isInvOpen();
+  const moving = canMove && player.moveSpeed > 0.18;
+  const wanted = moving
+    ? (player.isRunning && fpBodyActions.running ? 'running'
+      : fpBodyActions.walking ? 'walking'
+        : fpBodyActions.running ? 'running' : null)
+    : null;
+  if (wanted !== fpBodyActiveAnimation) {
+    if (fpBodyActiveAction) fpBodyActiveAction.fadeOut(0.14);
+    fpBodyActiveAction = null;
+    fpBodyActiveAnimation = wanted;
+    const action = wanted && fpBodyActions[wanted];
+    if (action) {
+      action.reset();
+      action.enabled = true;
+      action.setEffectiveTimeScale(1);
+      action.setEffectiveWeight(1);
+      action.fadeIn(0.14).play();
+      fpBodyActiveAction = action;
+    }
+  }
+  fpBodyMixer?.update(dt);
 }
 
 function resize() {
@@ -509,7 +702,7 @@ function attachDriver(drv) {
   }
   buildsys.exit();
   state.playing = true;
-  void ensureFirstPersonBody();
+  syncEquippedAppearance(state.equipment);
   if (drv.kind === 'net') ui.setStatus('подключение...', false);
   else {
     ui.setStatus('офлайн · сохранение на устройстве', false);
@@ -574,6 +767,7 @@ function route(msg) {
       state.inv = msg.inv || [];
       state.equipment = msg.equipment || null;
       ui.setEquipment(state.equipment);
+      syncEquippedAppearance(state.equipment);
       state.pid = msg.pid;
       state.dead = !!msg.dead;
       state.downed = !state.dead && !!msg.downed;
@@ -615,6 +809,7 @@ function route(msg) {
     case 'equipment':
       state.equipment = msg.equipment || null;
       ui.setEquipment(state.equipment);
+      syncEquippedAppearance(state.equipment);
       break;
     case 'pgear':
       remote.setAppearance(msg.pid, msg.equipment);
@@ -742,6 +937,7 @@ function route(msg) {
       state.food = msg.food;
       state.equipment = msg.equipment || null;
       ui.setEquipment(state.equipment);
+      syncEquippedAppearance(state.equipment);
       if (player) { player.setDowned(false); player.setPose(msg.pos, msg.rot); }
       ui.hideDowned();
       ui.hideDeath();
@@ -1108,6 +1304,10 @@ function loop() {
     const asleep = state.sleeping;   // во сне управление заблокировано
     const wheelOpen = ui.isBuildWheelOpen();
     if (!state.dead && !asleep && !wheelOpen) player.update(dt);
+    else {
+      player.moveSpeed = 0;
+      player.isRunning = false;
+    }
     if (state.downed) ui.updateDowned();
     state.target = (state.dead || state.downed || asleep || wheelOpen) ? null : currentTarget();
     const pvp = (state.dead || state.downed || asleep || wheelOpen) ? null : currentPVPTarget();
@@ -1241,16 +1441,7 @@ function loop() {
     world.setSunTarget(player.pos);
     vm.group.visible = !ui.isInvOpen();
     vm.update(dt, performance.now() / 1000);
-    // Новая модель: показываем нижнюю часть при взгляде вниз, скрываем
-    // в инвентаре/во сне/после смерти. Корень находится на уровне ног.
-    if (fpBody) {
-      fpBody.visible = player.pitch < -0.42 && !ui.isInvOpen() && !state.sleeping && !state.dead && !state.downed;
-      if (fpBody.visible) {
-        fpBody.position.set(player.pos.x, player.pos.y + fpBodyBaseY, player.pos.z);
-        fpBody.rotation.set(0, player.yaw, 0);
-        fpBodyClipPlane.constant = player.pos.y + FP_BODY_CUT_HEIGHT;
-      }
-    }
+    updateFirstPersonBody(dt);
   } else {
     if (fpBody) fpBody.visible = false;
     // меню: медленный облёт острова
@@ -1330,6 +1521,20 @@ window.__KUST__ = {
   remotePlayers() { return remote; },
   avatarPreviewAppearance() { return ui.avatarAppearance; },
   firstPersonModel() { return fpBody; },
+  firstPersonState() {
+    return {
+      appearance: fpBodyAppearance,
+      requestedAppearance: fpBodyWantedAppearance,
+      animation: fpBodyActiveAnimation,
+      runningActionPlaying: !!fpBodyActions.running?.isRunning(),
+      moveSpeed: player?.moveSpeed || 0,
+      visible: fpBody?.visible === true,
+      clipPlaneCount: fpBody?.userData.firstPersonClipPlaneCount || 0,
+      armTrianglesRemoved: fpBody?.userData.firstPersonArmTrianglesRemoved || 0,
+      anchorError: fpBody && player
+        ? Math.abs(fpBody.position.y - player.pos.y - fpBodyBaseY) : Infinity,
+    };
+  },
   wake() {
     state.sleeping = false;
     ui.hideSleep();
