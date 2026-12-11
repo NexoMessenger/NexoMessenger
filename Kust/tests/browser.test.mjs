@@ -178,6 +178,43 @@ async function offlineSuite() {
     await startOffline(page, 'Тестер');
     check(true, 'игра запустилась офлайн');
 
+    const firstPerson = await waitEval(page, () => {
+      const model = window.__KUST__?.firstPersonModel?.();
+      if (!model) return null;
+      let mesh = null;
+      model.traverse(object => { if (!mesh && object.isMesh) mesh = object; });
+      const plane = mesh?.material?.clippingPlanes?.[0];
+      return {
+        appearance: model.userData.firstPersonAppearance,
+        height: model.userData.playerHeight,
+        cutHeight: model.userData.firstPersonCutHeight,
+        clipped: !!plane && plane.normal.y < -0.99 && Number.isFinite(plane.constant),
+      };
+    }, null, 15000);
+    check(firstPerson?.appearance === 'survivor' && firstPerson.height > 1.5
+      && firstPerson.clipped && firstPerson.cutHeight < firstPerson.height,
+      `от первого лица используется новая модель Survivor, верх скрыт плоскостью отсечения (${JSON.stringify(firstPerson)})`);
+    const hqmNodes = await page.evaluate(() => window.__KUST__.findOre('hqm'));
+    check(hqmNodes.length >= 4, `на острове сгенерированы глыбы МВК (${hqmNodes.length})`);
+    await page.evaluate(() => { window.__KUST__.player().pitch = -1.2; });
+    await sleep(120);
+    const firstPersonView = await page.evaluate(() => {
+      const model = window.__KUST__.firstPersonModel();
+      let mesh = null;
+      model?.traverse(object => { if (!mesh && object.isMesh) mesh = object; });
+      const plane = mesh?.material?.clippingPlanes?.[0];
+      const feetY = window.__KUST__.state.pos?.[1];
+      return {
+        visible: model?.visible === true,
+        cutAtHeight: !!plane && plane.normal.y < -0.99
+          && Math.abs(plane.constant - feetY - model.userData.firstPersonCutHeight) < 0.02,
+      };
+    });
+    check(firstPersonView.visible, 'новая модель тела показывается при взгляде вниз');
+    check(firstPersonView.cutAtHeight, 'плоскость отсекает верх модели, оставляя нижнюю часть');
+    await page.evaluate(() => { window.__KUST__.player().pitch = -0.05; });
+    await sleep(120);
+
     const starter = await page.evaluate(() => window.__KUST__.state.inv);
     check(invCount({ inv: starter }, 'rock') === 1 && invCount({ inv: starter }, 'torch') === 1, 'в первом инвентаре есть один камень и один факел');
     const torchSlot = starter.findIndex(s => s && s.id === 'torch');

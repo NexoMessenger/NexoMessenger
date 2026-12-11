@@ -1039,6 +1039,32 @@ test('руда: серный и железный камень дают свою 
   assert.equal(g2.msg.id, 'iron_ore', 'железный камень дает железную руду');
 });
 
+test('на острове есть глыбы МВК, за удар киркой и по искре выдаётся одна единица', () => {
+  const { game, tick, sent, broadcasts } = makeGame();
+  game.addPlayer('p1', 'Шахтёр');
+  const player = game.players.get('p1');
+  const hqmNodes = game.props.rocks.filter(rock => rock.ore === 'hqm');
+  assert.ok(hqmNodes.length >= 4, `на карте есть несколько глыб МВК (найдено ${hqmNodes.length})`);
+
+  const hqm = hqmNodes[0];
+  player.inv[0] = { id: 'pickaxe', count: 1 };
+  player.selSlot = 0;
+  player.pos = [hqm.x + 1, hqm.y, hqm.z + 1];
+  game.handle('p1', { t: 'mine', id: hqm.id });
+  let gain = sent.filter(message => message.msg.t === 'gain').pop();
+  assert.equal(gain.msg.id, 'hq_metal', 'глыба МВК даёт металл высокого качества');
+  assert.equal(gain.msg.n, 1, 'кирка не увеличивает добычу МВК');
+  const mark = [...broadcasts].reverse().find(event => event.msg.t === 'node' && event.msg.id === hqm.id)?.msg.mk;
+  assert.ok(Array.isArray(mark), 'после удара на глыбе появляется искра');
+
+  tick(600);
+  game.handle('p1', { t: 'mine', id: hqm.id, pt: mark });
+  gain = sent.filter(message => message.msg.t === 'gain').pop();
+  assert.equal(gain.msg.id, 'hq_metal');
+  assert.equal(gain.msg.n, 1, 'точное попадание по искре не увеличивает фиксированную добычу МВК');
+  assert.equal(gain.msg.bonus, false);
+});
+
 test('болтовка: без патронов не стреляет, с патронами тратит патрон и бьет в60', () => {
   const { game, tick, sent, broadcasts, invOf, lastToast } = makeGame();
   game.addPlayer('p1', 'Стрелок');

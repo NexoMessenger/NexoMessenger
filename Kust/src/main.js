@@ -5,7 +5,8 @@ import { Controls } from './controls.js';
 import { World } from './world3d.js';
 import { Player } from './player.js';
 import { BuildSystem } from './buildsys.js';
-import { RemotePlayers, createPlayerModel } from './remote.js';
+import { RemotePlayers } from './remote.js';
+import { loadCharacterPreview } from './character-models.js';
 import { UI } from './ui.js';
 import { LocalDriver, NetDriver } from './drivers.js';
 import { Sounds } from './sounds.js';
@@ -51,6 +52,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
+renderer.localClippingEnabled = true;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(74, 1, 0.1, 700);
@@ -59,18 +61,49 @@ scene.add(camera); // камера в сцене — чтобы в ней рен
 const sounds = new Sounds();
 const vm = new ViewModel(camera);
 
-// Тело от первого лица использует те же штаны и ботинки, что и сетевой аватар.
-// Оставляем только ноги: торс/плечи слишком близко к камере и закрывают обзор.
-const fpBody = (() => {
-  const rig = createPlayerModel('local-player');
-  const parts = rig.userData.parts;
-  for (const child of parts.rig.children) child.visible = false;
-  parts.legL.visible = true;
-  parts.legR.visible = true;
-  rig.visible = false;
-  scene.add(rig);
-  return rig;
-})();
+// В первом лице показываем ноги из нового лёгкого GLB-персонажа, а не старый
+// процедурный манекен. Верх тела срезан clipping plane, чтобы не закрывать камеру.
+const FP_BODY_CUT_HEIGHT = 0.94;
+// Three.js сохраняет положительную сторону: нормаль вниз оставляет ноги под срезом.
+const fpBodyClipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+let fpBody = null;
+let fpBodyBaseY = 0;
+let fpBodyLoad = null;
+
+function ensureFirstPersonBody() {
+  if (fpBody) return Promise.resolve(fpBody);
+  if (fpBodyLoad) return fpBodyLoad;
+  fpBodyLoad = loadCharacterPreview('survivor').then(({ model }) => {
+    model.name = 'first-person-survivor';
+    model.userData.firstPersonAppearance = 'survivor';
+    model.userData.firstPersonCutHeight = FP_BODY_CUT_HEIGHT;
+    model.traverse((object) => {
+      if (!object.isMesh || !object.material) return;
+      const clipMaterial = (material) => {
+        const clipped = material.clone();
+        clipped.clippingPlanes = [fpBodyClipPlane];
+        clipped.clipIntersection = false;
+        clipped.needsUpdate = true;
+        return clipped;
+      };
+      object.material = Array.isArray(object.material)
+        ? object.material.map(clipMaterial)
+        : clipMaterial(object.material);
+      object.castShadow = false;
+      object.userData.firstPersonCharacterMesh = true;
+    });
+    fpBodyBaseY = model.position.y;
+    model.visible = false;
+    scene.add(model);
+    fpBody = model;
+    return model;
+  }).catch((error) => {
+    fpBodyLoad = null;
+    console.warn('Не удалось загрузить новую модель от первого лица', error);
+    return null;
+  });
+  return fpBodyLoad;
+}
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -476,6 +509,7 @@ function attachDriver(drv) {
   }
   buildsys.exit();
   state.playing = true;
+  void ensureFirstPersonBody();
   if (drv.kind === 'net') ui.setStatus('подключение...', false);
   else {
     ui.setStatus('офлайн · сохранение на устройстве', false);
@@ -839,7 +873,9 @@ function mapBaseCanvas() {
     g.fillRect(toPx(t.x) - 1.5, toPx(t.z) - 1.5, 3, 3);
   }
   for (const r of props.rocks) {
-    g.fillStyle = r.ore === 'sulfur' ? '#f0d45a' : r.ore === 'iron' ? '#cc7a44' : 'rgba(128,128,124,0.9)';
+    g.fillStyle = r.ore === 'sulfur' ? '#f0d45a'
+      : r.ore === 'iron' ? '#cc7a44'
+        : r.ore === 'hqm' ? '#d9f1fa' : 'rgba(128,128,124,0.9)';
     g.fillRect(toPx(r.x) - 1.5, toPx(r.z) - 1.5, 3, 3);
   }
   for (const b of (props.bushes || [])) {
@@ -1205,15 +1241,18 @@ function loop() {
     world.setSunTarget(player.pos);
     vm.group.visible = !ui.isInvOpen();
     vm.update(dt, performance.now() / 1000);
-    // тело: показываем при взгляде вниз, скрыто в инвентаре/сон/смерть
-    fpBody.visible = player.pitch < -0.42 && !ui.isInvOpen() && !state.sleeping && !state.dead && !state.downed;
-    if (fpBody.visible) {
-      // Корень рига стоит на ногах игрока, а не на высоте глаз — ступни не плавают.
-      fpBody.position.copy(player.pos);
-      fpBody.rotation.set(0, player.yaw, 0);
+    // Новая модель: показываем нижнюю часть при взгляде вниз, скрываем
+    // в инвентаре/во сне/после смерти. Корень находится на уровне ног.
+    if (fpBody) {
+      fpBody.visible = player.pitch < -0.42 && !ui.isInvOpen() && !state.sleeping && !state.dead && !state.downed;
+      if (fpBody.visible) {
+        fpBody.position.set(player.pos.x, player.pos.y + fpBodyBaseY, player.pos.z);
+        fpBody.rotation.set(0, player.yaw, 0);
+        fpBodyClipPlane.constant = player.pos.y + FP_BODY_CUT_HEIGHT;
+      }
     }
   } else {
-    fpBody.visible = false;
+    if (fpBody) fpBody.visible = false;
     // меню: медленный облёт острова
     state.menuAngle += dt * 0.06;
     const r = 95;
@@ -1290,6 +1329,7 @@ window.__KUST__ = {
   game() { return state.driver && state.driver.kind === 'local' ? state.driver.game : null; },
   remotePlayers() { return remote; },
   avatarPreviewAppearance() { return ui.avatarAppearance; },
+  firstPersonModel() { return fpBody; },
   wake() {
     state.sleeping = false;
     ui.hideSleep();
