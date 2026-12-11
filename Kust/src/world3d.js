@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
-import { SEED, heightAt, slopeAt, generateProps, ISLAND_RADIUS, mulberry32 } from '../shared/worldgen.js';
+import { SEED, heightAt, landscapeAt, slopeAt, generateProps, ISLAND_RADIUS, mulberry32, BIOMES, biomeAt } from '../shared/worldgen.js';
 import {
   CELL, FOUNDATION_TOP, FOUNDATION_THICKNESS, FLOOR_THICKNESS, ROOF_PITCH, ROOF_PANEL_RISE, ROOF_PANEL_THICKNESS,
   WALL_H, HALF_WALL_H, LOW_WALL_H, WALL_T, BOX_W, BOX_H, BOX_D,
@@ -398,17 +398,24 @@ export class World {
     this.markGroup = new THREE.Group(); // метки + трассеры (не попадают под прицел)
     this.tracers = [];              // линии выстрелов лука
     this._t = 0;
+    this._circleCache = null;
     this.raycastables = [];
     this.buildGroup = new THREE.Group();
     this.propGroup = new THREE.Group();
+    this.featureGroup = new THREE.Group();
+    this.riverGroup = new THREE.Group();
+    this.stationGroup = new THREE.Group();
 
     this._sky();
     this._lights();
     this._terrain();
     this._water();
+    this._features();
     this._props();
+    this._gasStation();
 
-    scene.add(this.buildGroup, this.propGroup, this.markGroup);
+    scene.add(this.buildGroup, this.propGroup, this.markGroup,
+      this.featureGroup, this.riverGroup, this.stationGroup);
     this._sunTarget = new THREE.Vector3(0, 0, 0);
   }
 
@@ -438,7 +445,9 @@ export class World {
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
-    this.scene.add(new THREE.Mesh(geo, mat));
+    this.skyDome = new THREE.Mesh(geo, mat);
+    this.skyDome.frustumCulled = false;
+    this.scene.add(this.skyDome);
     this.scene.fog = new THREE.Fog(0xdcecf8, 130, 400); // лёгкая дымка на дальности — глубина кадра
 
     // облака — большие мягкие «ватные» пятна на canvas-текстуре
@@ -495,29 +504,43 @@ export class World {
     this._sunTarget.copy(v);
     this.sun.target.position.copy(v);
     this.sun.position.set(v.x + 80, v.y + 110, v.z + 40);
+    // Небо и облака остаются вокруг игрока по всей ширине острова,
+    // иначе камера покидает прежнюю небольшую sky-сферу у дальних берегов.
+    if (this.skyDome) this.skyDome.position.copy(v);
+    if (this.clouds) {
+      this.clouds.position.x = v.x;
+      this.clouds.position.z = v.z;
+    }
   }
 
   // ---------- рельеф ----------
   _terrain() {
-    const SIZE = 340, SEG = 144;
+    const SIZE = ISLAND_RADIUS * 2.16, SEG = 320;
     const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
-    const cSand = new THREE.Color(0xe8d79b);     // пляж
-    const cSeabed = new THREE.Color(0xc9bd8a);   // дно у берега
-    const cGrass = new THREE.Color(0x56993f);    // сочная трава (ярче — «как в Pinzone»)
-    const cGrass2 = new THREE.Color(0x417f35);
-    const cDirt = new THREE.Color(0x8a7a52);     // тропинки/песчаник
-    const cRock = new THREE.Color(0x8d8d88);
-    const cSnow = new THREE.Color(0xf3f6f8);     // снежная шапка горы
-    const tmp = new THREE.Color();
-    // плавный переход (без резких линий-контуров)
+    const cSand = new THREE.Color(0xe8d59a);
+    const cSeabed = new THREE.Color(0x87999a);
+    const cPlains = new THREE.Color(0x76ad58);
+    const cSnowField = new THREE.Color(0xdce8e6);
+    const cSteppe = new THREE.Color(0xc7a34f);
+    const cJungle = new THREE.Color(0x365f3c);
+    const cPlainsDark = new THREE.Color(0x4e853e);
+    const cSnow = new THREE.Color(0xf4f7f5);
+    const cDirt = new THREE.Color(0x887956);
+    const cRock = new THREE.Color(0x777a77);
+    const biomeColors = {
+      [BIOMES.PLAINS]: cPlains,
+      [BIOMES.SNOW]: cSnowField,
+      [BIOMES.STEPPE]: cSteppe,
+      [BIOMES.JUNGLE]: cJungle,
+    };
+    const tmp = new THREE.Color(), biomeColor = new THREE.Color();
     const sstep = (a, b, x) => {
       const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
       return t * t * (3 - 2 * t);
     };
-    // нерегулярный шум для пятен — БЕЗ синусов (синусы дают видимые полосы)
     const hash2 = (ix, iz) => {
       const n = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453;
       return n - Math.floor(n);
@@ -533,38 +556,44 @@ export class World {
 
     for (let k = 0; k < pos.count; k++) {
       const x = pos.getX(k), z = pos.getZ(k);
-      const h = heightAt(x, z, this.seed);
+      const biome = landscapeAt(x, z, this.seed);
+      const h = biome.height;
       pos.setY(k, h);
       const e = 1.2;
       const slope = Math.max(
         Math.abs(heightAt(x + e, z, this.seed) - heightAt(x - e, z, this.seed)),
         Math.abs(heightAt(x, z + e, this.seed) - heightAt(x, z - e, this.seed))
       ) / (2 * e);
+      const first = biomeColors[biome.primary] || cPlains;
+      const second = biomeColors[biome.secondary] || first;
+      biomeColor.copy(first).lerp(second, biome.blend);
 
-      // дно → пляж → трава: плавные градиенты, никаких резких полос
-      tmp.copy(cSeabed).lerp(cSand, sstep(-1.5, -0.3, h));
-      tmp.lerp(cGrass, sstep(0.4, 1.9, h));
-      // трава двух оттенков нерегулярными пятнами
-      const g = vnoise(x * 0.055, z * 0.055);
-      tmp.lerp(cGrass2, g * 0.55);
-      // мелкая пятнистость (перемежается по вершинам — мягкая структура, без полос)
-      const fine = vnoise(x * 0.34 + 5.1, z * 0.34 - 3.3);
-      tmp.lerp(cGrass2, fine * 0.3);
-      tmp.offsetHSL(0, 0, (fine - 0.5) * 0.06);
-      // редкие пятна земли/песчаника — шумом, не синусоидой
-      const n = vnoise(x * 0.03 + 17.3, z * 0.03 - 9.1);
-      if (n > 0.64) tmp.lerp(cDirt, Math.min(1, (n - 0.64) * 2.2));
-      // крутые склоны — камень (плавно)
-      tmp.lerp(cRock, sstep(0.6, 1.0, slope));
-      // верхушки холмов — камень (плавно, вместо порога h=14)
-      tmp.lerp(cRock, sstep(9.0, 10.8, h));
-      // снежная шапка (плавно)
-      tmp.lerp(cSnow, sstep(10.6, 12.4, h));
+      // Морское дно → мягкий берег → цветной грунт выбранного биома.
+      tmp.copy(cSeabed).lerp(cSand, sstep(-1.6, 0.75, h));
+      tmp.lerp(biomeColor, sstep(0.35, 1.75, h));
+      const broad = vnoise(x * 0.018, z * 0.018);
+      const fine = vnoise(x * 0.11 + 5.1, z * 0.11 - 3.3);
+      if (biome.primary === BIOMES.PLAINS || biome.primary === BIOMES.JUNGLE) {
+        tmp.lerp(cPlainsDark, broad * 0.17 + fine * 0.10);
+      } else {
+        tmp.offsetHSL(0, 0, (fine - 0.5) * 0.035);
+      }
+      const dirt = vnoise(x * 0.027 + 17.3, z * 0.027 - 9.1);
+      if (dirt > 0.7 && h > 1.5 && biome.primary !== BIOMES.SNOW) {
+        tmp.lerp(cDirt, Math.min(0.4, (dirt - 0.7) * 1.5));
+      }
+      tmp.lerp(cRock, sstep(0.9, 1.35, slope));
+      if (biome.primary === BIOMES.SNOW) {
+        tmp.lerp(cRock, sstep(22, 32, h) * 0.55);
+        tmp.lerp(cSnow, sstep(34, 46, h));
+      } else {
+        tmp.lerp(cRock, sstep(15, 22, h));
+      }
+      tmp.offsetHSL(0, 0, (fine - 0.5) * 0.045);
       colors[k * 3] = tmp.r; colors[k * 3 + 1] = tmp.g; colors[k * 3 + 2] = tmp.b;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
-    // гладкое затенение: без flatShading у земли нет «гранных полос»
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
     this.terrain = new THREE.Mesh(geo, mat);
     this.terrain.receiveShadow = true;
@@ -575,15 +604,185 @@ export class World {
 
   // ---------- вода ----------
   _water() {
-    const geo = new THREE.PlaneGeometry(760, 760, 1, 1);
+    const geo = new THREE.PlaneGeometry(ISLAND_RADIUS * 3.4, ISLAND_RADIUS * 3.4, 1, 1);
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x2f8fd0, transparent: true, opacity: 0.76,
-      roughness: 0.08, metalness: 0.3,
+      color: 0x2f8fd0, transparent: true, opacity: 0.78,
+      roughness: 0.11, metalness: 0.22,
     });
     this.water = new THREE.Mesh(geo, mat);
     this.water.position.y = 0;
     this.scene.add(this.water);
+  }
+
+  // ---------- дороги и реки ----------
+  _features() {
+    const roadMaterial = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.97, side: THREE.DoubleSide,
+    });
+    const roadOffsets = road => {
+      const edge = Math.max(road.width * 0.55, road.shoulder * 0.82);
+      const core = road.width * 0.5;
+      return [-edge, -core, -core * 0.38, 0, core * 0.38, core, edge];
+    };
+    const roadColors = [0x687259, 0x756d59, 0x8a7c60, 0x928369, 0x8a7c60, 0x756d59, 0x687259]
+      .map(color => new THREE.Color(color));
+    for (const road of (this.props.roads || [])) {
+      // Дороги заканчиваются у настоящей береговой линии, не уходя в океан.
+      const routes = [];
+      let route = [];
+      for (const point of road.points) {
+        if (heightAt(point.x, point.z, this.seed) > 0.18) route.push(point);
+        else if (route.length > 1) { routes.push(route); route = []; }
+        else route = [];
+      }
+      if (route.length > 1) routes.push(route);
+      for (const points of routes) {
+        if (points.length < 2) continue;
+        const offsets = roadOffsets(road), row = offsets.length;
+        const vertices = new Float32Array(points.length * row * 3);
+        const colors = new Float32Array(points.length * row * 3);
+        const indices = [];
+        for (let i = 0; i < points.length; i++) {
+          const before = points[Math.max(0, i - 1)], after = points[Math.min(points.length - 1, i + 1)];
+          const dx = after.x - before.x, dz = after.z - before.z;
+          const length = Math.hypot(dx, dz) || 1;
+          const nx = -dz / length, nz = dx / length;
+          for (let j = 0; j < row; j++) {
+            const x = points[i].x + nx * offsets[j], z = points[i].z + nz * offsets[j];
+            const at = (i * row + j) * 3;
+            vertices[at] = x;
+            vertices[at + 1] = heightAt(x, z, this.seed) + 0.075;
+            vertices[at + 2] = z;
+            const col = roadColors[j];
+            colors[at] = col.r; colors[at + 1] = col.g; colors[at + 2] = col.b;
+            if (i < points.length - 1 && j < row - 1) {
+              const a = i * row + j, b = (i + 1) * row + j;
+              indices.push(a, b, a + 1, b, b + 1, a + 1);
+            }
+          }
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geometry.setIndex(indices);
+        geometry.computeVertexNormals();
+        const mesh = new THREE.Mesh(geometry, roadMaterial);
+        mesh.receiveShadow = true;
+        this.featureGroup.add(mesh);
+      }
+    }
+
+    const riverMaterial = new THREE.MeshStandardMaterial({
+      color: 0xffffff, vertexColors: true, roughness: 0.22, metalness: 0.08,
+      transparent: true, opacity: 0.91, side: THREE.DoubleSide,
+    });
+    const riverColors = [new THREE.Color(0x397f8f), new THREE.Color(0x3f97ae), new THREE.Color(0x57a9b7),
+      new THREE.Color(0x63b5bd), new THREE.Color(0x57a9b7), new THREE.Color(0x3f97ae), new THREE.Color(0x397f8f)];
+    for (const river of (this.props.rivers || [])) {
+      const points = river.points || [];
+      if (points.length < 2) continue;
+      const width = river.width || 8;
+      const offsets = [-width * 0.96, -width * 0.72, -width * 0.32, 0, width * 0.32, width * 0.72, width * 0.96];
+      const row = offsets.length;
+      const vertices = new Float32Array(points.length * row * 3);
+      const colors = new Float32Array(points.length * row * 3);
+      const indices = [];
+      for (let i = 0; i < points.length; i++) {
+        const before = points[Math.max(0, i - 1)], after = points[Math.min(points.length - 1, i + 1)];
+        const dx = after.x - before.x, dz = after.z - before.z;
+        const length = Math.hypot(dx, dz) || 1;
+        const nx = -dz / length, nz = dx / length;
+        for (let j = 0; j < row; j++) {
+          const at = (i * row + j) * 3;
+          vertices[at] = points[i].x + nx * offsets[j];
+          vertices[at + 1] = 0;
+          vertices[at + 2] = points[i].z + nz * offsets[j];
+          const col = riverColors[j];
+          colors[at] = col.r; colors[at + 1] = col.g; colors[at + 2] = col.b;
+          if (i < points.length - 1 && j < row - 1) {
+            const a = i * row + j, b = (i + 1) * row + j;
+            indices.push(a, b, a + 1, b, b + 1, a + 1);
+          }
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      const mesh = new THREE.Mesh(geometry, riverMaterial);
+      mesh.receiveShadow = false;
+      this.riverGroup.add(mesh);
+    }
+  }
+
+  // ---------- одна придорожная заправка ----------
+  _gasStation() {
+    const site = this.props.gasStation;
+    if (!site) return;
+    const group = new THREE.Group();
+    const material = (color, roughness = 0.78, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    const concrete = material(0x777b72, 0.94);
+    const wall = material(0xe1ddc9, 0.88);
+    const roof = material(0x293d3b, 0.72);
+    const trim = material(0xc76b3f, 0.68);
+    const glass = new THREE.MeshStandardMaterial({ color: 0x78aeb5, roughness: 0.24, metalness: 0.2 });
+    const metal = material(0x59615e, 0.42, 0.55);
+    const pumpBody = material(0xd7d9cb, 0.56, 0.12);
+    const pumpRed = material(0xb84e34, 0.53, 0.15);
+    const dark = material(0x222b2b, 0.42, 0.3);
+    const addBox = (w, h, d, mat, x, y, z, parent = group) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    };
+
+    // Гравийно-бетонный двор и маленькое сервисное здание.
+    addBox(36, 0.18, 28, concrete, 0, 0.04, 0);
+    addBox(15, 4.1, 10, wall, -7, 2.18, 3);
+    addBox(15.8, 0.42, 10.8, roof, -7, 4.38, 3);
+    addBox(15.8, 0.25, 0.22, trim, -7, 3.22, -2.12);
+    addBox(4.8, 2.05, 0.12, glass, -8.3, 2.35, -2.08);
+    addBox(3.2, 2.05, 0.12, glass, -2.7, 2.35, -2.08);
+    addBox(1.2, 2.35, 0.18, trim, -7, 1.26, 8.08);
+    addBox(14.8, 0.18, 0.12, metal, -7, 3.35, -2.15);
+    // Низкий козырёк с красно-оранжевой окантовкой и четырьмя стойками.
+    for (const x of [-6.5, 6.5]) for (const z of [-5.4, 5.4]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 4.0, 8), metal);
+      post.position.set(x, 2.08, z); post.castShadow = true; group.add(post);
+    }
+    addBox(17.2, 0.38, 14.8, wall, 0, 4.25, 0);
+    addBox(17.5, 0.2, 15.1, trim, 0, 4.03, 0);
+    addBox(17.1, 0.22, 14.7, roof, 0, 4.55, 0);
+    // Три помпы: дисплеи, цветные верхние панели и шланги.
+    for (const x of [-4.4, 0, 4.4]) {
+      addBox(0.95, 1.75, 0.92, pumpBody, x, 1.12, 0.5);
+      addBox(0.98, 0.42, 0.95, pumpRed, x, 1.92, 0.5);
+      addBox(0.58, 0.34, 0.06, dark, x, 1.5, 0.01);
+      addBox(0.22, 0.28, 0.07, material(0x77a36e, 0.36, 0.1), x, 1.49, -0.03);
+      const hoseCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x + 0.46, 1.78, 0.54), new THREE.Vector3(x + 0.78, 1.65, 0.53),
+        new THREE.Vector3(x + 0.82, 0.65, 0.52), new THREE.Vector3(x + 0.58, 0.48, 0.5),
+      ]);
+      const hose = new THREE.Mesh(new THREE.TubeGeometry(hoseCurve, 8, 0.045, 5, false), dark);
+      hose.castShadow = true; group.add(hose);
+      const nozzle = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.3, 0.13), metal);
+      nozzle.position.set(x + 0.56, 0.72, 0.48); nozzle.rotation.z = -0.2; group.add(nozzle);
+    }
+    // Дорожная разметка и невысокий фирменный знак.
+    for (const x of [-13, 13]) addBox(0.18, 0.035, 18, material(0xd6c79c, 0.9), x, 0.145, 0);
+    addBox(0.22, 3.2, 0.22, metal, 10.5, 1.62, -7.8);
+    addBox(3.8, 1.3, 0.24, trim, 10.5, 3.55, -7.8);
+    addBox(3.4, 0.72, 0.28, wall, 10.5, 3.55, -7.63);
+    addBox(0.24, 4.2, 0.24, trim, -15.8, 2.1, -6.8);
+    addBox(2.8, 0.9, 0.22, wall, -15.8, 4.15, -6.8);
+
+    group.position.set(site.x, site.y, site.z);
+    group.rotation.y = site.rot || 0;
+    this.stationGroup.add(group);
   }
 
   // ---------- деревья и камни (instancied) ----------
@@ -631,7 +830,72 @@ export class World {
       new THREE.IcosahedronGeometry(0.8, 0).translate(-0.7, 3.5, -0.3),
       new THREE.IcosahedronGeometry(0.7, 0).translate(0.1, 4.2, -0.5),
     ]);
-    // камни — кластеры из2-3 глыб
+
+    // Снежные шапки на отдельных ярусах еловой кроны.
+    const snowCapGeo = mergeGeometries([
+      new THREE.IcosahedronGeometry(0.39, 0).scale(1.35, 0.34, 0.7).translate(0.72, 1.92, 0.5),
+      new THREE.IcosahedronGeometry(0.39, 0).scale(1.35, 0.34, 0.7).translate(-0.68, 1.96, -0.45),
+      new THREE.IcosahedronGeometry(0.33, 0).scale(1.35, 0.32, 0.7).translate(0.53, 3.0, -0.48),
+      new THREE.IcosahedronGeometry(0.33, 0).scale(1.35, 0.32, 0.7).translate(-0.5, 3.04, 0.42),
+      new THREE.IcosahedronGeometry(0.25, 0).scale(1.35, 0.32, 0.7).translate(0.34, 4.06, 0.25),
+      new THREE.IcosahedronGeometry(0.25, 0).scale(1.35, 0.32, 0.7).translate(-0.33, 4.08, -0.22),
+    ]);
+
+    // Стройные пальмы с кольчатым стволом и веерными листьями.
+    const palmTrunkParts = [new THREE.CylinderGeometry(0.13, 0.24, 3.95, 8).translate(0, 1.975, 0)];
+    for (let y = 0.42; y < 3.75; y += 0.42) {
+      const radius = 0.23 - y * 0.018;
+      palmTrunkParts.push(new THREE.TorusGeometry(radius, 0.035, 4, 8).rotateX(Math.PI / 2).translate(0, y, 0));
+    }
+    const palmTrunk = mergeGeometries(palmTrunkParts);
+    const palmPositions = [], palmIndices = [];
+    const fronds = 8, frondSteps = 8;
+    for (let frond = 0; frond < fronds; frond++) {
+      const angle = frond / fronds * Math.PI * 2 + 0.18;
+      const dx = Math.cos(angle), dz = Math.sin(angle), sx = -dz, sz = dx;
+      const base = palmPositions.length / 3;
+      for (let step = 0; step <= frondSteps; step++) {
+        const t = step / frondSteps;
+        const distance = 2.9 * t;
+        const centerY = 4.0 - 1.12 * t + 0.25 * Math.sin(Math.PI * t);
+        const width = 0.29 * Math.sin(Math.PI * t) * (1 - 0.25 * t);
+        const cx = dx * distance, cz = dz * distance;
+        palmPositions.push(cx - sx * width, centerY, cz - sz * width);
+        palmPositions.push(cx + sx * width, centerY, cz + sz * width);
+        if (step < frondSteps) {
+          const a = base + step * 2;
+          palmIndices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+        }
+      }
+    }
+    const palmLeaf = new THREE.BufferGeometry();
+    palmLeaf.setAttribute('position', new THREE.Float32BufferAttribute(palmPositions, 3));
+    palmLeaf.setIndex(palmIndices);
+    palmLeaf.computeVertexNormals();
+
+    // Крупные тропические кроны и несколько длинных лиан.
+    const jungleTrunk = new THREE.CylinderGeometry(0.18, 0.34, 4.0, 8).translate(0, 2.0, 0);
+    const jungleLeaf = mergeGeometries([
+      new THREE.IcosahedronGeometry(1.45, 0).scale(1.15, 0.82, 1).translate(0, 4.15, 0),
+      new THREE.IcosahedronGeometry(1.03, 0).scale(1, 0.82, 1).translate(0.93, 4.62, 0.42),
+      new THREE.IcosahedronGeometry(0.98, 0).scale(1, 0.88, 1).translate(-0.92, 4.56, -0.35),
+      new THREE.IcosahedronGeometry(0.82, 0).translate(0.22, 5.17, -0.52),
+    ]);
+    const vineParts = [];
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * Math.PI * 2 + 0.4;
+      const x = Math.cos(a), z = Math.sin(a);
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x * 0.75, 4.9, z * 0.75),
+        new THREE.Vector3(x * 1.25 + z * 0.12, 3.65, z * 1.25 - x * 0.12),
+        new THREE.Vector3(x * 1.05 - z * 0.22, 2.05, z * 1.05 + x * 0.22),
+        new THREE.Vector3(x * 1.38, 0.25, z * 1.38),
+      ]);
+      vineParts.push(new THREE.TubeGeometry(curve, 8, 0.035, 5, false));
+    }
+    const jungleVines = mergeGeometries(vineParts);
+
+    // Камни — кластеры из 2–3 глыб.
     const rockGeo0 = mergeGeometries([
       new THREE.DodecahedronGeometry(1, 0).scale(1, 0.72, 1),
       new THREE.DodecahedronGeometry(0.55, 0).scale(1, 0.7, 1).translate(0.7, 0.1, 0.45),
@@ -658,14 +922,28 @@ export class World {
 
     const pines = trees.filter(t => t.kind === 0);
     const leafs = trees.filter(t => t.kind === 1);
+    const snowPines = trees.filter(t => t.kind === 2);
+    const palms = trees.filter(t => t.kind === 3);
+    const jungleTrees = trees.filter(t => t.kind === 4);
     const r0 = rocks.filter(r => r.kind === 0);
     const r1 = rocks.filter(r => r.kind === 1);
     const bushes = this.props.bushes || [];
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, flatShading: true });
+    const palmMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, side: THREE.DoubleSide, flatShading: true });
+    const vineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
 
     this.imPineT = mk(pineTrunk, trunkMat, pines, (it, i, c) => c.setHSL(0.07, 0.5, 0.30 + (i % 5) * 0.02));
     this.imPineL = mk(pineLeaf, leafMat, pines, (it, i, c) => c.setHSL(0.33, 0.5, 0.26 + (i % 7) * 0.022));
     this.imLeafT = mk(leafTrunk, trunkMat, leafs, (it, i, c) => c.setHSL(0.06, 0.42, 0.34 + (i % 5) * 0.018));
     this.imLeafL = mk(leafBlob, leafMat, leafs, (it, i, c) => c.setHSL(0.28, 0.5, 0.32 + (i % 6) * 0.025));
+    this.imSnowT = mk(pineTrunk, trunkMat, snowPines, (it, i, c) => c.setHSL(0.07, 0.32, 0.25 + (i % 4) * 0.018));
+    this.imSnowL = mk(pineLeaf, leafMat, snowPines, (it, i, c) => c.setHSL(0.39, 0.26, 0.25 + (i % 5) * 0.02));
+    this.imSnowCaps = mk(snowCapGeo, snowMat, snowPines, (it, i, c) => c.setHSL(0.46, 0.14, 0.76 + (i % 3) * 0.035));
+    this.imPalmT = mk(palmTrunk, trunkMat, palms, (it, i, c) => c.setHSL(0.09, 0.47, 0.36 + (i % 5) * 0.025));
+    this.imPalmL = mk(palmLeaf, palmMat, palms, (it, i, c) => c.setHSL(0.27 + (i % 4) * 0.012, 0.58, 0.34 + (i % 5) * 0.025));
+    this.imJungleT = mk(jungleTrunk, trunkMat, jungleTrees, (it, i, c) => c.setHSL(0.07, 0.47, 0.27 + (i % 5) * 0.025));
+    this.imJungleL = mk(jungleLeaf, leafMat, jungleTrees, (it, i, c) => c.setHSL(0.30, 0.61, 0.24 + (i % 6) * 0.022));
+    this.imJungleVines = mk(jungleVines, vineMat, jungleTrees, (it, i, c) => c.setHSL(0.31, 0.48, 0.17 + (i % 4) * 0.02));
     // Рудные глыбы отличаются породой: сера — жёлтая, железо — ржавое,
     // МВК — холодная светлая сталь.
     const rockColor = (it, i, c) => {
@@ -695,6 +973,11 @@ export class World {
     this.propMeshes = [
       { mesh: this.imPineT, items: pines }, { mesh: this.imPineL, items: pines },
       { mesh: this.imLeafT, items: leafs }, { mesh: this.imLeafL, items: leafs },
+      { mesh: this.imSnowT, items: snowPines }, { mesh: this.imSnowL, items: snowPines },
+      { mesh: this.imSnowCaps, items: snowPines },
+      { mesh: this.imPalmT, items: palms }, { mesh: this.imPalmL, items: palms },
+      { mesh: this.imJungleT, items: jungleTrees }, { mesh: this.imJungleL, items: jungleTrees },
+      { mesh: this.imJungleVines, items: jungleTrees },
       { mesh: this.imRock0, items: r0 }, { mesh: this.imRock1, items: r1 },
       { mesh: this.imBush, items: bushes },
     ];
@@ -728,7 +1011,7 @@ export class World {
       const h = heightAt(x, z, this.seed);
       if (h < 0.7 || h > 10.5) return null;
       if (slopeAt(x, z, this.seed) > 0.55) return null; // не лезем на скалы
-      return h;
+      return { height: h, biome: biomeAt(x, z, this.seed) };
     };
     // равномерно по острову
     for (let k = 0; k < 30000 && blades.length < 3200; k++) {
@@ -736,8 +1019,8 @@ export class World {
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       const h = okSpot(x, z);
       if (h === null) continue;
-      blades.push([x, h, z, rand() * Math.PI * 2, 0.55 + rand() * 0.6, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.3]);
-      if (pebbles.length < 90 && rand() < 0.05) pebbles.push([x, h, z, rand() * Math.PI, 0.5 + rand() * 0.8]);
+      blades.push([x, h.height, z, rand() * Math.PI * 2, 0.55 + rand() * 0.6, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.3, h.biome]);
+      if (pebbles.length < 90 && rand() < 0.05) pebbles.push([x, h.height, z, rand() * Math.PI, 0.5 + rand() * 0.8]);
     }
     // плотный травяной покров вокруг спавна — стартовая зона выглядит «живой»
     const sp = this.props.spawn;
@@ -748,7 +1031,7 @@ export class World {
       if (Math.hypot(x, z) > ISLAND_RADIUS * 0.94) continue;
       const h = okSpot(x, z);
       if (h === null) continue;
-      blades.push([x, h, z, rand() * Math.PI * 2, 0.55 + rand() * 0.65, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.3]);
+      blades.push([x, h.height, z, rand() * Math.PI * 2, 0.55 + rand() * 0.65, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.3, h.biome]);
       dense++;
     }
     // «карточки» травы — крест-накрест с текстурой прорисованных травинок:
@@ -761,7 +1044,7 @@ export class World {
         if (!spot) continue;
         const h = okSpot(spot[0], spot[1]);
         if (h === null) continue;
-        cards.push([spot[0], h, spot[1], rand() * Math.PI * 2, 0.62 + rand() * 0.55, 0, 0]);
+        cards.push([spot[0], h.height, spot[1], rand() * Math.PI * 2, 0.62 + rand() * 0.55, 0, 0, h.biome]);
         made++;
       }
     };
@@ -812,11 +1095,17 @@ export class World {
       parts.push(p);
     }
     const tuftGeo = mergeGeometries(parts);
+    const groundTint = (it, i, c) => {
+      if (it[7] === BIOMES.SNOW) return c.setHSL(0.42, 0.12, 0.68 + (i % 4) * 0.025);
+      if (it[7] === BIOMES.STEPPE) return c.setHSL(0.13, 0.54, 0.52 + (i % 5) * 0.025);
+      if (it[7] === BIOMES.JUNGLE) return c.setHSL(0.29, 0.6, 0.29 + (i % 6) * 0.022);
+      return c.setHSL(0.25 + ((i * 17) % 10) * 0.009, 0.52 + ((i * 7) % 6) * 0.04, 0.32 + ((i * 13) % 8) * 0.03);
+    };
     mkStatic(
       tuftGeo,
       new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, side: THREE.DoubleSide, vertexColors: true }),
       blades,
-      (it, i, c) => c.setHSL(0.24 + ((i * 17) % 10) * 0.011, 0.52 + ((i * 7) % 6) * 0.04, 0.32 + ((i * 13) % 8) * 0.03),
+      groundTint,
       true
     );
     // текстура карточки: травинки, нарисованные на canvas (своя отрисовка)
@@ -857,8 +1146,12 @@ export class World {
     q2.rotateY(Math.PI / 2);
     const cardGeo = mergeGeometries([q1, q2]);
     // почти белый тон — цвет даёт сама текстура (без двойного затемнения)
-    mkStatic(cardGeo, cardMat, cards,
-      (it, i, c) => c.setHSL(0.26, 0.08, 1.0 + ((i * 7) % 3) * 0.03), true);
+    mkStatic(cardGeo, cardMat, cards, (it, i, c) => {
+      if (it[7] === BIOMES.SNOW) return c.setHSL(0.43, 0.1, 0.82);
+      if (it[7] === BIOMES.STEPPE) return c.setHSL(0.13, 0.46, 0.83);
+      if (it[7] === BIOMES.JUNGLE) return c.setHSL(0.29, 0.52, 0.56);
+      return c.setHSL(0.25, 0.1, 1.0 + ((i * 7) % 3) * 0.03);
+    }, true);
 
     const pebGeo = new THREE.DodecahedronGeometry(0.12, 0);
     mkStatic(pebGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), pebbles,
@@ -961,6 +1254,7 @@ export class World {
     if (gone && !wasGone) { this.nodesGone.add(id); this.shake.delete(id); }
     if (!gone && wasGone) { this.nodesGone.delete(id); }
     if (gone !== wasGone) {
+      this._circleCache = null;
       this._refreshPropInstances(id);
       if (this.stumpIdx && this.stumpIdx.has(id)) this._refreshStump(id);
       if (this.oreBlobs && (id[0] === 'r')) this._refreshOreBlobs();
@@ -1712,16 +2006,24 @@ export class World {
 
   // ---------- коллизии ----------
   getCircles() {
+    if (this._circleCache) return this._circleCache;
     const out = [];
     if (!this.nodesGone) this.nodesGone = new Set();
     for (const it of this.props.trees) {
       if (this.nodesGone.has(it.id)) continue;
-      out.push({ x: it.x, z: it.z, r: 0.34 * it.s + 0.12 });
+      out.push({ x: it.x, z: it.z, r: 0.34 * it.s + 0.12, kind: 'tree', id: it.id });
     }
     for (const it of this.props.rocks) {
       if (this.nodesGone.has(it.id)) continue;
-      out.push({ x: it.x, z: it.z, r: 0.6 * it.s + 0.1 });
+      const heightFactor = it.kind === 0 ? 0.72 : 0.62;
+      out.push({
+        x: it.x, z: it.z, r: 0.6 * it.s + 0.1,
+        top: it.y + heightFactor * it.s,
+        topRadius: 0.44 * it.s,
+        kind: 'rock', id: it.id,
+      });
     }
+    this._circleCache = out;
     return out;
   }
 
@@ -1752,6 +2054,7 @@ export class World {
     // волна воды и дрейф облаков
     const t = performance.now() / 1000;
     this.water.position.y = Math.sin(t * 0.85) * 0.07;
+    if (this.riverGroup) this.riverGroup.position.y = this.water.position.y + 0.018;
     if (this.clouds) {
       for (const c of this.clouds.children) {
         c.position.x += dt * 1.1;

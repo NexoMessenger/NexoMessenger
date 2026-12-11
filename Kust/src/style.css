@@ -285,38 +285,61 @@ body.menu-open { touch-action: pan-y; }
 #inv-panel.with-box #craft-section { grid-column: 1 / span 2; }
 /* Карта */
 #map-panel {
-  background: rgba(13, 16, 19, 0.96);
-  border: 1px solid #2c3339;
-  border-radius: 14px;
-  padding: 14px 14px 12px;
-  width: min(88vw, 580px);
-  max-height: 92vh;
+  background: linear-gradient(155deg, rgba(19, 27, 27, 0.98), rgba(11, 16, 19, 0.98));
+  border: 1px solid rgba(185, 201, 176, 0.24);
+  border-radius: 18px;
+  padding: 18px 20px 16px;
+  width: min(94vw, calc(74vh + 48px), 820px);
+  max-height: 94vh;
   overflow-y: auto;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 22px 70px rgba(0, 0, 0, 0.62);
 }
 #map-canvas {
   display: block;
-  width: min(100%, calc(88vh - 150px));
+  width: min(100%, 74vh, 760px);
   aspect-ratio: 1;
-  border-radius: 8px;
-  background: #123;
-  margin: 8px auto 0;
-  border: 1px solid #333a41;
+  border-radius: 12px;
+  background: #16495c;
+  margin: 10px auto 0;
+  border: 1px solid rgba(209, 222, 196, 0.28);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(255,255,255,0.05);
 }
 #map-coords {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
   text-align: center;
   color: #e8edf1;
-  font-size: 15px;
-  font-weight: 600;
-  margin-top: 8px;
-  letter-spacing: 1px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-top: 11px;
+  letter-spacing: 1.5px;
 }
+.map-north-label { color: #91a59b; font-size: 10px; letter-spacing: 1px; }
 #map-legend {
-  text-align: center;
-  color: #8b969e;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 17px;
+  color: #aebbb2;
   font-size: 11px;
-  margin-top: 5px;
-  line-height: 1.5;
+  margin-top: 10px;
+  line-height: 1.45;
+}
+#map-legend > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.map-swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; box-shadow: 0 0 0 1px rgba(255,255,255,.14); }
+.map-swatch.plains { background: #70a353; }
+.map-swatch.snow { background: #dae5e3; }
+.map-swatch.steppe { background: #c5a453; }
+.map-swatch.jungle { background: #305b39; }
+.map-swatch.ocean { background: #246c91; }
+.map-swatch.route { background: linear-gradient(90deg, #b19765 0 48%, #3f97ae 52%); }
+@media (max-width: 560px) {
+  #map-panel { width: 96vw; padding: 12px 12px 10px; border-radius: 14px; }
+  #map-canvas { width: min(100%, 68vh); margin-top: 7px; }
+  #map-legend { gap: 7px 12px; font-size: 10px; }
 }
 
 .panel-title {

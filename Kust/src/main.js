@@ -13,8 +13,8 @@ import { Sounds } from './sounds.js';
 import { ViewModel } from './viewmodel.js';
 import { ITEMS } from '../shared/items.js';
 import { countItem } from '../shared/inventory.js';
-import { heightAt, ISLAND_RADIUS } from '../shared/worldgen.js';
-import { cellCenter, triangleFoundationVertices, isFoundationType, isDoorType } from '../shared/build.js';
+import { heightAt, landscapeAt, ISLAND_RADIUS, BIOMES } from '../shared/worldgen.js';
+import { isFoundationType, isDoorType } from '../shared/build.js';
 
 function reportStartupStage(stage) {
   const report = window.__KUST_SET_STARTUP_STAGE__;
@@ -1026,118 +1026,199 @@ if (wakeButton) {
 
 // ---------- карта острова ----------
 const mapState = { open: false, base: null };
+const MAP_SIZE = 640;
+const MAP_HALF = ISLAND_RADIUS * 1.17;
+const MAP_BIOME_IDS = [BIOMES.PLAINS, BIOMES.SNOW, BIOMES.STEPPE, BIOMES.JUNGLE];
+const MAP_BIOME_INDEX = Object.fromEntries(MAP_BIOME_IDS.map((id, index) => [id, index]));
+const MAP_BIOME_PALETTE = [
+  [112, 163, 83], [218, 229, 227], [197, 164, 83], [48, 91, 57],
+];
+const MAP_TREE_COLORS = {
+  [BIOMES.PLAINS]: 'rgba(43,82,43,0.82)',
+  [BIOMES.SNOW]: 'rgba(43,75,73,0.88)',
+  [BIOMES.STEPPE]: 'rgba(103,119,54,0.82)',
+  [BIOMES.JUNGLE]: 'rgba(25,64,39,0.9)',
+};
+const mapToPx = (value) => ((value + MAP_HALF) / (2 * MAP_HALF)) * MAP_SIZE;
 
 function mapBaseCanvas() {
   if (mapState.base) return mapState.base;
-  const S = 512, HALF = Math.round(ISLAND_RADIUS * 1.3); // ~180
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  const toPx = (x) => ((x + HALF) / (2 * HALF)) * S;
-  // рельеф пикселями по2 (дёшево и достаточно для мини-карты)
-  for (let py = 0; py < S; py += 2) {
-    for (let px = 0; px < S; px += 2) {
-      const x = (px / S) * 2 * HALF - HALF;
-      const z = (py / S) * 2 * HALF - HALF;
-      const h = heightAt(x, z);
-      let col;
-      if (h < -0.25) {
-        const t = Math.min(1, (h + 40) / 40);
-        col = `rgb(${Math.round(34 - t * 16)},${Math.round(110 - t * 52)},${Math.round(170 - t * 62)})`;
-      } else if (h < 1.0) col = '#e3d49b';
-      else if (h > 10.6) col = '#f3f6f8';
-      else if (h > 8.8) col = '#8d8d88';
-      else {
-        const t = Math.min(1, (h - 1) / 8);
-        col = `rgb(${Math.round(86 - t * 12)},${Math.round(153 - t * 20)},${Math.round(63 - t * 8)})`;
-      }
-      g.fillStyle = col;
-      g.fillRect(px, py, 2, 2);
+  const S = MAP_SIZE;
+  const seed = world?.seed;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = S;
+  const g = canvas.getContext('2d');
+  const heights = new Float32Array(S * S);
+  const primaryBiomes = new Uint8Array(S * S);
+  const secondaryBiomes = new Uint8Array(S * S);
+  const biomeBlends = new Uint8Array(S * S);
+  const image = g.createImageData(S, S);
+
+  // Пиксельный рельеф с отмывкой высот: океан, пляжи, четыре крупные зоны и горный снег.
+  for (let py = 0; py < S; py++) {
+    const z = ((py + 0.5) / S) * 2 * MAP_HALF - MAP_HALF;
+    for (let px = 0; px < S; px++) {
+      const x = ((px + 0.5) / S) * 2 * MAP_HALF - MAP_HALF;
+      const index = py * S + px;
+      const sample = landscapeAt(x, z, seed);
+      heights[index] = sample.height;
+      primaryBiomes[index] = MAP_BIOME_INDEX[sample.primary] || 0;
+      secondaryBiomes[index] = MAP_BIOME_INDEX[sample.secondary] || 0;
+      biomeBlends[index] = Math.round((sample.blend || 0) * 255);
     }
   }
-  // сетка каждые100 м
-  g.strokeStyle = 'rgba(255,255,255,0.10)';
-  g.lineWidth = 1;
-  for (let v = -100; v <= 100; v += 100) {
-    const p = toPx(v);
-    g.beginPath(); g.moveTo(p, 0); g.lineTo(p, S); g.stroke();
-    g.beginPath(); g.moveTo(0, p); g.lineTo(S, p); g.stroke();
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  for (let py = 0; py < S; py++) {
+    for (let px = 0; px < S; px++) {
+      const index = py * S + px;
+      const h = heights[index];
+      let r, gg, b;
+      if (h < 0.15) {
+        const t = clamp((h + 9.5) / 9.65, 0, 1);
+        r = 19 + t * 28; gg = 62 + t * 67; b = 91 + t * 63;
+      } else if (h < 1.45) {
+        const t = clamp((h - 0.15) / 1.3, 0, 1);
+        r = 192 + t * 38; gg = 173 + t * 29; b = 124 + t * 22;
+      } else {
+        const first = MAP_BIOME_PALETTE[primaryBiomes[index]] || MAP_BIOME_PALETTE[0];
+        const second = MAP_BIOME_PALETTE[secondaryBiomes[index]] || first;
+        const mix = biomeBlends[index] / 255;
+        r = first[0] * (1 - mix) + second[0] * mix;
+        gg = first[1] * (1 - mix) + second[1] * mix;
+        b = first[2] * (1 - mix) + second[2] * mix;
+        if (h > 20) {
+          const rock = clamp((h - 20) / 26, 0, 0.55);
+          r = r * (1 - rock) + 132 * rock;
+          gg = gg * (1 - rock) + 137 * rock;
+          b = b * (1 - rock) + 133 * rock;
+        }
+        if (h > 39) {
+          const snow = clamp((h - 39) / 10, 0, 0.92);
+          r = r * (1 - snow) + 242 * snow;
+          gg = gg * (1 - snow) + 246 * snow;
+          b = b * (1 - snow) + 241 * snow;
+        }
+      }
+      const left = heights[py * S + Math.max(0, px - 1)];
+      const right = heights[py * S + Math.min(S - 1, px + 1)];
+      const north = heights[Math.max(0, py - 1) * S + px];
+      const south = heights[Math.min(S - 1, py + 1) * S + px];
+      let shade = clamp(0.96 + (left - right + north - south) * 0.014, 0.72, 1.14);
+      if (h > 4 && h < 42) {
+        const contour = ((h - 4) / 8) % 1;
+        if (Math.min(contour, 1 - contour) < 0.035) shade *= 0.88;
+      }
+      const p = index * 4;
+      image.data[p] = clamp(r * shade, 0, 255);
+      image.data[p + 1] = clamp(gg * shade, 0, 255);
+      image.data[p + 2] = clamp(b * shade, 0, 255);
+      image.data[p + 3] = 255;
+    }
   }
+  g.putImageData(image, 0, 0);
+
+  const traceContour = (level, color, width) => {
+    g.beginPath();
+    for (let y = 0; y < S - 1; y++) {
+      for (let x = 0; x < S - 1; x++) {
+        const h = [heights[y * S + x], heights[y * S + x + 1], heights[(y + 1) * S + x + 1], heights[(y + 1) * S + x]];
+        const corners = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]];
+        const hits = [];
+        for (let edge = 0; edge < 4; edge++) {
+          const next = (edge + 1) % 4;
+          if ((h[edge] < level) === (h[next] < level)) continue;
+          const t = (level - h[edge]) / (h[next] - h[edge]);
+          hits.push([corners[edge][0] + (corners[next][0] - corners[edge][0]) * t,
+            corners[edge][1] + (corners[next][1] - corners[edge][1]) * t]);
+        }
+        for (let i = 1; i < hits.length; i += 2) {
+          g.moveTo(hits[i - 1][0], hits[i - 1][1]);
+          g.lineTo(hits[i][0], hits[i][1]);
+        }
+      }
+    }
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.stroke();
+  };
+  traceContour(0.05, 'rgba(25,65,77,0.78)', 1.8);
+  traceContour(1.1, 'rgba(244,226,178,0.8)', 1.1);
+
   const props = world.props;
-  for (const t of props.trees) {
-    g.fillStyle = 'rgba(38,84,40,0.9)';
-    g.fillRect(toPx(t.x) - 1.5, toPx(t.z) - 1.5, 3, 3);
+  const scale = S / (2 * MAP_HALF);
+  // Фактические кроны деревьев показывают небольшие лесные массивы, не скрывая биомы.
+  for (const tree of props.trees) {
+    g.fillStyle = MAP_TREE_COLORS[tree.biome] || MAP_TREE_COLORS[BIOMES.PLAINS];
+    const radius = Math.max(0.82, Math.min(1.55, 0.48 + tree.s * 0.55));
+    g.beginPath(); g.arc(mapToPx(tree.x), mapToPx(tree.z), radius, 0, Math.PI * 2); g.fill();
   }
-  for (const r of props.rocks) {
-    g.fillStyle = r.ore === 'sulfur' ? '#f0d45a'
-      : r.ore === 'iron' ? '#cc7a44'
-        : r.ore === 'hqm' ? '#d9f1fa' : 'rgba(128,128,124,0.9)';
-    g.fillRect(toPx(r.x) - 1.5, toPx(r.z) - 1.5, 3, 3);
+
+  // Читаемые природные грунтовые дороги с мягкими обочинами.
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  for (const road of (props.roads || [])) {
+    const visibleRoutes = [];
+    let route = [];
+    for (const point of road.points) {
+      if (heightAt(point.x, point.z, world.seed) > 0.18) route.push(point);
+      else if (route.length > 1) { visibleRoutes.push(route); route = []; }
+      else route = [];
+    }
+    if (route.length > 1) visibleRoutes.push(route);
+    for (const points of visibleRoutes) {
+      g.beginPath();
+      points.forEach((point, index) => {
+        const x = mapToPx(point.x), y = mapToPx(point.z);
+        if (index === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      });
+      g.strokeStyle = 'rgba(72,68,53,0.72)';
+      g.lineWidth = (road.width + 5.5) * scale;
+      g.stroke();
+      g.strokeStyle = 'rgba(177,151,101,0.96)';
+      g.lineWidth = (road.width + 1) * scale;
+      g.stroke();
+      g.strokeStyle = 'rgba(226,205,158,0.48)';
+      g.lineWidth = Math.max(0.9, road.width * 0.13 * scale);
+      g.stroke();
+    }
   }
-  for (const b of (props.bushes || [])) {
-    g.fillStyle = 'rgba(96,148,64,0.95)';
-    g.fillRect(toPx(b.x) - 1, toPx(b.z) - 1, 2, 2);
+
+  // Голубые русла повторяют реальные полилинии, без маркеров ресурсов и игроков.
+  for (const river of (props.rivers || [])) {
+    g.beginPath();
+    river.points.forEach((point, index) => {
+      const x = mapToPx(point.x), y = mapToPx(point.z);
+      if (index === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    });
+    g.strokeStyle = 'rgba(31,82,92,0.54)';
+    g.lineWidth = (river.width * 2 + 3.5) * scale;
+    g.stroke();
+    g.strokeStyle = 'rgba(63,151,174,0.94)';
+    g.lineWidth = river.width * 1.72 * scale;
+    g.stroke();
+    g.strokeStyle = 'rgba(174,218,215,0.5)';
+    g.lineWidth = Math.max(0.8, river.width * 0.12 * scale);
+    g.stroke();
   }
-  // спавн
-  const sp = props.spawn;
-  g.strokeStyle = '#ffffff';
-  g.lineWidth = 2;
-  g.beginPath(); g.arc(toPx(sp.x), toPx(sp.z), 5, 0, Math.PI * 2); g.stroke();
-  mapState.base = c;
-  return c;
+
+  // Строгая рамка и компас помогают читать карту, не выдавая положение игрока.
+  g.strokeStyle = 'rgba(230,238,225,0.42)';
+  g.lineWidth = 1;
+  g.strokeRect(0.5, 0.5, S - 1, S - 1);
+  g.fillStyle = 'rgba(246,246,230,0.88)';
+  g.font = '700 13px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.fillText('N', S / 2, 18);
+  mapState.base = canvas;
+  return canvas;
 }
 
 function drawMap() {
   const cv = document.getElementById('map-canvas');
   if (!cv) return;
   const g = cv.getContext('2d');
-  const S = 512, HALF = Math.round(ISLAND_RADIUS * 1.3);
-  const toPx = (x) => ((x + HALF) / (2 * HALF)) * S;
-  g.clearRect(0, 0, S, S);
-  g.drawImage(mapBaseCanvas(), 0, 0);
-  // Основания на карте: квадратные плитки и ориентированные треугольники.
-  for (const b of world.builds) {
-    if (!isFoundationType(b.type)) continue;
-    g.fillStyle = '#efe9da';
-    g.strokeStyle = 'rgba(0,0,0,0.58)';
-    g.lineWidth = 1;
-    if (b.type === 'foundation_triangle') {
-      const points = triangleFoundationVertices(b.i, b.j, b.rotation || 0).map(p => [toPx(p.x), toPx(p.z)]);
-      g.beginPath();
-      g.moveTo(points[0][0], points[0][1]);
-      for (const point of points.slice(1)) g.lineTo(point[0], point[1]);
-      g.closePath(); g.fill(); g.stroke();
-    } else {
-      const cc = cellCenter(b.i, b.j);
-      g.fillRect(toPx(cc.x) - 3, toPx(cc.z) - 3, 6, 6);
-      g.strokeRect(toPx(cc.x) - 3, toPx(cc.z) - 3, 6, 6);
-    }
-  }
-  // другие игроки
-  for (const pl of remote.state()) {
-    g.fillStyle = '#ff9f43';
-    g.beginPath(); g.arc(toPx(pl.x), toPx(pl.z), 4.5, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.stroke();
-  }
-  // свой игрок — стрелка по курсу
-  if (player) {
-    const px = toPx(player.pos.x), py = toPx(player.pos.z);
-    const yaw = player.yaw || 0;
-    const ang = Math.atan2(-Math.cos(yaw), -Math.sin(yaw)); // направление взгляда на карте
-    g.save();
-    g.translate(px, py);
-    g.rotate(ang);
-    g.fillStyle = '#ffffff';
-    g.strokeStyle = '#101418';
-    g.lineWidth = 1.6;
-    g.beginPath();
-    g.moveTo(10, 0); g.lineTo(-6, 6.5); g.lineTo(-3, 0); g.lineTo(-6, -6.5);
-    g.closePath();
-    g.fill(); g.stroke();
-    g.restore();
-    const el = document.getElementById('map-coords');
-    if (el) el.textContent = `X ${player.pos.x.toFixed(0)}   Z ${player.pos.z.toFixed(0)}`;
-  }
+  g.clearRect(0, 0, MAP_SIZE, MAP_SIZE);
+  g.drawImage(mapBaseCanvas(), 0, 0, MAP_SIZE, MAP_SIZE);
 }
 
 function openMap() {

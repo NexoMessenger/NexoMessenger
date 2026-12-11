@@ -133,10 +133,14 @@ export class Player {
 
   _blocked(x, z) {
     const feet = this.pos.y, head = feet + 1.7;
-    // круги (деревья, камни)
+    // Круги деревьев и камней. Рудные глыбы имеют верхнюю площадку:
+    // их можно перепрыгнуть, а при спуске приземлиться сверху.
     for (const c of this.world.getCircles()) {
+      const dx = x - c.x, dz = z - c.z;
       const rr = c.r + RADIUS;
-      if ((x - c.x) ** 2 + (z - c.z) ** 2 < rr * rr) return true;
+      if (dx * dx + dz * dz >= rr * rr) continue;
+      if (c.kind === 'rock' && c.top <= feet + STEP) continue;
+      return true;
     }
     // боксы построек
     for (const a of this.world.getAABBs()) {
@@ -156,6 +160,16 @@ export class Player {
     if (g < WATER_LEVEL) g = WATER_LEVEL; // водная поверхность
     for (const s of this.world.groundStructures(x, z)) {
       if (s.top <= prevY + STEP && s.top > g) g = s.top;
+    }
+    // Верх руды становится опорой только при спуске или обычном шаге:
+    // восходящий прыжок не обрывается раньше вершины.
+    if (this.vy <= 0) {
+      for (const c of this.world.getCircles()) {
+        if (c.kind !== 'rock' || !Number.isFinite(c.top)) continue;
+        const radius = (c.topRadius || 0.35) + RADIUS * 0.45;
+        if ((x - c.x) ** 2 + (z - c.z) ** 2 >= radius * radius) continue;
+        if (c.top <= prevY + STEP && c.top > g) g = c.top;
+      }
     }
     return g;
   }
