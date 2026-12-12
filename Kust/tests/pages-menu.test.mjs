@@ -4,6 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
 import { launch } from './helpers/browser.mjs';
+import { DEPLOYABLE_MODEL_FILES } from '../src/deployable-models.js';
 
 const dist = path.resolve('dist');
 const contentTypes = {
@@ -37,6 +38,10 @@ test('Pages build keeps the first screen light and lazy-loads the game runtime',
   assert.match(css, /kust-menu-background\.webp/);
   assert.ok(fs.statSync(path.join(dist, 'kust-menu-background.webp')).size < 180 * 1024,
     'compressed menu background stays below 180 KB');
+  for (const [kind, file] of Object.entries(DEPLOYABLE_MODEL_FILES)) {
+    const model = path.join(dist, 'models', file);
+    assert.ok(fs.statSync(model).size > 1_000_000, `Pages artifact includes local ${kind} GLB`);
+  }
 
   const basePath = '/NexoMessenger/kust';
   const server = http.createServer((req, res) => {
