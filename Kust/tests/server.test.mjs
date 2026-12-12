@@ -10,7 +10,7 @@ import {
   cellCenter, wallKey, wallTransform, buildAABB, buildAABBs, buildRampSurface, normalizeWallPlacement,
   normalizeFoundationHeights, foundationYAt, foundationHeightRange,
   triangleFoundationVertices, pointInPolygon, resolveTriangleFoundationPlacement,
-  normalizeTriangleFoundationAttachments, FLOOR_TYPES, WALL_SUPPORT_TYPES, DOOR_TYPES, stairTreadAt,
+  normalizeTriangleFoundationAttachments, triangleFoundationYAt, FLOOR_TYPES, WALL_SUPPORT_TYPES, DOOR_TYPES, stairTreadAt,
 } from '../shared/build.js';
 
 function makeGame() {
@@ -515,6 +515,42 @@ test('рецепты: большие/маленькие ящики и шкаф �
   assert.deepEqual(smallBox?.cost, [{ id: 'wood', count: 25 }]);
   assert.deepEqual(cupboard?.out, { id: 'tool_cupboard', count: 1 });
   assert.deepEqual(cupboard?.cost, [{ id: 'wood', count: 500 }, { id: 'metal_fragments', count: 50 }]);
+});
+
+test('строительство: ручное смещение фундамента работает вниз и имеет серверный предел', () => {
+  const { game, invOf, lastToast } = makeGame();
+  game.addPlayer('p1', 'Строитель');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  addItem(invOf('p1'), 'foundation', 2);
+
+  game.handle('p1', { t: 'place', item: 'foundation', i, j, lift: -13 });
+  assert.equal(game.builds.length, 0, 'сервер отклоняет выход за три метра вниз');
+  assert.equal(countItem(invOf('p1'), 'foundation'), 2, 'при отклонении предмет сохраняется');
+  assert.match(lastToast('p1'), /высоту фундамента/i);
+
+  game.handle('p1', { t: 'place', item: 'foundation', i, j, lift: -4 });
+  const foundation = game.builds.find(b => b.type === 'foundation');
+  assert.ok(foundation, 'сервер принимает отрицательное смещение в разрешённых пределах');
+  assert.ok(Math.abs(foundation.y - foundationYAt(i, j, SEED) + 1) < 1e-6,
+    'четыре шага опускают основание на один метр относительно рельефа');
+});
+
+test('треугольный фундамент сохраняет отрицательное смещение при размещении', () => {
+  const { game, invOf } = makeGame();
+  game.addPlayer('p1', 'Строитель');
+  const spawn = findSpawn(SEED);
+  const i = Math.floor(spawn.x / 3), j = Math.floor(spawn.z / 3);
+  teleportToCell(game, 'p1', i, j);
+  addItem(invOf('p1'), 'foundation_triangle', 1);
+
+  game.handle('p1', { t: 'place', item: 'foundation_triangle', i, j, rotation: 2, lift: -4 });
+  const foundation = game.builds.find(b => b.type === 'foundation_triangle');
+  assert.ok(foundation, 'свободный треугольный фундамент установлен');
+  assert.equal(foundation.foundationLiftSteps, -4);
+  assert.ok(Math.abs(foundation.y - triangleFoundationYAt(foundation, SEED) + 1) < 1e-6,
+    'сервер и нормализация сохраняют высоту на метр ниже рельефа');
 });
 
 test('строительство: слишком далеко — отказ', () => {

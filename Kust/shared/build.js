@@ -18,7 +18,11 @@ export const BOX_W = 0.95, BOX_H = 0.85, BOX_D = 0.95;
 export const MAX_SLOPE = 3.2;              // допустимый перепад под свободно ставимым основанием
 export const MAX_FOUNDATION_POINT_SLOPE = 2.4;
 export const FOUNDATION_LIFT_STEP = 0.25;   // ручной шаг подъёма при предпросмотре
-export const MAX_FOUNDATION_LIFT = 3;       // подъём над грунтом до 3 м с опорами
+export const MAX_FOUNDATION_LIFT = 3;       // ручное смещение ограничено 3 м вверх и вниз
+export const MIN_FOUNDATION_LIFT = -MAX_FOUNDATION_LIFT;
+export const FOUNDATION_SUPPORT_SPACING = 0.78;
+export const FOUNDATION_SUPPORT_MIN_GAP = 0.22;
+export const MAX_FOUNDATION_SUPPORT_DIVISIONS = Math.ceil((MAX_FOUNDATION_LIFT + MAX_SLOPE) / FOUNDATION_SUPPORT_SPACING);
 export const PLACE_RANGE = 5.5;             // авторитетная дальность стройки
 export const BUILD_ACTION_RANGE = 4.5;      // улучшение/снос киянкой
 export const MAX_BUILD_LEVEL = 4;
@@ -108,6 +112,15 @@ export function foundationHeightRange(i, j, seed) {
   return Math.max(...heights) - Math.min(...heights);
 }
 
+// Tall foundations gain intermediate posts/straps at a fixed spacing. The
+// division count is shared by the square and triangular foundation renderers.
+export function foundationSupportDivisions(verticalGap) {
+  const gap = Number(verticalGap);
+  if (!Number.isFinite(gap) || gap < FOUNDATION_SUPPORT_MIN_GAP) return 0;
+  return Math.max(1, Math.min(MAX_FOUNDATION_SUPPORT_DIVISIONS,
+    Math.ceil(gap / FOUNDATION_SUPPORT_SPACING)));
+}
+
 function compareFoundation(a, b) {
   const ta = Number.isFinite(a.builtAt) ? a.builtAt : 0;
   const tb = Number.isFinite(b.builtAt) ? b.builtAt : 0;
@@ -181,7 +194,9 @@ export function resolveFoundationPlacement(i, j, seed, builds = [], liftSteps = 
       ? foundation.y : foundationSurfaceYAt(foundation, seed)));
     return { y: Math.max(networkY, foundationYAt(i, j, seed)), connected: true, network };
   }
-  const steps = Math.max(0, Math.min(Math.round(MAX_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP), Number(liftSteps) || 0));
+  const minSteps = Math.round(MIN_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP);
+  const maxSteps = Math.round(MAX_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP);
+  const steps = Math.max(minSteps, Math.min(maxSteps, Number(liftSteps) || 0));
   return {
     y: foundationYAt(i, j, seed) + steps * FOUNDATION_LIFT_STEP,
     connected: false,
@@ -200,9 +215,15 @@ export function normalizeFoundationHeights(builds, seed) {
     if (visited.has(start)) continue;
     const component = collectFoundationNetwork(foundations, [[b.i, b.j]]).sort(compareFoundation);
     for (const member of component) visited.add(foundationIdentity(member));
-    const y = Math.max(...component.map(member => Number.isFinite(member.y)
-      ? member.y : foundationSurfaceYAt(member, seed)),
-    ...component.map(member => foundationSurfaceYAt(member, seed)));
+    const manualLowering = component.length === 1
+      && Number.isInteger(component[0].foundationLiftSteps)
+      && component[0].foundationLiftSteps < 0
+      && component[0].foundationLiftSteps >= Math.round(MIN_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP);
+    const y = manualLowering
+      ? foundationSurfaceYAt(component[0], seed) + component[0].foundationLiftSteps * FOUNDATION_LIFT_STEP
+      : Math.max(...component.map(member => Number.isFinite(member.y)
+        ? member.y : foundationSurfaceYAt(member, seed)),
+      ...component.map(member => foundationSurfaceYAt(member, seed)));
     for (const member of component) {
       if (!Number.isFinite(member.y) || Math.abs(member.y - y) > 1e-6) {
         member.y = y;
