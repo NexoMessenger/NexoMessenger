@@ -547,6 +547,97 @@ body.inventory-open #hud {
   text-shadow: 0 1px 3px #000;
 }
 
+/* Selected item details occupy the free panel above Quick Craft. */
+#inv-item-details {
+  position: absolute;
+  z-index: 2;
+  top: 13%;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: min(26.7vw, 35vh, 220px);
+  min-width: 0;
+  padding: 8px 9px 9px;
+  border-left: 1px solid rgba(189, 208, 178, .24);
+  background: linear-gradient(115deg, rgba(18, 23, 20, .68), rgba(15, 18, 18, .32));
+  color: rgba(238, 241, 234, .94);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.inv-item-detail-kicker {
+  color: rgba(214, 222, 209, .62);
+  font-size: clamp(7px, .85vw, 9px);
+  font-weight: 700;
+  letter-spacing: .12em;
+  line-height: 1.15;
+}
+.inv-item-detail-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.inv-item-detail-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 clamp(30px, 5vw, 42px);
+  width: clamp(30px, 5vw, 42px);
+  height: clamp(30px, 5vw, 42px);
+  background: rgba(222, 229, 218, .06);
+}
+.inv-item-detail-icon .icon {
+  width: 85%;
+  height: 85%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .72));
+}
+.inv-item-detail-title { min-width: 0; }
+#inv-item-detail-name {
+  margin: 0;
+  color: #f3f3ee;
+  font-size: clamp(10px, 1.3vw, 13px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.inv-item-detail-rarity {
+  display: inline-block;
+  margin-top: 3px;
+  color: rgba(195, 207, 188, .82);
+  font-size: clamp(7px, .8vw, 8px);
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+.inv-item-detail-rarity[data-rarity="uncommon"] { color: #91c4ad; }
+.inv-item-detail-rarity[data-rarity="rare"] { color: #e1bd73; }
+.inv-item-detail-description {
+  margin: 0;
+  color: rgba(221, 225, 218, .78);
+  font-size: clamp(8px, .93vw, 10px);
+  line-height: 1.35;
+}
+.inv-item-detail-quantity {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(228, 232, 221, .12);
+  color: rgba(205, 214, 201, .72);
+  font-size: clamp(7px, .8vw, 8px);
+  letter-spacing: .06em;
+}
+.inv-item-detail-quantity strong {
+  margin-left: auto;
+  color: #e4ebdd;
+  font-size: clamp(11px, 1.3vw, 13px);
+  letter-spacing: 0;
+}
+.inv-item-detail-quantity small {
+  color: rgba(205, 214, 201, .62);
+  font-size: inherit;
+  letter-spacing: 0;
+}
+
 /* The full recipe list remains accessible from the small CRAFTING tab. */
 #inv-overlay #craft-section {
   position: absolute;
@@ -614,6 +705,7 @@ body.inventory-open #hud {
   #wear-column { top: 41.8%; left: 3%; width: 60%; }
   .inventory-column { top: 51%; left: 3%; width: 60%; }
   #quick-craft-section { top: 51%; left: 66%; width: 31%; }
+  #inv-overlay #inv-item-details { top: 8%; right: 3%; width: 31%; gap: 5px; padding: 6px; }
   #inv-overlay #craft-section { left: 3%; right: 3%; }
 }
 
@@ -803,6 +895,12 @@ body.inventory-open #hud {
 }
 #inv-overlay #inv-panel.with-box .inventory-column-heading { height: 17px; min-height: 17px; }
 #inv-overlay #inv-panel.with-box #quick-craft-section { display: none; }
+#inv-overlay #inv-panel.with-box #inv-item-details {
+  top: 14%;
+  right: auto;
+  left: 32.5%;
+  width: 33.5%;
+}
 #inv-overlay #inv-panel.with-box.crafting #box-section { display: none; }
 
 @media (max-height: 520px) and (min-width: 761px) {
@@ -815,6 +913,7 @@ body.inventory-open #hud {
 
 @media (max-width: 760px) and (orientation: landscape) {
   #inv-overlay #inv-panel.with-box #box-section { left: 1.5%; width: 28%; }
+  #inv-overlay #inv-panel.with-box #inv-item-details { left: 30.5%; width: 37%; }
   #inv-overlay #inv-panel.with-box #inv-avatar-card,
   #inv-overlay #inv-panel.with-box #wear-column { left: 30.5%; width: 37%; }
   #inv-overlay #inv-panel.with-box .inventory-column { left: 69%; width: 29.5%; }
@@ -878,7 +977,16 @@ body.inventory-open #hud {
     padding: 0;
   }
   #inv-overlay #inv-panel.with-box #wear-column { order: 1; }
-  #inv-overlay #inv-panel.with-box .inventory-column { order: 2; }
+  #inv-overlay #inv-panel.with-box #inv-item-details {
+    position: relative;
+    top: auto;
+    right: auto;
+    left: auto;
+    order: 2;
+    width: 100%;
+    margin: 0;
+  }
+  #inv-overlay #inv-panel.with-box .inventory-column { order: 3; }
   #inv-overlay #inv-panel.with-box #quick-craft-section { display: none; }
   #inv-overlay #inv-panel.with-box #box-grid.slot-grid { gap: 3px; }
   #inv-overlay #inv-panel.with-box #box-grid .slot { min-height: 0; }

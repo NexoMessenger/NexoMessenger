@@ -2,7 +2,7 @@
 // крафт, панель строительства, меню, тосты.
 
 import * as THREE from 'three';
-import { ITEMS, RECIPES, HOTBAR_SIZE } from '../shared/items.js';
+import { ITEMS, RECIPES, HOTBAR_SIZE, maxStack } from '../shared/items.js';
 import { countItem } from '../shared/inventory.js';
 import { DEPLOYABLES, deployableKindFor, UPKEEP_RESOURCE_IDS, UPKEEP_RESOURCE_LABELS } from '../shared/deployables.js';
 import { BUILD_GRADES, buildGradeIndex, buildGradeOptions, FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT, MIN_FOUNDATION_LIFT } from '../shared/build.js';
@@ -11,6 +11,7 @@ import { loadCharacterPreview, normalizeAppearance } from './character-models.js
 import { iconFor } from './item-icons.js';
 
 const QUICK_CRAFT_RECIPES = ['r_hatchet', 'r_pickaxe', 'r_spear', 'r_bow', 'r_arrow', 'r_build_plan'];
+const ITEM_RARITY_LABELS = { common: 'ОБЫЧНЫЙ', uncommon: 'НЕОБЫЧНЫЙ', rare: 'РЕДКИЙ' };
 
 const TRANSFER_FILL_MS = Number.isFinite(Number(window.__TRANSFER_FILL_MS)) && Number(window.__TRANSFER_FILL_MS) > 0
   ? Number(window.__TRANSFER_FILL_MS) : 220;
@@ -228,6 +229,9 @@ export class UI {
   // ================= ВЫБОР СЛОТА (что в руке) =================
   setSel(slot) {
     this.selSlot = slot | 0;
+    const selected = this.inv[this.selSlot];
+    this.selectedInvSlot = selected ? this.selSlot : null;
+    this.selectedInvItemId = selected?.id || null;
     this.renderHotbar();
     if (this.isInvOpen()) this.renderInv();
   }
@@ -1006,6 +1010,31 @@ export class UI {
     if (lootAll) lootAll.disabled = !this.box?.some(Boolean);
   }
 
+  _renderSelectedItemDetails() {
+    const panel = this.$('inv-item-details');
+    if (!panel) return;
+    const slot = this.selectedInvSlot === null ? null : this.inv[this.selectedInvSlot];
+    const item = slot ? ITEMS[slot.id] : null;
+    if (!slot || !item) {
+      panel.classList.add('hidden');
+      delete panel.dataset.itemId;
+      return;
+    }
+
+    const formatter = new Intl.NumberFormat('ru-RU');
+    this.$('inv-item-detail-icon').innerHTML = iconFor(slot.id);
+    this.$('inv-item-detail-name').textContent = item.name || slot.id;
+    this.$('inv-item-detail-description').textContent = item.description || '';
+    this.$('inv-item-detail-count').textContent = formatter.format(Math.max(0, Number(slot.count) || 0));
+    this.$('inv-item-detail-stack').textContent = `из ${formatter.format(maxStack(slot.id))}`;
+    const rarity = this.$('inv-item-detail-rarity');
+    rarity.textContent = ITEM_RARITY_LABELS[item.rarity] || '';
+    rarity.dataset.rarity = ITEM_RARITY_LABELS[item.rarity] ? item.rarity : '';
+    rarity.classList.toggle('hidden', !ITEM_RARITY_LABELS[item.rarity]);
+    panel.dataset.itemId = slot.id;
+    panel.classList.remove('hidden');
+  }
+
   renderInv() {
     const backpack = this.$('main-grid');
     const quickbar = this.$('inv-hotbar-grid');
@@ -1035,6 +1064,7 @@ export class UI {
     this._bindSlotEvents(this.$('inv-grid'));
     this._bindSlotEvents(this.$('box-grid'));
     this._updateWearButton();
+    this._renderSelectedItemDetails();
   }
 
   renderWear() {
@@ -1278,7 +1308,7 @@ export class UI {
           // Вне контейнера короткий тап выбирает предмет и синхронизирует пояс с рукой.
           if (ref === 'inv' && idx < HOTBAR_SIZE) {
             const quickbarItem = this.inv[idx];
-            this.selectedInvSlot = quickbarItem && ITEMS[quickbarItem.id]?.wearable ? idx : null;
+            this.selectedInvSlot = quickbarItem ? idx : null;
             this.selectedInvItemId = this.selectedInvSlot === null ? null : quickbarItem.id;
             this.api.selectSlot(idx);
           } else if (ref === 'inv' && hasItem) {
