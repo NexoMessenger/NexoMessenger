@@ -30,6 +30,9 @@ loader.setDRACOLoader(dracoLoader);
 loader.setMeshoptDecoder(MeshoptDecoder);
 const sourceCache = new Map();
 const doorGeometryCache = new Map();
+const doorProxyGeometry = new THREE.BoxGeometry(1, 1, 1);
+const doorProxyMaterial = new THREE.MeshBasicMaterial();
+const skipDoorVisualRaycast = () => {};
 
 export async function loadDoorModel(type) {
   const file = DOOR_MODEL_FILES[type];
@@ -295,8 +298,22 @@ function markDoorMeshes(root) {
     if (object.isMesh) {
       object.castShadow = true;
       object.receiveShadow = true;
+      // These detailed meshes are for rendering only. Their GLBs contain up to
+      // 932k triangles, so checking every triangle on every aim ray causes
+      // severe CPU stalls when the player looks at a nearby door.
+      object.raycast = skipDoorVisualRaycast;
     }
   });
+}
+
+function addDoorInteractionProxy(pivot, width, height, centerX) {
+  const proxy = new THREE.Mesh(doorProxyGeometry, doorProxyMaterial);
+  proxy.name = 'door-interaction-proxy';
+  proxy.position.set(centerX, 0, 0);
+  proxy.scale.set(width, height, 0.24);
+  proxy.visible = false;
+  proxy.userData.doorInteractionProxy = true;
+  pivot.add(proxy);
 }
 
 // Fit the model to the precise logical door opening and return the physical
@@ -324,6 +341,7 @@ export function createDoorPivots(model, type, openingWidth, openingHeight) {
     const fit = fittedContent(model, bounds, width, height, width / 2);
     pivot.add(fit);
     markDoorMeshes(pivot);
+    addDoorInteractionProxy(pivot, width, height, width / 2);
     return { pivots: [pivot], width, height };
   }
 
@@ -347,5 +365,7 @@ export function createDoorPivots(model, type, openingWidth, openingHeight) {
   rightPivot.add(fittedContent(leaves[1], bounds, width, height, -width / 2));
   markDoorMeshes(leftPivot);
   markDoorMeshes(rightPivot);
+  addDoorInteractionProxy(leftPivot, width / 2, height, width / 4);
+  addDoorInteractionProxy(rightPivot, width / 2, height, -width / 4);
   return { pivots: [leftPivot, rightPivot], width, height };
 }

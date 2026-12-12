@@ -12,14 +12,37 @@ export async function auditDoorModels() {
     assembly.pivots.forEach(pivot => root.add(pivot));
     root.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(root);
-    let meshes = 0, vertices = 0, mappedMeshes = 0;
+    let meshes = 0, vertices = 0, mappedMeshes = 0, interactionProxies = 0;
     root.traverse(object => {
       if (!object.isMesh) return;
       meshes++;
       vertices += object.geometry?.attributes?.position?.count || 0;
+      if (object.userData.doorInteractionProxy) interactionProxies++;
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       if (materials.some(material => material?.map)) mappedMeshes++;
     });
+    const rayX = assembly.pivots.length === 1 ? 0 : -assembly.width / 4;
+    const closedRaycaster = new THREE.Raycaster(
+      new THREE.Vector3(rayX, 0, 2), new THREE.Vector3(0, 0, -1), 0, 4,
+    );
+    const closedRayHits = closedRaycaster.intersectObject(root, true);
+    assembly.pivots.forEach((pivot, index) => {
+      pivot.rotation.y = assembly.pivots.length === 1 ? -1.85 : index === 0 ? 1.45 : -1.45;
+    });
+    root.updateMatrixWorld(true);
+    const proxies = [];
+    root.traverse(object => {
+      if (object.isMesh && object.userData.doorInteractionProxy) proxies.push(object);
+    });
+    const openRayHits = proxies.flatMap(proxy => {
+      const center = proxy.getWorldPosition(new THREE.Vector3());
+      const normal = new THREE.Vector3(0, 0, 1)
+        .applyQuaternion(proxy.getWorldQuaternion(new THREE.Quaternion())).normalize();
+      const raycaster = new THREE.Raycaster(center.addScaledVector(normal, 2), normal.negate(), 0, 4);
+      return raycaster.intersectObject(root, true);
+    });
+    const rayHits = [...closedRayHits, ...openRayHits];
+    const nonProxyRaycastHits = rayHits.filter(hit => !hit.object.userData.doorInteractionProxy).length;
     const leafMeshes = assembly.pivots.map(pivot => {
       let count = 0;
       pivot.traverse(object => { if (object.isMesh) count++; });
@@ -37,6 +60,10 @@ export async function auditDoorModels() {
       meshes,
       vertices,
       mappedMeshes,
+      interactionProxies,
+      rayHitCount: closedRayHits.length,
+      openRayHitCount: openRayHits.filter(hit => hit.object.userData.doorInteractionProxy).length,
+      nonProxyRaycastHits,
       leafMeshes,
     });
   }

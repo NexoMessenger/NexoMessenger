@@ -56,7 +56,7 @@ test('all four door types map to locally bundled GLBs and the required decoders'
   assert.match(readFileSync(new URL('../public/models/draco/LICENSE', import.meta.url), 'utf8'), /Apache License/);
 });
 
-test('Three.js loads, fits, and splits all four door models for the existing hinge animation', {
+test('door models retain hinge animation and use lightweight interaction raycasts', {
   timeout: 120000,
 }, async () => {
   const vite = await createServer({
@@ -85,6 +85,13 @@ test('Three.js loads, fits, and splits all four door models for the existing hin
       assert.ok(model.meshes > 0 && model.vertices > 0, `${model.type} has decoded renderable geometry`);
       assert.ok(model.mappedMeshes > 0, `${model.type} has its embedded texture material`);
       assert.ok(model.leafMeshes.every(count => count > 0), `${model.type} has geometry on every moving leaf`);
+      assert.equal(model.interactionProxies, model.pivots,
+        `${model.type} has one lightweight hitbox per animated leaf`);
+      assert.ok(model.rayHitCount > 0, `${model.type} closed-door hitbox is raycastable`);
+      assert.ok(model.openRayHitCount >= model.pivots,
+        `${model.type} animated hitboxes remain raycastable when open`);
+      assert.equal(model.nonProxyRaycastHits, 0,
+        `${model.type} visual triangles are excluded from interaction raycasts`);
       assert.ok(Math.abs(model.width - model.expectedWidth) < 0.02,
         `${model.type} spans the opening without a visible side gap (${model.width.toFixed(3)} m)`);
       assert.ok(Math.abs(model.height - model.expectedHeight) < 0.02,
