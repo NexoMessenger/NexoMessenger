@@ -20,72 +20,72 @@ export const ITEMS = {
   // Компоненты: стек хранится в maxStack; maxStack(id) также поддерживает
   // legacy-поле stack у уже существующих предметов.
   scrap: {
-    id: 'scrap', name: 'Скрап', category: 'component', maxStack: 1000,
+    id: 'scrap', name: 'Скрап', category: 'component', maxStack: 1000, icon: 'item-icons/scrap.svg',
     color: '#89949b', description: 'Основная валюта и сырье для исследований и крафта.',
     rarity: 'common', recycleYield: { scrap: 5, metal_fragments: 15 },
   },
   metal_spring: {
-    id: 'metal_spring', name: 'Пружина', category: 'component', maxStack: 20,
+    id: 'metal_spring', name: 'Пружина', category: 'component', maxStack: 20, icon: 'item-icons/metal_spring.svg',
     color: '#aab4b8', description: 'Высококачественная пружина для автоматического оружия.',
     rarity: 'uncommon', recycleYield: { scrap: 3, metal_fragments: 10 },
   },
   gears: {
-    id: 'gears', name: 'Шестерёнки', category: 'component', maxStack: 20,
+    id: 'gears', name: 'Шестерёнки', category: 'component', maxStack: 20, icon: 'item-icons/gears.svg',
     color: '#9ca5a8', description: 'Механические компоненты для дверей и замков.',
     rarity: 'common', recycleYield: { scrap: 2, metal_fragments: 5 },
   },
   metal_pipe: {
-    id: 'metal_pipe', name: 'Металлическая труба', category: 'component', maxStack: 20,
+    id: 'metal_pipe', name: 'Металлическая труба', category: 'component', maxStack: 20, icon: 'item-icons/metal_pipe.svg',
     color: '#89949b', description: 'Оружейный ствол для самодельного оружия и ракетниц.',
     rarity: 'uncommon', recycleYield: { scrap: 3, metal_fragments: 10 },
   },
   road_signs: {
-    id: 'road_signs', name: 'Дорожные знаки', category: 'component', maxStack: 20,
+    id: 'road_signs', name: 'Дорожные знаки', category: 'component', maxStack: 20, icon: 'item-icons/road_signs.svg',
     color: '#bd8d4e', description: 'Листовой прочный металл для тяжелой брони.',
     rarity: 'uncommon', recycleYield: { scrap: 5, metal_fragments: 20 },
   },
   sewing_kit: {
-    id: 'sewing_kit', name: 'Швейный набор', category: 'component', maxStack: 20,
+    id: 'sewing_kit', name: 'Швейный набор', category: 'component', maxStack: 20, icon: 'item-icons/sewing_kit.svg',
     color: '#9b8062', description: 'Нитки и иглы для пошива экипировки и химзы.',
     rarity: 'common', recycleYield: { scrap: 2 },
   },
   rope: {
-    id: 'rope', name: 'Верёвка', category: 'component', maxStack: 50,
+    id: 'rope', name: 'Верёвка', category: 'component', maxStack: 50, icon: 'item-icons/rope.svg',
     color: '#b99b70', description: 'Крепкая пеньковая верёвка для ловушек и брони.',
     rarity: 'common', recycleYield: { scrap: 1 },
   },
   tarp: {
-    id: 'tarp', name: 'Брезент', category: 'component', maxStack: 20,
+    id: 'tarp', name: 'Брезент', category: 'component', maxStack: 20, icon: 'item-icons/tarp.svg',
     color: '#64766a', description: 'Водонепроницаемая ткань для фильтров и кожи.',
     rarity: 'common', recycleYield: { scrap: 2 },
   },
   metal_blade: {
-    id: 'metal_blade', name: 'Лезвие', category: 'component', maxStack: 20,
+    id: 'metal_blade', name: 'Лезвие', category: 'component', maxStack: 20, icon: 'item-icons/metal_blade.svg',
     color: '#b8c0c1', description: 'Острые металлические пластины для инструментов и мечей.',
     rarity: 'uncommon', recycleYield: { scrap: 3, metal_fragments: 8 },
   },
   propane_tank: {
-    id: 'propane_tank', name: 'Газовый баллон', category: 'component', maxStack: 5,
+    id: 'propane_tank', name: 'Газовый баллон', category: 'component', maxStack: 5, icon: 'item-icons/propane_tank.svg',
     color: '#8b9a82', description: 'Толстостенный баллон для огнеметов и печей.',
     rarity: 'rare', recycleYield: { scrap: 10, metal_fragments: 20 },
   },
   semi_body: {
-    id: 'semi_body', name: 'Корпус полуавтомата', category: 'component', maxStack: 10,
+    id: 'semi_body', name: 'Корпус полуавтомата', category: 'component', maxStack: 10, icon: 'item-icons/semi_body.svg',
     color: '#7f898c', description: 'Ствольная коробка для полуавтоматического оружия.',
     rarity: 'rare', recycleYield: { scrap: 8, metal_fragments: 20 },
   },
   rifle_body: {
-    id: 'rifle_body', name: 'Корпус винтовки', category: 'component', maxStack: 10,
+    id: 'rifle_body', name: 'Корпус винтовки', category: 'component', maxStack: 10, icon: 'item-icons/rifle_body.svg',
     color: '#707a7e', description: 'Высокоточная ствольная коробка для АК-47 и снайперских винтовок.',
     rarity: 'rare', recycleYield: { scrap: 10, metal_fragments: 25 },
   },
   smg_body: {
-    id: 'smg_body', name: 'Корпус ПП', category: 'component', maxStack: 10,
+    id: 'smg_body', name: 'Корпус ПП', category: 'component', maxStack: 10, icon: 'item-icons/smg_body.svg',
     color: '#858e91', description: 'Механизм для скорострельного оружия (Томпсон, СМГ).',
     rarity: 'rare', recycleYield: { scrap: 8, metal_fragments: 20 },
   },
   tech_trash: {
-    id: 'tech_trash', name: 'Электроника', category: 'component', maxStack: 20,
+    id: 'tech_trash', name: 'Электроника', category: 'component', maxStack: 20, icon: 'item-icons/tech_trash.svg',
     color: '#4c9278', description: 'Печатные платы и микросхемы для продвинутой техники.',
     rarity: 'uncommon', recycleYield: { scrap: 5, metal_fragments: 15 },
   },
