@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BIOMES, ISLAND_RADIUS, biomeAt, distanceToPaths, findSpawn, generateMapFeatures, generateProps, heightAt,
+  BIOMES, ISLAND_RADIUS, TREE_COUNT, BUSH_COUNT, biomeAt, distanceToPaths, findSpawn,
+  generateMapFeatures, generateProps, heightAt, resamplePath,
 } from '../shared/worldgen.js';
 
 const QUADRANT_SAMPLES = [
@@ -44,14 +45,33 @@ test('дороги широкими обочинами отделены от д�
   assert.ok(closest > west.width + west.bank + east.width + east.bank,
     `реки разделены сухим водоразделом (${closest.toFixed(1)} м между осями)`);
   assert.ok(Number.isFinite(features.gasStation.x) && Number.isFinite(features.gasStation.z));
+  const connectedRoads = features.roads.filter(road =>
+    distanceToPaths(features.gasStation.x, features.gasStation.z, [road]) < 0.1);
+  assert.equal(connectedRoads.length, features.roads.length,
+    'каждая дорога физически сходится в точке площадки заправки');
   assert.strictEqual(generateMapFeatures(), features, 'геометрия не меняется между клиентом и сервером');
 });
 
-test('генератор создаёт все типы деревьев и сохраняет открытые пространства', () => {
+test('уплотнение дорожной кривой сохраняет концы и ограничивает длину сегментов', () => {
+  const original = [{ x: 0, z: 0 }, { x: 13, z: 0 }, { x: 13, z: 8 }];
+  const dense = resamplePath(original, 3.5);
+  assert.deepEqual(dense[0], original[0]);
+  assert.deepEqual(dense.at(-1), original.at(-1));
+  assert.ok(dense.some(point => point.x === 13 && point.z === 0), 'угол исходной кривой сохранён');
+  for (let i = 1; i < dense.length; i++) {
+    const length = Math.hypot(dense[i].x - dense[i - 1].x, dense[i].z - dense[i - 1].z);
+    assert.ok(length <= 3.5 + 1e-9, `отрезок рендера не длиннее 3,5 м (${length.toFixed(2)} м)`);
+  }
+});
+
+test('генератор создаёт все типы деревьев, увеличенные кусты и сохраняет открытые пространства', () => {
   const props = generateProps();
-  assert.equal(props.trees.length, 1450);
+  assert.ok(TREE_COUNT >= 2200, 'число деревьев заметно выше прежних 1450');
+  assert.ok(BUSH_COUNT >= 600, 'кустов стало больше прежних 300');
+  assert.equal(props.trees.length, TREE_COUNT);
   assert.equal(props.rocks.length, 280);
-  assert.equal(props.bushes.length, 300);
+  assert.equal(props.bushes.length, BUSH_COUNT);
+  assert.ok(props.bushes.every(bush => bush.s >= 1.15 && bush.s < 1.7), 'кусты увеличены в масштабе');
   assert.ok(props.trees.some(tree => tree.kind === 2 && tree.biome === BIOMES.SNOW), 'в снегу растут ели');
   assert.ok(props.trees.some(tree => tree.kind === 3 && tree.biome === BIOMES.STEPPE), 'в степи растут пальмы');
   assert.ok(props.trees.some(tree => tree.kind === 4 && tree.biome === BIOMES.JUNGLE), 'в джунглях растут тропические деревья');

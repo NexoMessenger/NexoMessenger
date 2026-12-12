@@ -193,6 +193,37 @@ async function offlineSuite() {
     await startOffline(page, 'Тестер');
     check(true, 'игра запустилась офлайн');
 
+    const roadAudit = await page.evaluate(() => {
+      const world = window.__KUST__.world();
+      const asphalt = world.featureGroup.children.filter(mesh => mesh.userData.roadSurface === 'asphalt');
+      let minLift = Infinity, maxLift = -Infinity;
+      for (const mesh of asphalt) {
+        const positions = mesh.geometry.attributes.position;
+        const stride = Math.max(1, Math.floor(positions.count / 32));
+        for (let i = 0; i < positions.count; i += stride) {
+          const lift = positions.getY(i) - world.terrainSurfaceHeightAt(positions.getX(i), positions.getZ(i));
+          minLift = Math.min(minLift, lift);
+          maxLift = Math.max(maxLift, lift);
+        }
+      }
+      const driveway = world.stationGroup.getObjectByName('gas-station-driveway');
+      if (driveway) driveway.geometry.computeBoundingBox();
+      return {
+        asphaltCount: asphalt.length,
+        roadVertices: asphalt.reduce((sum, mesh) => sum + mesh.geometry.attributes.position.count, 0),
+        minLift, maxLift,
+        drivewayBounds: driveway?.geometry.boundingBox
+          ? [driveway.geometry.boundingBox.min.z, driveway.geometry.boundingBox.max.z]
+          : null,
+      };
+    });
+    check(roadAudit.asphaltCount >= 3 && roadAudit.roadVertices > 10000
+      && roadAudit.minLift >= 0.139 && roadAudit.maxLift <= 0.141,
+      `полотна дорог уплотнены и опираются на триангулированный terrain (${JSON.stringify(roadAudit)})`);
+    check(roadAudit.drivewayBounds && roadAudit.drivewayBounds[0] <= -13.9
+      && roadAudit.drivewayBounds[1] >= 0.4,
+      `асфальтовый съезд заходит с края площадки до топливной зоны (${JSON.stringify(roadAudit.drivewayBounds)})`);
+
     const firstPerson = await waitEval(page, () => {
       const model = window.__KUST__?.firstPersonModel?.();
       if (!model) return null;
