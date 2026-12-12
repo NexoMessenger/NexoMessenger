@@ -57,6 +57,10 @@ jobs:
         working-directory: Kust
         run: npm ci
 
+      - name: Verify bundled deployable models in Chromium
+        working-directory: Kust
+        run: npm run test:deployables
+
       - name: Build Kust for offline single-player
         working-directory: Kust
         run: npm run build:pages

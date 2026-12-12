@@ -1,23 +1,33 @@
-// Static GLB assets for storage deployables. These are hosted at the URLs
-// supplied for Kust; a procedural mesh remains visible if CORS/network fails.
+// Locally bundled GLB assets for storage deployables. Static files live in
+// public/models so they work offline and under the relative GitHub Pages base.
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { DEPLOYABLES, deployableKindFor } from '../shared/deployables.js';
 
-export const DEPLOYABLE_MODEL_URLS = Object.freeze({
-  tool_cupboard: 'https://files.catbox.moe/yzu6hz.glb',
-  large_box: 'https://files.catbox.moe/og3ixc.glb',
-  small_box: 'https://files.catbox.moe/ltp9y5.glb',
+export const DEPLOYABLE_MODEL_FILES = Object.freeze({
+  tool_cupboard: 'kust_tool_cupboard.glb',
+  large_box: 'kust_large_box.glb',
+  small_box: 'kust_small_box.glb',
 });
 
+const BASE_URL = import.meta.env?.BASE_URL || './';
+export const DEPLOYABLE_MODEL_URLS = Object.freeze(Object.fromEntries(
+  Object.entries(DEPLOYABLE_MODEL_FILES).map(([kind, file]) => [
+    kind,
+    `${BASE_URL}models/${encodeURIComponent(file)}`,
+  ]),
+));
+
 const loader = new GLTFLoader();
-loader.setCrossOrigin('anonymous');
+// The optimized cupboard and large-box GLBs use EXT_meshopt_compression.
+loader.setMeshoptDecoder(MeshoptDecoder);
 const sourceCache = new Map();
 
 export async function loadDeployableModel(value) {
   const kind = deployableKindFor(value);
   const definition = kind && DEPLOYABLES[kind];
   if (!definition) throw new Error(`Неизвестная модель деплоябла: ${value}`);
-  if (typeof window !== 'undefined' && window.__KUST_DISABLE_EXTERNAL_DEPLOYABLE_MODELS__) return null;
+  if (typeof window !== 'undefined' && window.__KUST_DISABLE_DEPLOYABLE_MODELS__) return null;
 
   const url = DEPLOYABLE_MODEL_URLS[definition.modelKey];
   if (!sourceCache.has(kind)) {
