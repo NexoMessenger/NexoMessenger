@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Player } from '../src/player.js';
 import {
   buildAABBs, buildRampSurface, pointInPolygon, resolveTriangleFoundationPlacement,
-  stairTreadAt, triangleFoundationAttachment,
+  stairTreadAt, triangleFoundationAttachment, triangleFoundationPosition,
 } from '../shared/build.js';
 
 function makePlayerOnRamp(ramp) {
@@ -158,6 +158,70 @@ test('игрок проходит с квадратного фундамента
   assert.ok(player.pos.x > 3.5, `игрок проходит через проём на треугольную плиту (x=${player.pos.x.toFixed(2)})`);
   assert.ok(Math.abs(player.pos.y - 0.12) < 0.04, 'уровень обеих плит совпадает и игрок не проваливается');
   assert.equal(player.grounded, true);
+});
+
+test('игрок может выйти из дома 2×2 в треугольную секцию через дверь, не упираясь в диагональные стены', () => {
+  const squares = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j], index) => ({
+    id: `sq${index}`, type: 'foundation', i, j, y: 0,
+  }));
+  const attachment = triangleFoundationAttachment(0, 1, squares, { x: 1.5, z: 7 });
+  assert.ok(attachment, 'треугольное основание присоединяется к внешней стороне дома 2×2');
+  const triangle = {
+    id: 'triangle', type: 'foundation_triangle',
+    ...resolveTriangleFoundationPlacement(0, 1, 0, squares, {
+      anchorId: attachment.anchorId, anchorEdge: attachment.anchorEdge,
+    }),
+    y: 0,
+  };
+  const pose = { ...triangleFoundationPosition(triangle), id: triangle.id };
+  const onTriangle = { i: triangle.i, j: triangle.j, rotation: triangle.rotation,
+    foundationId: triangle.id, foundationPose: pose, level: 0 };
+  const builds = [
+    ...squares,
+    triangle,
+    { id: 'triangle-exit-frame', type: 'double_doorframe', ...onTriangle, edge: 4 },
+    { id: 'triangle-neighbor-wall', type: 'wall', ...onTriangle, edge: 6 },
+    { id: 'triangle-house-frame', type: 'double_doorframe', ...onTriangle, edge: 5 },
+    { id: 'triangle-exit-door', type: 'door_double', ...onTriangle, edge: 4, open: true },
+    { id: 'triangle-house-door', type: 'door_double', ...onTriangle, edge: 5, open: true },
+  ];
+  const foundations = [...squares, triangle];
+  const aabbs = builds.flatMap(build => buildAABBs(build, 0, foundations));
+  const world = {
+    props: { spawn: { x: 1.5, y: 0.12, z: 4.5 } },
+    heightAt: () => 0,
+    getCircles: () => [],
+    getAABBs: () => aabbs,
+    groundStructures(x, z) {
+      return aabbs.flatMap(aabb => {
+        if (x < aabb.x0 - 0.06 || x > aabb.x1 + 0.06 || z < aabb.z0 - 0.06 || z > aabb.z1 + 0.06
+          || (aabb.polygon && !pointInPolygon(x, z, aabb.polygon, 0.06))) return [];
+        return [{ top: aabb.y1, kind: aabb.kind }];
+      });
+    },
+  };
+  let movement = { x: 0, y: 1 };
+  const controls = {
+    consumeLook: () => ({ dx: 0, dy: 0 }),
+    getMove: () => movement,
+    takeJump: () => false,
+    sprint: false,
+  };
+  const player = new Player({ camera: { position: new THREE.Vector3(), rotation: new THREE.Euler() },
+    controls, world, driver: { send() {} } });
+  player.setPose([1.5, 0.12, 4.5], [Math.PI, 0]);
+  player.grounded = true;
+
+  // Сначала из квадратной части дома попадаем в треугольную, затем поворачиваем
+  // к диагональному дверному проёму. Старые AABB соседней стены перекрывали весь путь.
+  for (let frame = 0; frame < 29; frame++) player.update(1 / 60);
+  assert.ok(player.pos.z > 6, 'проход через проём квадрат/треугольник достижим');
+  player.yaw = Math.PI / 3;
+  for (let frame = 0; frame < 55; frame++) player.update(1 / 60);
+
+  assert.ok(player.pos.x < -0.25,
+    `игрок выходит наружу через дверь треугольной секции (x=${player.pos.x.toFixed(2)})`);
+  assert.equal(player.grounded, true, 'игрок не застревает и сохраняет опору');
 });
 
 test('игрок держится на воде, медленнее плывёт, делает гребок и выходит на сушу', () => {

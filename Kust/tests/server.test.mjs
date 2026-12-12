@@ -1416,7 +1416,7 @@ test('киянка: крафтится из дерева и бьет в45', () =
 test('расширенные блоки: рецепты, половинная опора, рамы, двери и лестницы', () => {
   const newParts = [
     'foundation_steps', 'floor_half', 'floor_triangle', 'roof', 'roof_triangle', 'floorframe',
-    'halfwall', 'lowwall', 'pillar', 'wallframe', 'double_doorframe', 'door', 'door_double', 'door_double_iron', 'stairs_l', 'stairs_u',
+    'halfwall', 'lowwall', 'pillar', 'wallframe', 'double_doorframe', 'door', 'door_iron', 'door_double', 'door_double_iron', 'stairs_l', 'stairs_u',
   ];
   for (const id of newParts) {
     assert.equal(ITEMS[id]?.place, id, `${id} должен быть строительным предметом`);
@@ -1424,7 +1424,8 @@ test('расширенные блоки: рецепты, половинная о
   }
   assert.ok(FLOOR_TYPES.has('roof_triangle'));
   assert.ok(WALL_SUPPORT_TYPES.has('halfwall') && WALL_SUPPORT_TYPES.has('lowwall'));
-  assert.ok(DOOR_TYPES.has('door_double') && DOOR_TYPES.has('door_double_iron'));
+  assert.ok(DOOR_TYPES.has('door') && DOOR_TYPES.has('door_iron')
+    && DOOR_TYPES.has('door_double') && DOOR_TYPES.has('door_double_iron'));
 
   const { game, invOf, lastToast } = makeGame();
   const player = game.addPlayer('p1', 'Строитель');
@@ -1478,7 +1479,18 @@ test('расширенные блоки: рецепты, половинная о
   game.handle('p1', { t: 'door', buildId: ironDoor.id });
   assert.equal(ironDoor.open, true, 'железная дверь использует ту же логику открытия');
 
-  for (const [foundation, edges] of [[f1, [0, 1]], [f2, [1, 3]], [f3, [0, 1]]]) {
+  const ironSingleFrame = place('doorframe', f1.i, f1.j, { edge: 2, level: 0 });
+  assert.ok(ironSingleFrame, 'одинарная железная дверь использует обычный дверной проём');
+  addItem(invOf('p1'), 'door_iron', 1);
+  game.handle('p1', { t: 'place', item: 'door_iron', i: f1.i, j: f1.j, edge: 2, level: 0 });
+  const ironSingleDoor = game.builds.find(b => b.type === 'door_iron');
+  assert.ok(ironSingleDoor, 'одинарная железная дверь ставится в узкий проём');
+  assert.equal(ironSingleDoor.grade, 'metal', 'одинарная железная дверь получает металлический уровень');
+  game.handle('p1', { t: 'door', buildId: ironSingleDoor.id });
+  assert.equal(ironSingleDoor.open, true, 'одинарная железная дверь открывается');
+
+  // The single iron-door frame on f1's south edge is also f3's north edge.
+  for (const [foundation, edges] of [[f1, [0, 1]], [f2, [1, 3]], [f3, [1]]]) {
     for (const edge of edges) assert.ok(place('wall', foundation.i, foundation.j, { edge, level: 0 }));
   }
   assert.ok(place('floor', f1.i, f1.j, { level: 1 }));
@@ -1645,7 +1657,10 @@ test('общие строительные коллизии: рамы, полув
   const doorBoxes = buildAABBs({ type: 'double_doorframe', i: 2, j: 3, edge: 0, level: 0 }, 5);
   assert.equal(doorBoxes.length, 3, 'широкая рама оставляет проём между стойками и перемычкой');
   assert.deepEqual(buildAABBs({ type: 'door_double', i: 2, j: 3, edge: 0, level: 0, open: true }, 5), []);
+  assert.deepEqual(buildAABBs({ type: 'door_iron', i: 2, j: 3, edge: 0, level: 0, open: true }, 5), []);
   assert.deepEqual(buildAABBs({ type: 'door_double_iron', i: 2, j: 3, edge: 0, level: 0, open: true }, 5), []);
+  assert.equal(buildAABBs({ type: 'door_iron', i: 2, j: 3, edge: 0, level: 0 }, 5)[0].x1
+    - buildAABBs({ type: 'door_iron', i: 2, j: 3, edge: 0, level: 0 }, 5)[0].x0, 1.25);
   assert.equal(buildAABBs({ type: 'door_double_iron', i: 2, j: 3, edge: 0, level: 0 }, 5)[0].x1
     - buildAABBs({ type: 'door_double_iron', i: 2, j: 3, edge: 0, level: 0 }, 5)[0].x0, 2.5);
 

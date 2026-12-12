@@ -41,13 +41,13 @@ export const WALL_SUPPORT_TYPES = new Set([
   'wall', 'halfwall', 'lowwall', 'doorframe', 'double_doorframe', 'windowframe', 'wallframe',
 ]);
 export const FLOOR_TYPES = new Set(['floor', 'floor_half', 'floor_triangle', 'floorframe', 'roof', 'roof_triangle']);
-export const DOOR_TYPES = new Set(['door', 'door_double', 'door_double_iron']);
+export const DOOR_TYPES = new Set(['door', 'door_iron', 'door_double', 'door_double_iron']);
 export const DOUBLE_DOOR_TYPES = new Set(['door_double', 'door_double_iron']);
 export function isWallSupportType(type) { return WALL_SUPPORT_TYPES.has(type); }
 export function isFloorType(type) { return FLOOR_TYPES.has(type); }
 export function isDoorType(type) { return DOOR_TYPES.has(type); }
 export function isDoubleDoorType(type) { return DOUBLE_DOOR_TYPES.has(type); }
-export function isIronDoorType(type) { return type === 'door_double_iron'; }
+export function isIronDoorType(type) { return type === 'door_iron' || type === 'door_double_iron'; }
 export function doorFrameType(type) {
   if (!isDoorType(type)) return null;
   return isDoubleDoorType(type) ? 'double_doorframe' : 'doorframe';
@@ -691,7 +691,22 @@ function orientedRectAABB(x, z, rotY, length, depth, y0, y1, kind = 'wall') {
   const vx = Math.sin(rotY), vz = Math.cos(rotY);
   const ex = Math.abs(ux) * length / 2 + Math.abs(vx) * depth / 2;
   const ez = Math.abs(uz) * length / 2 + Math.abs(vz) * depth / 2;
-  return { x0: x - ex, x1: x + ex, z0: z - ez, z1: z + ez, y0, y1, kind };
+  return { x0: x - ex, x1: x + ex, z0: z - ez, z1: z + ez, y0, y1, kind,
+    orientedRect: { x, z, rotY, length, depth } };
+}
+
+export function pointInOrientedRect(x, z, rect, margin = 0) {
+  if (!rect || !Number.isFinite(rect.x) || !Number.isFinite(rect.z)
+    || !Number.isFinite(rect.rotY) || !Number.isFinite(rect.length) || !Number.isFinite(rect.depth)) return false;
+  const dx = x - rect.x, dz = z - rect.z;
+  const c = Math.cos(rect.rotY), s = Math.sin(rect.rotY);
+  const localX = dx * c - dz * s;
+  const localZ = dx * s + dz * c;
+  const closestX = Math.max(-rect.length / 2, Math.min(rect.length / 2, localX));
+  const closestZ = Math.max(-rect.depth / 2, Math.min(rect.depth / 2, localZ));
+  const distanceSq = (localX - closestX) ** 2 + (localZ - closestZ) ** 2;
+  const allowed = Math.max(0, Number(margin) || 0);
+  return allowed > 0 ? distanceSq < allowed * allowed : distanceSq < 1e-10;
 }
 
 function polygonAABB(polygon, y0, y1, kind) {

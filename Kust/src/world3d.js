@@ -7,13 +7,14 @@ import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 import { SEED, heightAt, landscapeAt, slopeAt, generateProps, ISLAND_RADIUS, mulberry32, BIOMES, biomeAt, islandMaskAt, resamplePath } from '../shared/worldgen.js';
 import { createWaterMaterial } from './water.js';
 import { loadDeployableModel } from './deployable-models.js';
+import { loadDoorModel, createDoorPivots } from './door-models.js';
 import { DEPLOYABLES, deployableKindFor, deployableLabel } from '../shared/deployables.js';
 import {
   CELL, FOUNDATION_TOP, FOUNDATION_THICKNESS, FOUNDATION_SUPPORT_MIN_GAP, FLOOR_THICKNESS, ROOF_PITCH, ROOF_PANEL_RISE, ROOF_PANEL_THICKNESS,
   WALL_H, HALF_WALL_H, LOW_WALL_H, WALL_T,
   cellCenter, wallTransform, floorTransform, boxTransform, buildAABBs, buildRampSurface,
   foundationSupportDivisions, isFoundationType, triangleFoundationLocalVertices, triangleFoundationPosition, triangleFoundationVertices,
-  pointInPolygon, FLOOR_TYPES, WALL_SUPPORT_TYPES, DOOR_TYPES, isDoubleDoorType, isIronDoorType,
+  pointInPolygon, pointInOrientedRect, FLOOR_TYPES, WALL_SUPPORT_TYPES, DOOR_TYPES, isDoubleDoorType, isIronDoorType,
   doorWidth, structuralHeight, stairTreadAt,
 } from '../shared/build.js';
 
@@ -750,8 +751,9 @@ export class World {
     this.props = generateProps(seed);
     this.builds = [];
     this.deployableMeshes = new Map(); // id -> interactive container root (raycasted with buildGroup)
+    this.doorMeshes = new Map(); // id -> root used to reject stale async model loads
     this.foundations = new Map();   // "i,j" -> y
-    this.doorAnims = new Map();     // id -> {pivot, target}
+    this.doorAnims = new Map();     // id -> {pivots, targets}
     this.shake = new Map();         // id -> time
     this.marks = new Map();         // id -> поверхностная декаль добычки (крестик/искра)
     this.markGroup = new THREE.Group(); // метки + трассеры (не попадают под прицел)
@@ -2343,6 +2345,27 @@ export class World {
       g.position.set(t.x, t.centerY, t.z);
       g.rotation.y = t.rotY;
       this.doorAnims.set(b.id, { pivots, targets });
+      if (b.id && b.id !== 'ghost') {
+        this.doorMeshes.set(b.id, g);
+        void loadDoorModel(b.type).then((model) => {
+          if (!model || this.doorMeshes.get(b.id) !== g) return;
+          const fitted = createDoorPivots(model, b.type, width, height);
+          const latest = this.builds.find(build => build.id === b.id);
+          const open = !!latest?.open;
+          const modelTargets = fitted.pivots.length === 2
+            ? (open ? [1.45, -1.45] : [0, 0])
+            : [open ? -1.85 : 0];
+          fitted.pivots.forEach(pivot => pivot.traverse(object => {
+            object.userData.build = latest || b;
+            object.userData.isBuild = true;
+          }));
+          g.clear();
+          fitted.pivots.forEach(pivot => g.add(pivot));
+          this.doorAnims.set(b.id, { pivots: fitted.pivots, targets: modelTargets });
+        }).catch((error) => {
+          console.warn(`Не удалось загрузить модель двери «${b.type}»; оставлена встроенная модель.`, error?.message || error);
+        });
+      }
     } else if (b.type === 'pillar') {
       g = this._pillarMesh(b, grade);
     } else if (b.type === 'stairs_l' || b.type === 'stairs_u') {
@@ -2443,6 +2466,7 @@ export class World {
   syncBuilds(list) {
     this.buildGroup.clear();
     this.deployableMeshes.clear();
+    this.doorMeshes.clear();
     this.foundations.clear();
     this.doorAnims.clear();
     this.builds = [];
@@ -2450,7 +2474,7 @@ export class World {
       foundation: 0, foundation_triangle: 0,
       pillar: 1, floor: 2, floor_half: 2, floor_triangle: 2, roof: 2, roof_triangle: 2, floorframe: 2,
       wall: 3, halfwall: 3, lowwall: 3, wallframe: 3, doorframe: 3, double_doorframe: 3, windowframe: 3,
-      door: 4, door_double: 4, door_double_iron: 4, stairs_l: 4, stairs_u: 4, foundation_steps: 4, box: 5,
+      door: 4, door_iron: 4, door_double: 4, door_double_iron: 4, stairs_l: 4, stairs_u: 4, foundation_steps: 4, box: 5,
     };
     const sorted = [...(list || [])].sort((a, b) => (order[a.type] ?? 9) - (order[b.type] ?? 9));
     for (const b of sorted) this.addBuild(b, false);
@@ -2560,7 +2584,9 @@ export class World {
     const foundations = this.builds.filter(b => isFoundationType(b.type));
     for (const b of this.builds) {
       for (const a of buildAABBs(b, this.fYOf(b), foundations)) {
-        if (x < a.x0 - 0.06 || x > a.x1 + 0.06 || z < a.z0 - 0.06 || z > a.z1 + 0.06
+        if (a.orientedRect) {
+          if (!pointInOrientedRect(x, z, a.orientedRect, 0.06)) continue;
+        } else if (x < a.x0 - 0.06 || x > a.x1 + 0.06 || z < a.z0 - 0.06 || z > a.z1 + 0.06
           || (a.polygon && !pointInPolygon(x, z, a.polygon, 0.06))) continue;
         const top = a.kind === 'ramp' ? buildRampSurface(a, x, z) : a.y1;
         if (Number.isFinite(top)) out.push({ top, kind: a.kind });

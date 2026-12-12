@@ -15,6 +15,7 @@
     "test:avatar": "node --test tests/avatar.test.mjs",
     "test:build-visuals": "node --test tests/build-visuals.test.mjs",
     "test:deployables": "node --test tests/deployable-models.test.mjs",
+    "test:doors": "node --test tests/door-models.test.mjs",
     "test:player": "node --test tests/player.test.mjs",
     "test:browser": "npm run build && node tests/browser.test.mjs"
   },
