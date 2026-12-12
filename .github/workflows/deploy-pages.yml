@@ -61,6 +61,18 @@ jobs:
         working-directory: Kust
         run: npm run test:deployables
 
+      - name: Verify bundled loot prop models in Chromium
+        working-directory: Kust
+        run: npm run test:loot-models
+
+      - name: Verify loot spawn and container gameplay
+        working-directory: Kust
+        run: npm run test:loot
+
+      - name: Verify offline loot UI and controls
+        working-directory: Kust
+        run: npm run test:loot-browser
+
       - name: Build Kust for offline single-player
         working-directory: Kust
         run: npm run build:pages

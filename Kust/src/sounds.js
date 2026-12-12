@@ -95,6 +95,16 @@ export class Sounds {
     this._noise({ dur: 0.12, freq: 900, q: 0.6, gain: 0.22, type: 'bandpass' });
   }
 
+  metalHit() {
+    this._noise({ dur: 0.09, freq: 2600, q: 4, gain: 0.38, type: 'highpass' });
+    this._tone({ f0: 680, f1: 310, dur: 0.13, gain: 0.18, type: 'triangle' });
+  }
+
+  pickup() {
+    this._tone({ f0: 540, f1: 880, dur: 0.08, gain: 0.17, type: 'sine' });
+    this._tone({ f0: 760, f1: 1040, dur: 0.07, gain: 0.12, type: 'triangle', delay: 0.045 });
+  }
+
   hurt() {
     this._tone({ f0: 220, f1: 110, dur: 0.22, gain: 0.3, type: 'sawtooth' });
     this._noise({ dur: 0.12, freq: 600, q: 1, gain: 0.3 });

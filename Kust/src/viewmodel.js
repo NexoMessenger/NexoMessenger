@@ -896,6 +896,29 @@ function componentItemModel(id = 'scrap') {
   const g = new THREE.Group();
   const steel = MAT.steel, dark = MAT.steelDark, wood = MAT.woodDark;
   switch (id) {
+    case 'low_grade_fuel': {
+      const can = new THREE.Mesh(new THREE.CapsuleGeometry(.075, .18, 4, 8), MAT.hazmat);
+      can.scale.set(.88, 1, .62); can.rotation.z = -.08; can.position.y = .015; g.add(can);
+      addCylinder(g, MAT.gunDark, .045, .045, .055, [0, .135, 0], 7);
+      addCylinder(g, MAT.brass, .016, .016, .06, [.018, .18, 0], 6, [0, 0, Math.PI / 2]);
+      addBox(g, MAT.woodDark, [.075, .06, .014], [0, .005, .04]);
+      break;
+    }
+    case 'explosives': {
+      const bundle = new THREE.Group();
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, .24, 8), MAT.gunDark);
+      stick.rotation.z = Math.PI / 2; bundle.add(stick);
+      for (const y of [-.035, 0, .035]) {
+        const dynamite = new THREE.Mesh(new THREE.CylinderGeometry(.026, .026, .23, 8), MAT.hazmat);
+        dynamite.rotation.z = Math.PI / 2; dynamite.position.y = y; bundle.add(dynamite);
+        addBox(bundle, MAT.woodDark, [.016, .025, .018], [.125, y, 0]);
+      }
+      for (const x of [-.08, .08]) addBox(bundle, MAT.rope, [.018, .1, .095], [x, 0, .025]);
+      const fuse = new THREE.Mesh(new THREE.TorusGeometry(.04, .007, 4, 8, Math.PI), MAT.brass);
+      fuse.position.set(-.13, .07, 0); bundle.add(fuse);
+      g.add(bundle);
+      break;
+    }
     case 'metal_spring':
       for (let i = 0; i < 5; i++) {
         const coil = new THREE.Mesh(new THREE.TorusGeometry(.065, .012, 5, 12), steel);
@@ -958,7 +981,14 @@ function componentItemModel(id = 'scrap') {
       addBox(g, MAT.brass, [.035, .11, .055], [-.06, -.04, 0], [0, 0, -.4]);
       break;
     case 'propane_tank':
+    case 'empty_propane_tank':
       addCylinder(g, MAT.gunDark, .085, .085, .25, [0, .015, 0], 9);
+      if (id === 'empty_propane_tank') {
+        addCylinder(g, MAT.steelDark, .069, .069, .19, [0, .02, 0], 9);
+        addCylinder(g, dark, .052, .052, .16, [0, .025, 0], 9);
+        addBox(g, MAT.brass, [.045, .025, .04], [.055, .04, .045], [0, 0, -.18]);
+        break;
+      }
       addCylinder(g, steel, .07, .07, .035, [0, .16, 0], 9);
       addCylinder(g, MAT.brass, .018, .018, .065, [0, .205, 0], 7);
       addBox(g, dark, [.12, .025, .04], [0, -.13, 0]);
@@ -1002,6 +1032,9 @@ const MODELS = {
   sledge: sledgeModel,
   build_plan: buildPlanModel,
   metal_fragments: metalFragmentsModel,
+  low_grade_fuel: componentItemModel,
+  empty_propane_tank: componentItemModel,
+  explosives: componentItemModel,
   hq_metal: hqMetalModel,
   hazmat_suit: () => suitItemModel(false),
   metal_armor: () => suitItemModel(true),

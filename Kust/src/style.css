@@ -60,6 +60,28 @@ body.menu-open { touch-action: pan-y; }
   font-size: 13px; padding: 4px 14px; border-radius: 14px;
   background: rgba(10,14,18,.7); color: #ffe9a8; white-space: nowrap;
 }
+.loot-healthbar {
+  position: absolute;
+  z-index: 11;
+  left: 50%;
+  top: calc(50% + 70px);
+  width: min(230px, 68vw);
+  padding: 7px 9px 8px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(203, 208, 196, .3);
+  border-radius: 5px;
+  background: rgba(12, 16, 17, .78);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .3);
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity .32s ease;
+}
+.loot-healthbar.fading { opacity: 0; }
+.loot-health-heading { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 5px; color: #e3e6dc; font-size: 10px; }
+.loot-health-heading strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loot-health-heading span { color: #c3c9bc; font-variant-numeric: tabular-nums; }
+.loot-health-track { height: 5px; overflow: hidden; border-radius: 4px; background: rgba(0, 0, 0, .64); }
+.loot-health-track span { display: block; height: 100%; width: 100%; border-radius: inherit; transition: width .18s ease, background-color .18s ease; }
 
 #toasts {
   position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%);

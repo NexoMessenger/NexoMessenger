@@ -14,6 +14,7 @@ import { ViewModel } from './viewmodel.js';
 import { COMPONENT_IDS, ITEMS } from '../shared/items.js';
 import { addItem, countItem } from '../shared/inventory.js';
 import { deployableKindFor, deployableLabel } from '../shared/deployables.js';
+import { BARREL_HIT_COOLDOWN_MS, LOOT_CONTAINER_INFO, LOOT_CRATE_KINDS } from '../shared/loot.js';
 import { heightAt, landscapeAt, ISLAND_RADIUS, BIOMES, islandMaskAt } from '../shared/worldgen.js';
 import { isFoundationType, isDoorType } from '../shared/build.js';
 
@@ -318,6 +319,7 @@ const state = {
   boxKind: 'large_box',
   target: null,          // во что целится
   lastMineSend: 0,
+  lastLootHitSend: 0,
   actionDownAt: 0,
   actionHeldPrev: false,
   ping: null,
@@ -383,7 +385,9 @@ function toastType(m) {
 
 function refName(r) {
   if (r !== 'box') return 'inv';
-  return (state.boxKind === 'corpse' ? 'corpse:' : 'box:') + state.boxId;
+  const prefix = state.boxKind === 'corpse' ? 'corpse:'
+    : LOOT_CRATE_KINDS.includes(state.boxKind) ? 'loot:' : 'box:';
+  return prefix + state.boxId;
 }
 
 const ui = new UI({
@@ -755,6 +759,7 @@ function route(msg) {
   switch (msg.t) {
     case 'welcome': {
       world.syncBuilds(msg.builds || []);
+      world.setLootState(msg.loot || {});
       for (const [id, n] of Object.entries(msg.nodes || {})) {
         if (n.gone) world.setNode(id, n.hp, true);
         else world.setNode(id, n.hp, false);
@@ -823,20 +828,49 @@ function route(msg) {
       break;
     case 'box':
       state.boxId = msg.id;
-      state.boxKind = msg.container === 'corpse'
-        ? 'corpse'
-        : deployableKindFor(msg.container) || 'large_box';
-      ui.setBox(msg.id, msg.slots, state.boxKind, msg.title, msg.durability, msg.upkeep);
+      state.boxKind = msg.container === 'corpse' ? 'corpse'
+        : LOOT_CRATE_KINDS.includes(msg.container) ? msg.container
+          : deployableKindFor(msg.container) || 'large_box';
+      ui.setBox(msg.id, msg.slots, state.boxKind,
+        msg.title || LOOT_CONTAINER_INFO[state.boxKind]?.title, msg.durability, msg.upkeep);
+      break;
+    case 'lootBarrelState': {
+      if (!msg.barrel) break;
+      world.updateLootBarrel(msg.barrel);
+      world.hitLootBarrel(msg.barrel.id);
+      if (state.target?.kind === 'lootBarrel' && state.target.id === msg.barrel.id) {
+        const names = { barrel_blue: 'Синяя бочка', barrel_red: 'Красная бочка', barrel_yellow: 'Жёлтая бочка' };
+        ui.showLootHealth(msg.barrel.id, names[msg.barrel.kind] || 'Бочка', msg.barrel.hp, msg.barrel.maxHp);
+      }
+      break;
+    }
+    case 'lootDropsAdded':
+      world.addGroundLootDrops(msg.drops || []);
+      break;
+    case 'lootDropUpdated':
+      if (msg.drop) world.addGroundLootDrops([msg.drop]);
+      break;
+    case 'lootDropRemoved':
+      world.removeGroundLootDrop(msg.id);
+      break;
+    case 'lootCrateState':
+      if (msg.crate) world.updateLootCrate(msg.crate);
+      break;
+    case 'lootPickedUp':
+      sounds.pickup();
+      ui.toast(`+${msg.count || 1} ${ITEMS[msg.itemId]?.name || msg.itemId}`, 'good');
       break;
     case 'containerGone': {
-      const goneKind = msg.kind === 'corpse' ? 'corpse' : deployableKindFor(msg.kind) || 'large_box';
+      const goneKind = msg.kind === 'corpse' ? 'corpse'
+        : LOOT_CRATE_KINDS.includes(msg.kind) ? msg.kind
+          : deployableKindFor(msg.kind) || 'large_box';
       if (state.boxId === msg.id && state.boxKind === goneKind) {
         ui.closeInv();
         state.boxId = null;
         state.boxKind = 'large_box';
         ui.toast(goneKind === 'corpse'
           ? 'Труп исчез'
-          : `Контейнер «${deployableLabel(goneKind)}» уничтожен`, 'bad');
+          : `Контейнер «${LOOT_CONTAINER_INFO[goneKind]?.title || deployableLabel(goneKind)}» уничтожен`, 'bad');
       }
       break;
     }
@@ -1416,6 +1450,12 @@ function currentDownedPVPTarget(maxDist = 4.6) {
 function targetLabel(t, pvp) {
   if (pvp) return remote.isDowned(pvp) ? 'Удерживай — поднять напарника' : 'Ударить';
   if (!t) return '';
+  if (t.kind === 'lootDrop') {
+    const name = ITEMS[t.itemId]?.name || t.itemId;
+    return `[E] Подобрать · ${name}${t.count > 1 ? ` ×${t.count}` : ''}`;
+  }
+  if (t.kind === 'lootCrate') return `[E] Открыть · ${t.title || LOOT_CONTAINER_INFO[t.crateKind]?.title || 'Ящик'}`;
+  if (t.kind === 'lootBarrel') return `Удерживай — разбить бочку (${Math.max(0, t.hp || 0)} / ${t.maxHp || 50})`;
   if (t.kind === 'corpse') return 'Обыскать труп';
   if (t.kind === 'node') {
     const k = kindOf(t.id);
@@ -1448,6 +1488,14 @@ function targetLabel(t, pvp) {
 function tryTapInteract(target = state.target) {
   const t = target;
   if (!t || !state.driver) return;
+  if (t.kind === 'lootDrop') {
+    state.driver.send({ t: 'lootPickup', id: t.id });
+    return;
+  }
+  if (t.kind === 'lootCrate') {
+    state.driver.send({ t: 'lootCrateGet', id: t.id });
+    return;
+  }
   if (t.kind === 'corpse') {
     state.driver.send({ t: 'corpseGet', id: t.id });
   } else if (t.kind === 'build' && t.build.type === 'box') {
@@ -1475,7 +1523,10 @@ worldTapLayer.addEventListener('pointerup', (event) => {
   if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) return;
   if (!state.playing || state.dead || state.downed || state.sleeping || ui.isInvOpen() || ui.isBuildWheelOpen()) return;
   const target = currentTargetAtPointer(event.clientX, event.clientY);
-  if (target?.kind === 'build' && target.build.type === 'box' && target.dist <= 3) {
+  const isStorage = target?.kind === 'build' && target.build.type === 'box' && target.dist <= 3;
+  const isLootCrate = target?.kind === 'lootCrate' && target.dist <= 3;
+  const isGroundLoot = target?.kind === 'lootDrop' && target.dist <= 1.9;
+  if (isStorage || isLootCrate || isGroundLoot) {
     state.target = target;
     tryTapInteract(target);
   }
@@ -1514,7 +1565,12 @@ function loop() {
       state.reviveTarget = null;
       state.reviveCanceled = false;
       state.actionMode = null;
-      if (!wasReviving && performance.now() - state.actionDownAt < 260) tryTapInteract();
+      const tapTarget = state.target;
+      const alwaysTapInteract = tapTarget?.kind === 'lootCrate' || tapTarget?.kind === 'lootDrop';
+      const tapWindow = 260;
+      if (!wasReviving && (alwaysTapInteract || performance.now() - state.actionDownAt < tapWindow)) {
+        tryTapInteract(tapTarget);
+      }
       ui.setActionRing(0);
     }
     state.actionHeldPrev = held;
@@ -1585,6 +1641,17 @@ function loop() {
       } else if (held && state.actionMode === 'revive') {
         // Не превращаем завершившуюся/прерванную помощь в случайный удар.
         ui.setActionRing(0);
+      } else if (held && t?.kind === 'lootBarrel') {
+        if (!state.lastLootHitSend || now - state.lastLootHitSend >= BARREL_HIT_COOLDOWN_MS) {
+          state.lastLootHitSend = now;
+          state.driver.send({ t: 'lootHit', id: t.id });
+          world.hitLootBarrel(t.id);
+          vm.swing();
+          sounds.metalHit();
+          ui.setActionRing(0);
+        } else {
+          ui.setActionRing((now - state.lastLootHitSend) / BARREL_HIT_COOLDOWN_MS);
+        }
       } else if (held && pvpAtk && now - state.attackLast >= atkCd) {
         state.attackLast = now;
         state.driver.send({ t: 'attack' });
@@ -1609,7 +1676,8 @@ function loop() {
         } else {
           ui.setActionRing((now - state.lastMineSend) / mineMs);
         }
-      } else if (held && t && (t.kind === 'corpse' || (t.kind === 'build' && (t.build.type === 'box' || isDoorType(t.build.type))))) {
+      } else if (held && t && (t.kind === 'corpse' || t.kind === 'lootCrate' || t.kind === 'lootDrop'
+        || (t.kind === 'build' && (t.build.type === 'box' || isDoorType(t.build.type))))) {
         ui.setActionRing(Math.min(1, (now - state.actionDownAt) / 260));
       } else if (held && !t && !pvp && sel && ITEMS[sel.id] && ITEMS[sel.id].food && now - state.eatLast >= 900) {
         state.eatLast = now;
@@ -1620,8 +1688,13 @@ function loop() {
         ui.setActionRing(0);
       }
     }
+    const contextActionLabel = t?.kind === 'lootDrop' ? 'Подобрать'
+      : t?.kind === 'lootCrate' ? 'Открыть'
+        : t?.kind === 'lootBarrel' ? 'Ударить' : null;
     ui.setActionLabel(buildsys.active ? '' : label
-      ? (t && t.kind === 'node' ? 'Добыть' : (label === 'Ударить' || label === 'Съесть') ? label : label.includes('поднять') ? 'Поднять' : 'Действие')
+      ? (contextActionLabel || (t && t.kind === 'node' ? 'Добыть'
+        : (label === 'Ударить' || label === 'Съесть') ? label
+          : label.includes('поднять') ? 'Поднять' : 'Действие'))
       : '');
 
     world.update(dt, camera);
@@ -1677,6 +1750,9 @@ window.__KUST__ = {
       yaw: player ? +player.yaw.toFixed(3) : null,
       target: state.target ? { kind: state.target.kind, id: state.target.id || (state.target.build && state.target.build.id) } : null,
       remote: remote.state(),
+      lootBarrels: world ? [...world.lootRenderer.barrels.values()].filter(barrel => !barrel.broken).length : 0,
+      lootCrates: world ? [...world.lootRenderer.crates.values()].filter(crate => crate.active !== false).length : 0,
+      groundLoot: world ? world.lootRenderer.drops.size : 0,
       gone: world && world.nodesGone ? [...world.nodesGone] : [],
       ping: state.ping,
       hp: state.hp,
@@ -1691,6 +1767,7 @@ window.__KUST__ = {
       pvpDowned: state.pvpDowned,
       actionMode: state.actionMode,
       holdingAction: !!(controls.actionHeld || controls.isActionKey()),
+      actionHeldPrev: state.actionHeldPrev,
       invOpen: ui.isInvOpen(),
       buildActive: !!buildsys?.active,
       buildPlanMode: !!buildsys?.planMode,
@@ -1776,6 +1853,25 @@ window.__KUST__ = {
   mine(id) { if (state.driver) state.driver.send({ t: 'mine', id }); },
   place(item, i, j, edge, level, rotation) { if (state.driver) state.driver.send({ t: 'place', item, i, j, edge, level, rotation }); },
   openBox(id) { if (state.driver) state.driver.send({ t: 'boxGet', buildId: id }); },
+  openLootCrate(id) { if (state.driver) state.driver.send({ t: 'lootCrateGet', id }); },
+  hitLootBarrel(id) { if (state.driver) state.driver.send({ t: 'lootHit', id }); },
+  pickupLoot(id) { if (state.driver) state.driver.send({ t: 'lootPickup', id }); },
+  aimAtLoot(id) {
+    if (!player || !world) return false;
+    const record = world.lootRenderer.barrels.get(id) || world.lootRenderer.crates.get(id) || world.lootRenderer.drops.get(id);
+    if (!record) return false;
+    const lift = record.itemId ? 0.12 : LOOT_CRATE_KINDS.includes(record.kind) ? 0.4 : 0.58;
+    player.aimAt({ x: record.x, y: record.y + lift, z: record.z });
+    return true;
+  },
+  lootRecords() {
+    if (!world) return { barrels: [], crates: [], drops: [] };
+    return {
+      barrels: [...world.lootRenderer.barrels.values()].map(record => ({ ...record })),
+      crates: [...world.lootRenderer.crates.values()].map(record => ({ ...record })),
+      drops: [...world.lootRenderer.drops.values()].map(record => ({ ...record })),
+    };
+  },
   boxSlots() { return ui.box; },
   gamePos() {
     if (!state.driver || state.driver.kind !== 'local') return null;

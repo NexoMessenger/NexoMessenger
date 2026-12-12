@@ -5,6 +5,9 @@ export const C = {
   JOIN: 'join',         // { name }
   MOVE: 'move',         // { p:[x,y,z], r:[yaw,pitch] }
   MINE: 'mine',         // { id }  — один удар по объекту
+  LOOT_HIT: 'lootHit',  // { id }  — авторитетный удар по бочке
+  LOOT_PICKUP: 'lootPickup', // { id } — подбор наземного лута
+  LOOT_CRATE_GET: 'lootCrateGet', // { id } — открыть дорожный лутбокс
   TRANSFER: 'transfer', // { from, to, fromSlot, toSlot }  from/to: 'inv' | 'box:<id>'
   LOOT_ALL: 'lootAll',  // — atomically move as much as fits from the open container
   CRAFT: 'craft',       // { recipe }
@@ -31,6 +34,12 @@ export const S = {
   NODE: 'node',         // { id, hp, gone }  (изменение объекта мира)
   INV: 'inv',           // { slots }  — авторитетный инвентарь игрока
   BOX: 'box',           // { id, slots, durability? }
+  LOOT_BARREL_STATE: 'lootBarrelState',
+  LOOT_DROPS_ADDED: 'lootDropsAdded',
+  LOOT_DROP_UPDATED: 'lootDropUpdated',
+  LOOT_DROP_REMOVED: 'lootDropRemoved',
+  LOOT_CRATE_STATE: 'lootCrateState',
+  LOOT_PICKED_UP: 'lootPickedUp',
   BADD: 'badd',         // { b }  — новая постройка
   BDEL: 'bdel',         // { id }
   DOOR_STATE: 'door',   // { id, open }

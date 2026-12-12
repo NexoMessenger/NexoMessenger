@@ -3,10 +3,14 @@ import { ITEMS } from '../shared/items.js';
 
 const BASE_URL = import.meta.env?.BASE_URL || './';
 const ICON_CLASSES = /^[a-zA-Z0-9 _-]+$/;
+const LOCAL_ICON_PATH = /^item-icons\/[a-zA-Z0-9_-]+\.svg$/;
 
 export function iconSrcFor(id) {
-  const safeId = Object.prototype.hasOwnProperty.call(ITEMS, id) ? id : 'default';
-  return `${BASE_URL}item-icons/${safeId}.svg`;
+  const registered = Object.prototype.hasOwnProperty.call(ITEMS, id);
+  const item = registered ? ITEMS[id] : null;
+  const declaredIcon = typeof item?.icon === 'string' && LOCAL_ICON_PATH.test(item.icon) ? item.icon : null;
+  const iconPath = declaredIcon || `item-icons/${registered ? id : 'default'}.svg`;
+  return `${BASE_URL}${iconPath}`;
 }
 
 export function iconFor(id, className = 'icon') {

@@ -36,6 +36,7 @@ test('component catalog contains all requested metadata and local SVG assets', (
     assert.equal(item.name, name);
     assert.equal(item.category, 'component');
     assert.equal(item.maxStack, stack);
+    assert.equal(item.icon, `item-icons/${id}.svg`);
     assert.equal(maxStack(id), stack, `${id} stack limit reaches shared inventory rules`);
     assert.equal(item.description, description);
     assert.ok(['common', 'uncommon', 'rare'].includes(item.rarity), `${id} has a supported rarity`);

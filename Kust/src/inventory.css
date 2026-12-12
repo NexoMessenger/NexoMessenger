@@ -841,6 +841,11 @@ body.inventory-open #hud {
 #inv-overlay #inv-panel.container-tool_cupboard #box-grid.slot-grid {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
+#inv-overlay #inv-panel.container-loot_crate #box-grid.slot-grid,
+#inv-overlay #inv-panel.container-toolbox #box-grid.slot-grid,
+#inv-overlay #inv-panel.container-military_crate #box-grid.slot-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 #inv-overlay #inv-panel.with-box #box-grid .slot { min-height: 0; }
 
 #inv-overlay #inv-panel.with-box #inv-avatar-card {
