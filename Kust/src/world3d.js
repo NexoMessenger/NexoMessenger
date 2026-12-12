@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 import { SEED, heightAt, landscapeAt, slopeAt, generateProps, ISLAND_RADIUS, mulberry32, BIOMES, biomeAt, islandMaskAt, resamplePath } from '../shared/worldgen.js';
+import { ITEMS } from '../shared/items.js';
+import { LOOT_BARREL_KINDS, LOOT_CONTAINER_INFO, LOOT_CRATE_KINDS } from '../shared/loot.js';
+import { LootRenderer } from './loot-renderer.js';
 import { createWaterMaterial } from './water.js';
 import { loadDeployableModel } from './deployable-models.js';
 import { loadDoorModel, createDoorPivots } from './door-models.js';
@@ -766,7 +769,8 @@ export class World {
     this.raycastables = [];
     this.buildGroup = new THREE.Group();
     this.propGroup = new THREE.Group();
-    this.interactRaycastRoots = [this.propGroup, this.buildGroup];
+    this.lootRenderer = new LootRenderer();
+    this.interactRaycastRoots = [this.propGroup, this.buildGroup, this.lootRenderer.group];
     this.featureGroup = new THREE.Group();
     this.riverGroup = new THREE.Group();
     this.stationGroup = new THREE.Group();
@@ -779,7 +783,7 @@ export class World {
     this._props();
     this._gasStation();
 
-    scene.add(this.buildGroup, this.propGroup, this.markGroup,
+    scene.add(this.buildGroup, this.propGroup, this.lootRenderer.group, this.markGroup,
       this.featureGroup, this.riverGroup, this.stationGroup);
     this._sunTarget = new THREE.Vector3(0, 0, 0);
   }
@@ -2518,6 +2522,13 @@ export class World {
       ? (open ? [1.45, -1.45] : [0, 0]) : [open ? -1.85 : 0];
   }
 
+  setLootState(state) { this.lootRenderer.setState(state); this._circleCache = null; }
+  updateLootBarrel(record) { this.lootRenderer.updateBarrel(record); this._circleCache = null; }
+  updateLootCrate(record) { this.lootRenderer.updateCrate(record); this._circleCache = null; }
+  addGroundLootDrops(records) { this.lootRenderer.addDrops(records); }
+  removeGroundLootDrop(id) { this.lootRenderer.removeDrop(id); }
+  hitLootBarrel(id) { this.lootRenderer.hitBarrel(id); }
+
   // ---------- рейкасты ----------
   raycastGround(raycaster) {
     const hits = raycaster.intersectObject(this.terrain, false);
@@ -2540,6 +2551,23 @@ export class World {
         const id = o.userData.nodeIds[h.instanceId];
         if (this.nodesGone && this.nodesGone.has(id)) continue;
         return { kind: 'node', id, dist: h.distance, point: h.point };
+      }
+      if (o.isInstancedMesh && o.userData.lootBatch && h.instanceId !== undefined) {
+        const record = this.lootRenderer.raycastRecord(o, h.instanceId);
+        if (!record) continue;
+        if (record.itemId) {
+          if (h.distance > 2.1) continue;
+          return { kind: 'lootDrop', id: record.id, itemId: record.itemId, count: record.count, dist: h.distance, point: h.point };
+        }
+        if (LOOT_BARREL_KINDS.includes(record.kind)) {
+          return { kind: 'lootBarrel', id: record.id, barrelKind: record.kind,
+            hp: record.hp, maxHp: record.maxHp, dist: h.distance, point: h.point };
+        }
+        if (LOOT_CRATE_KINDS.includes(record.kind)) {
+          const info = LOOT_CONTAINER_INFO[record.kind];
+          return { kind: 'lootCrate', id: record.id, crateKind: record.kind,
+            title: info?.title || 'Ящик', dist: h.distance, point: h.point };
+        }
       }
       if (o.userData.build) {
         return { kind: 'build', build: o.userData.build, dist: h.distance, point: h.point };
@@ -2566,6 +2594,14 @@ export class World {
         topRadius: 0.44 * it.s,
         kind: 'rock', id: it.id,
       });
+    }
+    for (const barrel of this.lootRenderer.barrels.values()) {
+      if (barrel.broken) continue;
+      out.push({ x: barrel.x, z: barrel.z, r: 0.48, kind: 'lootBarrel', id: barrel.id });
+    }
+    for (const crate of this.lootRenderer.crates.values()) {
+      if (crate.active === false) continue;
+      out.push({ x: crate.x, z: crate.z, r: crate.kind === 'military_crate' ? 0.58 : 0.52, kind: 'lootCrate', id: crate.id });
     }
     this._circleCache = out;
     return out;
@@ -2597,6 +2633,7 @@ export class World {
 
   // ---------- анимации ----------
   update(dt, camera = null) {
+    this.lootRenderer.update(dt, camera);
     // Медленный общий подъём моря плюс нормали и мелкая рябь из водного шейдера.
     this._t += dt;
     const t = this._t;

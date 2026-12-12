@@ -1,5 +1,5 @@
-// Locally bundled GLB props for future barrel/crate loot content.
-// Registering and loading these models does not spawn them in the world.
+// Locally bundled GLB props shared by the pooled roadside-loot renderer.
+// Spawn records and gameplay tables live in shared/loot.js.
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 

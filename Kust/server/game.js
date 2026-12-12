@@ -18,6 +18,12 @@ import {
 } from '../shared/inventory.js';
 import { SEED, CELL, ISLAND_RADIUS, generateProps, heightAt, slopeAt, findSpawn } from '../shared/worldgen.js';
 import {
+  BARREL_HIT_COOLDOWN_MS, BARREL_HP, LOOT_CRATE_KINDS, LOOT_CONTAINER_INFO,
+  LOOT_CRATE_RESPAWN_MAX_MS, LOOT_CRATE_RESPAWN_MIN_MS, LOOT_INTERACT_RANGE,
+  LOOT_PICKUP_RANGE, createGroundDrops, generateCrateLoot, generateLootSpawns,
+  lootRandom,
+} from '../shared/loot.js';
+import {
   MAX_SLOPE, PLACE_RANGE, BUILD_ACTION_RANGE, MAX_BUILD_LEVEL, INTERACT_RANGE,
   FOUNDATION_LIFT_STEP, MIN_FOUNDATION_LIFT, MAX_FOUNDATION_LIFT,
   BUILD_GRADES, buildGradeIndex, canUpgradeGrade, cellCenter, wallKey,
@@ -120,6 +126,10 @@ export class Game {
     this.broadcast = broadcast || (() => {});
     this.now = now;
     this.props = generateProps(seed);
+    const lootWorld = generateLootSpawns(seed, this.props);
+    this.lootBarrels = new Map(lootWorld.barrels.map(barrel => [barrel.id, barrel]));
+    this.lootCrates = new Map(lootWorld.crates.map(crate => [crate.id, crate]));
+    this.groundLoot = new Map();
     this.nodes = {};
     for (const t of this.props.trees) this.nodes[t.id] = { hp: TREE_HP, max: TREE_HP, gone: false, kind: 'tree' };
     for (const r of this.props.rocks) this.nodes[r.id] = { hp: ROCK_HP, max: ROCK_HP, gone: false, kind: 'rock' };
@@ -287,6 +297,12 @@ export class Game {
       if (!corpse || corpse.expiresAt <= this.now()) return null;
       return { slots: corpse.slots, kind: 'corpse', corpseId: id, corpse };
     }
+    if (ref && ref.startsWith('loot:')) {
+      const id = ref.slice(5);
+      const crate = this.lootCrates.get(id);
+      if (!crate) return null;
+      return { slots: crate.slots, kind: 'loot', lootId: id, crate };
+    }
     return null;
   }
 
@@ -296,6 +312,159 @@ export class Game {
     const p = this.playerByPid(pid);
     if (!p) return Infinity;
     return Math.hypot(p.pos[0] - x, p.pos[2] - z);
+  }
+
+  _publicBarrel(barrel) {
+    return {
+      id: barrel.id, kind: barrel.kind, x: barrel.x, y: barrel.y, z: barrel.z,
+      yaw: barrel.yaw, zone: barrel.zone, hp: barrel.hp, maxHp: barrel.maxHp, broken: !!barrel.broken,
+    };
+  }
+
+  _publicCrate(crate) {
+    return {
+      id: crate.id, kind: crate.kind, x: crate.x, y: crate.y, z: crate.z,
+      yaw: crate.yaw, zone: crate.zone, active: crate.active !== false,
+      respawnAt: crate.respawnAt || null,
+    };
+  }
+
+  lootSnapshot() {
+    return {
+      barrels: [...this.lootBarrels.values()].map(barrel => this._publicBarrel(barrel)),
+      crates: [...this.lootCrates.values()].map(crate => this._publicCrate(crate)),
+      drops: [...this.groundLoot.values()].map(drop => ({ ...drop, kick: null, createdAt: undefined })),
+    };
+  }
+
+  _lootCrateTitle(crate) {
+    const title = LOOT_CONTAINER_INFO[crate.kind]?.title || 'Лутбокс';
+    if (!crate.respawnAt || crate.slots.some(Boolean)) return title;
+    const minutes = Math.max(1, Math.ceil((crate.respawnAt - this.now()) / 60_000));
+    return `${title} · респавн ${minutes} мин`;
+  }
+
+  _startLootCrateRespawn(crate) {
+    if (!crate || crate.respawnAt || crate.slots.some(Boolean)) return false;
+    const rand = lootRandom(this.seed, `crate-respawn:${crate.id}`, crate.cycle || 0);
+    const delay = LOOT_CRATE_RESPAWN_MIN_MS
+      + Math.floor(rand() * (LOOT_CRATE_RESPAWN_MAX_MS - LOOT_CRATE_RESPAWN_MIN_MS + 1));
+    crate.respawnAt = this.now() + delay;
+    this.broadcast({ t: 'lootCrateState', crate: this._publicCrate(crate) });
+    this.dirty();
+    return true;
+  }
+
+  _tickLoot() {
+    const now = this.now();
+    let changed = false;
+    for (const crate of this.lootCrates.values()) {
+      if (!crate.respawnAt || crate.respawnAt > now) continue;
+      crate.cycle = (Number(crate.cycle) || 0) + 1;
+      crate.slots = generateCrateLoot(crate.kind, this.seed, crate.id, crate.cycle);
+      crate.respawnAt = null;
+      crate.active = true;
+      this.broadcast({ t: 'lootCrateState', crate: this._publicCrate(crate) });
+      this._sendLootCrateBoxUpdate(crate.id);
+      changed = true;
+    }
+    if (changed) this.dirty();
+  }
+
+  _sendLootCrateBoxUpdate(crateId) {
+    const crate = this.lootCrates.get(crateId);
+    if (!crate) return;
+    for (const [pid, player] of this.players) {
+      if (player.openContainer !== `loot:${crateId}`) continue;
+      this.sendTo(pid, {
+        t: 'box', id: crate.id, container: crate.kind,
+        title: this._lootCrateTitle(crate), slots: crate.slots,
+      });
+    }
+  }
+
+  _isFacingLoot(player, x, z) {
+    const dx = x - player.pos[0], dz = z - player.pos[2];
+    const distance = Math.hypot(dx, dz);
+    if (distance < 0.75) return true;
+    const yaw = Number(player.rot?.[0]) || 0;
+    const forwardX = -Math.sin(yaw), forwardZ = -Math.cos(yaw);
+    return (dx * forwardX + dz * forwardZ) / distance >= Math.cos(0.92);
+  }
+
+  onLootHit(pid, msg) {
+    const player = this.playerByPid(pid);
+    const barrel = this.lootBarrels.get(String(msg.id || ''));
+    if (!player || !barrel || barrel.broken || barrel.hp <= 0) return;
+    if (this.distTo(pid, barrel.x, barrel.y, barrel.z) > LOOT_INTERACT_RANGE) {
+      this.toast(pid, 'Подойдите ближе к бочке');
+      return;
+    }
+    if (!this._isFacingLoot(player, barrel.x, barrel.z)) return;
+    const now = this.now();
+    if (now - player.lastLootHitAt < BARREL_HIT_COOLDOWN_MS) return;
+    player.lastLootHitAt = now;
+    const held = this.heldId(player);
+    const item = held && ITEMS[held];
+    const rawDamage = item?.tool ? 20 : item?.weapon ? Number(item.weapon.dmg) : 15;
+    const damage = Math.round(Math.max(15, Math.min(25, Number(rawDamage) || 15)));
+    barrel.hp = Math.max(0, barrel.hp - damage);
+    if (barrel.hp <= 0) {
+      barrel.hp = 0;
+      barrel.broken = true;
+      const drops = createGroundDrops(barrel, this.seed, now);
+      for (const drop of drops) this.groundLoot.set(drop.id, drop);
+      this.broadcast({ t: 'lootBarrelState', barrel: this._publicBarrel(barrel), damage, by: pid });
+      if (drops.length) this.broadcast({ t: 'lootDropsAdded', drops });
+      this.toast(pid, 'Бочка разбита');
+    } else {
+      this.broadcast({ t: 'lootBarrelState', barrel: this._publicBarrel(barrel), damage, by: pid });
+    }
+    this.dirty();
+  }
+
+  onLootPickup(pid, msg) {
+    const player = this.playerByPid(pid);
+    const drop = this.groundLoot.get(String(msg.id || ''));
+    if (!player || !drop) { this.toast(pid, 'Этот предмет уже подобрали'); return; }
+    if (this.distTo(pid, drop.x, drop.y, drop.z) > LOOT_PICKUP_RANGE) {
+      this.toast(pid, 'Подойдите ближе, чтобы подобрать предмет');
+      return;
+    }
+    const before = drop.count;
+    const left = addItem(player.inv, drop.itemId, before);
+    const moved = before - left;
+    if (moved <= 0) { this.toast(pid, 'В инвентаре нет места'); return; }
+    if (left > 0) {
+      drop.count = left;
+      this.broadcast({ t: 'lootDropUpdated', drop: { ...drop, kick: null, createdAt: undefined } });
+    } else {
+      this.groundLoot.delete(drop.id);
+      this.broadcast({ t: 'lootDropRemoved', id: drop.id });
+    }
+    this.sendTo(pid, { t: 'inv', slots: player.inv });
+    this.sendTo(pid, { t: 'lootPickedUp', itemId: drop.itemId, count: moved });
+    this.dirty();
+  }
+
+  onLootCrateGet(pid, msg) {
+    const player = this.playerByPid(pid);
+    const crate = this.lootCrates.get(String(msg.id || ''));
+    if (!player || !crate || !LOOT_CRATE_KINDS.includes(crate.kind)) {
+      this.toast(pid, 'Ящик не найден');
+      return;
+    }
+    if (this.distTo(pid, crate.x, crate.y, crate.z) > DEPLOYABLE_INTERACT_RANGE) {
+      this.toast(pid, 'Подойдите ближе к ящику (до 3 м)');
+      return;
+    }
+    player.openBox = null;
+    player.openContainer = `loot:${crate.id}`;
+    this._startLootCrateRespawn(crate);
+    this.sendTo(pid, {
+      t: 'box', id: crate.id, container: crate.kind,
+      title: this._lootCrateTitle(crate), slots: crate.slots,
+    });
   }
 
   toast(pid, msg) { this.sendTo(pid, { t: 'toast', msg }); }
@@ -343,6 +512,8 @@ export class Game {
         case 'wake': if (p) p.sleeping = false; return;
         case 'move': return this.onMove(pid, msg);
         case 'mine': return this.onMine(pid, msg);
+        case 'lootHit': return this.onLootHit(pid, msg);
+        case 'lootPickup': return this.onLootPickup(pid, msg);
         case 'transfer': return this.onTransfer(pid, msg);
         case 'lootAll': return this.onLootAll(pid);
         case 'craft': return this.onCraft(pid, msg);
@@ -352,6 +523,7 @@ export class Game {
         case 'demolish': return this.onDemolish(pid, msg);
         case 'door': return this.onDoor(pid, msg);
         case 'boxGet': return this.onBoxGet(pid, msg);
+        case 'lootCrateGet': return this.onLootCrateGet(pid, msg);
         case 'select': return this.onSelect(pid, msg);
         case 'eat': return this.onEat(pid, msg);
         case 'attack': return this.onAttack(pid, msg);
@@ -407,6 +579,7 @@ export class Game {
       sleeping: false,   // сервер включает сон на входе и после возрождения
       lastMineAt: 0,
       lastAtkAt: 0,
+      lastLootHitAt: -Infinity,
       lastEatAt: 0,
       openBox: null,
       openContainer: null,
@@ -428,6 +601,7 @@ export class Game {
   // тик выживания: голод тратится, голодание режет здоровье, сытость лечит
   tick() {
     this._tickUpkeep();
+    this._tickLoot();
     const revivedThisTick = new Set();
     // Удержание помощи проверяется сервером: клиент не может сам завершить подъём.
     for (const [helperPid, action] of this.reviveActions) {
@@ -686,6 +860,21 @@ export class Game {
         }
       }
     }
+    if (to.kind === 'loot') {
+      this.toast(pid, 'Из дорожного лутбокса можно только забирать предметы');
+      return;
+    }
+    for (const endpoint of [from, to]) {
+      if (endpoint.kind !== 'loot') continue;
+      const player = this.playerByPid(pid);
+      const crate = endpoint.crate;
+      if (!crate || !player || player.openContainer !== `loot:${endpoint.lootId}`) {
+        this.toast(pid, 'Сначала откройте ящик'); return;
+      }
+      if (this.distTo(pid, crate.x, crate.y, crate.z) > DEPLOYABLE_INTERACT_RANGE) {
+        this.toast(pid, 'Подойдите ближе к ящику (до 3 м)'); return;
+      }
+    }
     for (const endpoint of [from, to]) {
       if (endpoint.kind !== 'corpse') continue;
       const corpse = endpoint.corpse;
@@ -711,6 +900,10 @@ export class Game {
     if (from.kind === 'box') this.sendBoxUpdate(from.boxId);
     if (to.kind === 'corpse') this.sendCorpseUpdate(to.corpseId);
     if (from.kind === 'corpse') this.sendCorpseUpdate(from.corpseId);
+    if (from.kind === 'loot') {
+      this._startLootCrateRespawn(from.crate);
+      this._sendLootCrateBoxUpdate(from.lootId);
+    }
   }
 
   onLootAll(pid) {
@@ -718,7 +911,7 @@ export class Game {
     if (!player || !player.openContainer) return;
     const from = this.containers(pid, player.openContainer);
     const to = this.containers(pid, 'inv');
-    if (!from || !to || !['box', 'corpse'].includes(from.kind)) {
+    if (!from || !to || !['box', 'corpse', 'loot'].includes(from.kind)) {
       this.toast(pid, 'Контейнер больше недоступен');
       return;
     }
@@ -730,13 +923,21 @@ export class Game {
       if (this.distTo(pid, center.x, this.foundationAt(build.i, build.j)?.y ?? 0, center.z) > DEPLOYABLE_INTERACT_RANGE) {
         this.toast(pid, 'Подойдите ближе к контейнеру (до 3 м)'); return;
       }
-    } else {
+    } else if (from.kind === 'corpse') {
       const corpse = from.corpse;
       if (!corpse || corpse.expiresAt <= this.now() || player.openContainer !== `corpse:${from.corpseId}`) {
         this.toast(pid, 'Труп уже недоступен'); return;
       }
       if (this.distTo(pid, corpse.pos[0], corpse.pos[1], corpse.pos[2]) > INTERACT_RANGE + 1.0) {
         this.toast(pid, 'Слишком далеко от трупа'); return;
+      }
+    } else {
+      const crate = from.crate;
+      if (!crate || player.openContainer !== `loot:${from.lootId}`) {
+        this.toast(pid, 'Ящик уже недоступен'); return;
+      }
+      if (this.distTo(pid, crate.x, crate.y, crate.z) > DEPLOYABLE_INTERACT_RANGE) {
+        this.toast(pid, 'Подойдите ближе к ящику (до 3 м)'); return;
       }
     }
 
@@ -745,7 +946,11 @@ export class Game {
     this.dirty();
     this.sendTo(pid, { t: 'inv', slots: player.inv });
     if (from.kind === 'box') this.sendBoxUpdate(from.boxId);
-    else this.sendCorpseUpdate(from.corpseId);
+    else if (from.kind === 'corpse') this.sendCorpseUpdate(from.corpseId);
+    else {
+      this._startLootCrateRespawn(from.crate);
+      this._sendLootCrateBoxUpdate(from.lootId);
+    }
     const remains = from.slots.some(Boolean);
     this.toast(pid, remains
       ? `Перенесено ${result.moved}; остальное не поместилось`
@@ -1437,6 +1642,15 @@ export class Game {
       }])),
       builds: this.builds,
       boxes: Object.fromEntries([...this.boxes.entries()].map(([k, v]) => [k, v])),
+      loot: {
+        barrels: Object.fromEntries([...this.lootBarrels.entries()].map(([id, barrel]) => [id, {
+          hp: barrel.hp, broken: !!barrel.broken,
+        }])),
+        crates: Object.fromEntries([...this.lootCrates.entries()].map(([id, crate]) => [id, {
+          slots: cloneSlots(crate.slots), cycle: crate.cycle || 0, respawnAt: crate.respawnAt || null,
+        }])),
+        drops: [...this.groundLoot.values()].map(drop => ({ ...drop, kick: null })),
+      },
       corpses: [...this.corpses.values()].map(c => ({ ...c, slots: cloneSlots(c.slots), pos: c.pos.slice() })),
       players: { ...base, ...playersByName },
       nextBuildId: this.nextBuildId,
@@ -1575,6 +1789,41 @@ export class Game {
       this.boxes.set(build.id, makeSlots(deployableSlotCount(build)));
       migratedBoxes = true;
     }
+    let migratedLoot = false;
+    if (data.loot && typeof data.loot === 'object') {
+      for (const [id, savedBarrel] of Object.entries(data.loot.barrels || {})) {
+        const barrel = this.lootBarrels.get(id);
+        if (!barrel || !savedBarrel || typeof savedBarrel !== 'object') continue;
+        const hp = Number(savedBarrel.hp);
+        if (Number.isFinite(hp) && hp >= 0 && hp <= BARREL_HP) {
+          barrel.hp = hp;
+          barrel.broken = !!savedBarrel.broken || hp <= 0;
+          if (barrel.broken) barrel.hp = 0;
+        }
+      }
+      for (const [id, savedCrate] of Object.entries(data.loot.crates || {})) {
+        const crate = this.lootCrates.get(id);
+        if (!crate || !savedCrate || typeof savedCrate !== 'object') continue;
+        const slots = savedCrate.slots;
+        const slotsValid = Array.isArray(slots) && slots.length >= 3 && slots.length <= 5
+          && slots.every(slot => !slot || (ITEMS[slot.id]
+            && Number.isInteger(slot.count) && slot.count > 0
+            && slot.count <= (ITEMS[slot.id].maxStack ?? ITEMS[slot.id].stack ?? 1)));
+        if (slotsValid) crate.slots = cloneSlots(slots);
+        else migratedLoot = true;
+        crate.cycle = Number.isInteger(savedCrate.cycle) && savedCrate.cycle >= 0 ? savedCrate.cycle : 0;
+        crate.respawnAt = Number.isFinite(savedCrate.respawnAt) ? savedCrate.respawnAt : null;
+        if (crate.slots.some(Boolean)) crate.respawnAt = null;
+      }
+      this.groundLoot.clear();
+      for (const drop of Array.isArray(data.loot.drops) ? data.loot.drops : []) {
+        if (!drop || typeof drop.id !== 'string' || !ITEMS[drop.itemId]
+          || !Number.isInteger(drop.count) || drop.count <= 0
+          || !Number.isFinite(drop.x) || !Number.isFinite(drop.y) || !Number.isFinite(drop.z)
+          || Math.hypot(drop.x, drop.z) > ISLAND_RADIUS * 1.1) continue;
+        this.groundLoot.set(drop.id, { ...drop, kick: null, createdAt: Number(drop.createdAt) || this.now() });
+      }
+    }
     this.corpses = new Map();
     for (const c of (Array.isArray(data.corpses) ? data.corpses : [])) {
       if (!c || typeof c.id !== 'string' || !Array.isArray(c.pos) || !Array.isArray(c.slots) || !Number.isFinite(c.expiresAt)) continue;
@@ -1583,7 +1832,7 @@ export class Game {
     if (typeof data.nextBuildId === 'number') this.nextBuildId = data.nextBuildId;
     if (typeof data.nextCorpseId === 'number') this.nextCorpseId = data.nextCorpseId;
     this.savedPlayers = data.players || {};
-    if (migratedBuilds || migratedBoxes) this.dirty();
+    if (migratedBuilds || migratedBoxes || migratedLoot) this.dirty();
     // восстановить таймеры респавна для «исчезнувших» узлов
     for (const [id, n] of Object.entries(this.nodes)) {
       if (n.gone) {

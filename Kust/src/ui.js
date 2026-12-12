@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { ITEMS, RECIPES, HOTBAR_SIZE, maxStack } from '../shared/items.js';
 import { countItem } from '../shared/inventory.js';
 import { DEPLOYABLES, deployableKindFor, UPKEEP_RESOURCE_IDS, UPKEEP_RESOURCE_LABELS } from '../shared/deployables.js';
+import { LOOT_CONTAINER_INFO, LOOT_CRATE_KINDS } from '../shared/loot.js';
 import { BUILD_GRADES, buildGradeIndex, buildGradeOptions, FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT, MIN_FOUNDATION_LIFT } from '../shared/build.js';
 import { createPlayerModel, disposeObjectTree } from './remote.js';
 import { loadCharacterPreview, normalizeAppearance } from './character-models.js';
@@ -79,6 +80,7 @@ export class UI {
     this.boxUpkeep = null;
     this.upkeepDeadlineMs = null;
     this.upkeepTimer = null;
+    this.lootHealthTimer = null;
     this.downedUntil = 0;
     this.queue = [];
     this.processing = false;
@@ -601,6 +603,28 @@ export class UI {
     else this.hintEl.classList.add('hidden');
   }
 
+  showLootHealth(id, name, hp, maxHp = 50) {
+    const panel = this.$('loot-healthbar');
+    const fill = this.$('loot-health-fill');
+    const value = this.$('loot-health-value');
+    const title = this.$('loot-health-title');
+    if (!panel || !fill || !value || !title) return;
+    clearTimeout(this.lootHealthTimer);
+    const maximum = Math.max(1, Number(maxHp) || 50);
+    const current = Math.max(0, Math.min(maximum, Number(hp) || 0));
+    const percent = current / maximum * 100;
+    panel.dataset.barrelId = String(id || '');
+    title.textContent = name || 'Бочка';
+    value.textContent = `${Math.ceil(current)} / ${maximum}`;
+    fill.style.width = `${percent}%`;
+    fill.style.background = percent <= 25 ? '#d65045' : percent <= 55 ? '#d9b94a' : '#7bd17e';
+    panel.classList.remove('hidden', 'fading');
+    this.lootHealthTimer = setTimeout(() => {
+      panel.classList.add('fading');
+      this.lootHealthTimer = setTimeout(() => panel.classList.add('hidden'), 320);
+    }, 2400);
+  }
+
   toast(msg, type = '') {
     const el = document.createElement('div');
     el.className = 'toast ' + type;
@@ -860,7 +884,7 @@ export class UI {
     this.invOverlay.classList.add('hidden');
     document.body.classList.remove('inventory-open');
     this.cancelAllTransfers();
-    this.$('inv-panel').classList.remove('with-box', 'container-box', 'container-corpse', 'container-large_box', 'container-small_box', 'container-tool_cupboard');
+    this.$('inv-panel').classList.remove('with-box', 'container-box', 'container-corpse', 'container-large_box', 'container-small_box', 'container-tool_cupboard', 'container-loot_crate', 'container-toolbox', 'container-military_crate');
     this._stopUpkeepTimer();
     const id = this.boxId, kind = this.boxKind;
     this.boxId = null;
@@ -894,13 +918,15 @@ export class UI {
 
   setBox(id, slots, kind = 'large_box', title = 'Контейнер', durability = null, upkeep = null) {
     if (this.boxId !== null && this.boxId !== id) this.cancelAllTransfers();
-    const resolvedKind = kind === 'corpse' ? 'corpse' : deployableKindFor(kind) || 'large_box';
+    const resolvedKind = kind === 'corpse' ? 'corpse'
+      : LOOT_CRATE_KINDS.includes(kind) ? kind : deployableKindFor(kind) || 'large_box';
     this.boxId = id;
     this.boxKind = resolvedKind;
     this.box = Array.isArray(slots) ? slots : [];
-    this.boxDurability = resolvedKind === 'corpse' ? null : durability;
+    this.boxDurability = resolvedKind === 'corpse' || LOOT_CRATE_KINDS.includes(resolvedKind) ? null : durability;
     this.boxUpkeep = resolvedKind === 'tool_cupboard' ? upkeep : null;
-    this.$('box-title').textContent = title || (resolvedKind === 'corpse' ? 'Труп' : DEPLOYABLES[resolvedKind].label);
+    this.$('box-title').textContent = title || (resolvedKind === 'corpse' ? 'Труп'
+      : LOOT_CONTAINER_INFO[resolvedKind]?.title || DEPLOYABLES[resolvedKind].label);
     this.$('box-section').dataset.kind = resolvedKind;
     this.$('box-section').classList.remove('hidden');
     const panel = this.$('inv-panel');
@@ -910,6 +936,9 @@ export class UI {
     panel.classList.toggle('container-large_box', resolvedKind === 'large_box');
     panel.classList.toggle('container-small_box', resolvedKind === 'small_box');
     panel.classList.toggle('container-tool_cupboard', resolvedKind === 'tool_cupboard');
+    panel.classList.toggle('container-loot_crate', resolvedKind === 'loot_crate');
+    panel.classList.toggle('container-toolbox', resolvedKind === 'toolbox');
+    panel.classList.toggle('container-military_crate', resolvedKind === 'military_crate');
     this._renderUpkeep(true);
     if (!this.isInvOpen()) { this.openInv(); this.renderBox(); }
     else { this.renderBox(); this.renderInv(); }
