@@ -5,9 +5,9 @@ export const SEED = 20261208;
 export const ISLAND_RADIUS = 700; // игровая суша около 1.4 км в ширину
 export const SEA_LEVEL = 0;
 export const CELL = 3;
-export const TREE_COUNT = 1450;
+export const TREE_COUNT = 2200;
 export const ROCK_COUNT = 280;
-export const BUSH_COUNT = 300;
+export const BUSH_COUNT = 600;
 export const SPAWN_CLEAR_R = 36;
 
 export const BIOMES = Object.freeze({
@@ -152,6 +152,26 @@ function cubicPath(curves, seed, stepsPerCurve = 18, wiggle = 0.009) {
   return out;
 }
 
+// Делит редкую кривую на равномерные отрезки для гладких 3D-лент дорог.
+// Путь генерации остаётся компактным для симуляции; уплотняются только копии для рендера.
+export function resamplePath(points, maxSpacing = 3) {
+  if (!Array.isArray(points) || points.length === 0) return [];
+  if (!Number.isFinite(maxSpacing) || maxSpacing <= 0) {
+    throw new RangeError('maxSpacing должен быть положительным числом');
+  }
+  const samples = [{ x: points[0].x, z: points[0].z }];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    const steps = Math.max(1, Math.ceil(length / maxSpacing));
+    for (let step = 1; step <= steps; step++) {
+      const t = step / steps;
+      samples.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+    }
+  }
+  return samples;
+}
+
 const mapFeatureCache = new Map();
 export function generateMapFeatures(seed = SEED) {
   if (mapFeatureCache.has(seed)) return mapFeatureCache.get(seed);
@@ -202,10 +222,10 @@ export function generateMapFeatures(seed = SEED) {
     },
   ];
   const groves = [
-    { id: 'northwest-woods', biome: BIOMES.PLAINS, x: -0.53 * ISLAND_RADIUS, z: -0.15 * ISLAND_RADIUS, radius: 0.073 * ISLAND_RADIUS },
-    { id: 'southwestern-jungle', biome: BIOMES.JUNGLE, x: -0.43 * ISLAND_RADIUS, z: 0.45 * ISLAND_RADIUS, radius: 0.069 * ISLAND_RADIUS },
-    { id: 'snow-pines', biome: BIOMES.SNOW, x: 0.42 * ISLAND_RADIUS, z: -0.58 * ISLAND_RADIUS, radius: 0.061 * ISLAND_RADIUS },
-    { id: 'steppe-oasis', biome: BIOMES.STEPPE, x: 0.59 * ISLAND_RADIUS, z: 0.53 * ISLAND_RADIUS, radius: 0.052 * ISLAND_RADIUS },
+    { id: 'northwest-woods', biome: BIOMES.PLAINS, x: -0.53 * ISLAND_RADIUS, z: -0.15 * ISLAND_RADIUS, radius: 0.082 * ISLAND_RADIUS },
+    { id: 'southwestern-jungle', biome: BIOMES.JUNGLE, x: -0.43 * ISLAND_RADIUS, z: 0.45 * ISLAND_RADIUS, radius: 0.078 * ISLAND_RADIUS },
+    { id: 'snow-pines', biome: BIOMES.SNOW, x: 0.42 * ISLAND_RADIUS, z: -0.58 * ISLAND_RADIUS, radius: 0.068 * ISLAND_RADIUS },
+    { id: 'steppe-oasis', biome: BIOMES.STEPPE, x: 0.59 * ISLAND_RADIUS, z: 0.53 * ISLAND_RADIUS, radius: 0.060 * ISLAND_RADIUS },
   ];
   const hub = { x: 0.23 * ISLAND_RADIUS, z: 0.12 * ISLAND_RADIUS, rot: -0.13 };
   const features = { roads, rivers, groves, gasStation: hub };
@@ -491,9 +511,9 @@ export function generateProps(seed = SEED) {
     return true;
   };
 
-  // Четыре небольшие густые рощи: в остальном каждый биом остаётся открытым
-  // и сохраняет широкие ровные пространства для строительства.
-  const groveTargets = [190, 210, 185, 130];
+  // Четыре выраженные рощи добавляют лесные пятна, сохраняя открытые пространства
+  // между ними для строительства и свободного перемещения.
+  const groveTargets = [220, 240, 215, 145];
   features.groves.forEach((grove, index) => {
     let made = 0;
     const attemptsLimit = groveTargets[index] * 80;
@@ -551,7 +571,7 @@ export function generateProps(seed = SEED) {
     if (!addResource({ ...point, y: spot.y }, bushes, 'b', 6.5)) continue;
     const bush = bushes[bushes.length - 1];
     bush.id = 'b' + (bushes.length - 1);
-    bush.s = 0.8 + rand() * 0.5;
+    bush.s = 1.15 + rand() * 0.55;
     bush.rot = rand() * Math.PI * 2;
     bush.kind = 0;
     bush.biome = spot.biome;

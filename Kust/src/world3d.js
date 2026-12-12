@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
-import { SEED, heightAt, landscapeAt, slopeAt, generateProps, ISLAND_RADIUS, mulberry32, BIOMES, biomeAt, islandMaskAt } from '../shared/worldgen.js';
+import { SEED, heightAt, landscapeAt, slopeAt, generateProps, ISLAND_RADIUS, mulberry32, BIOMES, biomeAt, islandMaskAt, resamplePath } from '../shared/worldgen.js';
 import { createWaterMaterial } from './water.js';
 import { loadDeployableModel } from './deployable-models.js';
 import { DEPLOYABLES, deployableKindFor, deployableLabel } from '../shared/deployables.js';
@@ -250,6 +250,58 @@ function surfaceTexture(kind) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   return tex;
+}
+
+function stationDrivewayGeometry(roads, site, width) {
+  const road = roads.find(item => item.id === 'north-branch');
+  if (!road) return null;
+  const cosine = Math.cos(site.rot || 0), sine = Math.sin(site.rot || 0);
+  const local = resamplePath(road.points, 1.5).map(point => {
+    const dx = point.x - site.x, dz = point.z - site.z;
+    return { x: dx * cosine - dz * sine, z: dx * sine + dz * cosine };
+  });
+  const edge = 14; // половина глубины бетонного двора (28 м)
+  const crossing = local.findIndex((point, index) => index > 0 && point.z <= -edge);
+  if (crossing < 1) return null;
+  const before = local[crossing - 1], after = local[crossing];
+  const t = (-edge - before.z) / (after.z - before.z);
+  const entrance = { x: before.x + (after.x - before.x) * t, z: -edge };
+  const points = [{ x: 0, z: 0.5 }, ...local.slice(1, crossing), entrance];
+  if (points.length < 2) return null;
+
+  const offsets = [-width * 0.5, -width * 0.24, 0, width * 0.24, width * 0.5];
+  const row = offsets.length;
+  const vertices = new Float32Array(points.length * row * 3);
+  const uvs = new Float32Array(points.length * row * 2);
+  const indices = [];
+  let distanceAlong = 0;
+  for (let i = 0; i < points.length; i++) {
+    const beforePoint = points[Math.max(0, i - 1)];
+    const afterPoint = points[Math.min(points.length - 1, i + 1)];
+    if (i > 0) distanceAlong += Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
+    const dx = afterPoint.x - beforePoint.x, dz = afterPoint.z - beforePoint.z;
+    const length = Math.hypot(dx, dz) || 1;
+    const nx = -dz / length, nz = dx / length;
+    for (let j = 0; j < row; j++) {
+      const at = (i * row + j) * 3;
+      vertices[at] = points[i].x + nx * offsets[j];
+      vertices[at + 1] = 0.145; // на 1.5 см выше бетонной площадки
+      vertices[at + 2] = points[i].z + nz * offsets[j];
+      const uvAt = (i * row + j) * 2;
+      uvs[uvAt] = distanceAlong / 12;
+      uvs[uvAt + 1] = offsets[j] / 12 + 0.5;
+      if (i < points.length - 1 && j < row - 1) {
+        const a = i * row + j, b = (i + 1) * row + j;
+        indices.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function crackedAsphaltTexture(seed) {
@@ -827,6 +879,8 @@ export class World {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
+    const terrainHeights = new Float32Array((SEG + 1) * (SEG + 1));
+    const gridStep = SIZE / SEG, gridHalf = SIZE * 0.5, gridRow = SEG + 1;
     const cSand = new THREE.Color(0xe4cc91);
     const cDrySand = new THREE.Color(0xf1dfb0);
     const cSeabed = new THREE.Color(0x87999a);
@@ -867,6 +921,9 @@ export class World {
       const biome = landscapeAt(x, z, this.seed);
       const h = biome.height;
       pos.setY(k, h);
+      const gx = Math.max(0, Math.min(SEG, Math.round((x + gridHalf) / gridStep)));
+      const gz = Math.max(0, Math.min(SEG, Math.round((z + gridHalf) / gridStep)));
+      terrainHeights[gz * gridRow + gx] = h;
       const e = 1.2;
       const slope = Math.max(
         Math.abs(heightAt(x + e, z, this.seed) - heightAt(x - e, z, this.seed)),
@@ -903,6 +960,21 @@ export class World {
       tmp.offsetHSL(0, 0, (fine - 0.5) * 0.045);
       colors[k * 3] = tmp.r; colors[k * 3 + 1] = tmp.g; colors[k * 3 + 2] = tmp.b;
     }
+    // Поверхность, полученная интерполяцией именно тех же треугольников, что видит рендерер.
+    // Ленты дорог привязываются к ней, а не к более детальной аналитической высоте terrain.
+    this.terrainSurfaceHeightAt = (x, z) => {
+      const gx = Math.max(0, Math.min(SEG, (x + gridHalf) / gridStep));
+      const gz = Math.max(0, Math.min(SEG, (z + gridHalf) / gridStep));
+      const ix = Math.min(SEG - 1, Math.floor(gx));
+      const iz = Math.min(SEG - 1, Math.floor(gz));
+      const tx = gx - ix, tz = gz - iz;
+      const h00 = terrainHeights[iz * gridRow + ix];
+      const h10 = terrainHeights[iz * gridRow + ix + 1];
+      const h01 = terrainHeights[(iz + 1) * gridRow + ix];
+      const h11 = terrainHeights[(iz + 1) * gridRow + ix + 1];
+      if (tx + tz <= 1) return h00 * (1 - tx - tz) + h10 * tx + h01 * tz;
+      return h01 * (1 - tx) + h10 * (1 - tz) + h11 * (tx + tz - 1);
+    };
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
@@ -961,7 +1033,7 @@ export class World {
           const at = (i * row + j) * 3;
           vertices[at] = x;
           vertices[at + 1] = Number.isFinite(surfaceY)
-            ? surfaceY : heightAt(x, z, this.seed) + (uvTile ? 0.095 : 0.075);
+            ? surfaceY : this.terrainSurfaceHeightAt(x, z) + (uvTile ? 0.14 : 0.12);
           vertices[at + 2] = z;
           if (colorValues) {
             const col = colors[j];
@@ -989,13 +1061,43 @@ export class World {
 
     for (let roadIndex = 0; roadIndex < (this.props.roads || []).length; roadIndex++) {
       const road = this.props.roads[roadIndex];
-      // Дороги заканчиваются у берега, а не продолжаются полосой в океан.
+      // Редкие контрольные точки уплотняются; поверхность получает опору на каждом
+      // коротком участке и не срезает холмы диагональными треугольниками.
+      const samples = resamplePath(road.points, 2.5);
       const routes = [];
+      const onLand = point => heightAt(point.x, point.z, this.seed) > 0.18;
+      const shoreCrossing = (a, b, aIsLand) => {
+        let low = 0, high = 1;
+        for (let step = 0; step < 10; step++) {
+          const t = (low + high) * 0.5;
+          const point = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+          if (onLand(point) === aIsLand) low = t;
+          else high = t;
+        }
+        const t = (low + high) * 0.5;
+        return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+      };
       let route = [];
-      for (const point of road.points) {
-        if (heightAt(point.x, point.z, this.seed) > 0.18) route.push(point);
-        else if (route.length > 1) { routes.push(route); route = []; }
-        else route = [];
+      let previous = null;
+      let previousOnLand = false;
+      for (const point of samples) {
+        const pointOnLand = onLand(point);
+        if (!previous) {
+          if (pointOnLand) route = [point];
+        } else if (pointOnLand !== previousOnLand) {
+          const shore = shoreCrossing(previous, point, previousOnLand);
+          if (previousOnLand) {
+            route.push(shore);
+            if (route.length > 1) routes.push(route);
+            route = [];
+          } else {
+            route = [shore, point];
+          }
+        } else if (pointOnLand) {
+          route.push(point);
+        }
+        previous = point;
+        previousOnLand = pointOnLand;
       }
       if (route.length > 1) routes.push(route);
       if (!routes.length) continue;
@@ -1015,9 +1117,15 @@ export class World {
       for (const points of routes) {
         if (points.length < 2) continue;
         const shoulderMesh = new THREE.Mesh(makeRibbon.call(this, points, shoulderOffsets, shoulderColors), shoulderMaterial);
+        shoulderMesh.name = `road-${road.id}-shoulder`;
+        shoulderMesh.userData.roadId = road.id;
+        shoulderMesh.userData.roadSurface = 'shoulder';
         shoulderMesh.receiveShadow = true;
         this.featureGroup.add(shoulderMesh);
         const asphaltMesh = new THREE.Mesh(makeRibbon.call(this, points, asphaltOffsets, asphaltColors, 12), asphaltMaterial);
+        asphaltMesh.name = `road-${road.id}-asphalt`;
+        asphaltMesh.userData.roadId = road.id;
+        asphaltMesh.userData.roadSurface = 'asphalt';
         asphaltMesh.receiveShadow = true;
         this.featureGroup.add(asphaltMesh);
       }
@@ -1041,6 +1149,7 @@ export class World {
     const site = this.props.gasStation;
     if (!site) return;
     const group = new THREE.Group();
+    group.name = 'gas-station';
     const material = (color, roughness = 0.78, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
     const concrete = material(0x777b72, 0.94);
     const wall = material(0xe1ddc9, 0.88);
@@ -1061,6 +1170,19 @@ export class World {
 
     // Гравийно-бетонный двор и маленькое сервисное здание.
     addBox(36, 0.18, 28, concrete, 0, 0.04, 0);
+    const drivewayGeometry = stationDrivewayGeometry(this.props.roads || [], site, 5.8);
+    if (drivewayGeometry) {
+      const driveway = new THREE.Mesh(drivewayGeometry, new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: crackedAsphaltTexture(this.seed ^ 0x47a71d3f),
+        roughness: 0.96, metalness: 0, side: THREE.DoubleSide,
+      }));
+      driveway.name = 'gas-station-driveway';
+      driveway.userData.isStationDriveway = true;
+      driveway.castShadow = false;
+      driveway.receiveShadow = true;
+      group.add(driveway);
+    }
     addBox(15, 4.1, 10, wall, -7, 2.18, 3);
     addBox(15.8, 0.42, 10.8, roof, -7, 4.38, 3);
     addBox(15.8, 0.25, 0.22, trim, -7, 3.22, -2.12);
@@ -1332,8 +1454,8 @@ export class World {
       if (slopeAt(x, z, this.seed) > 0.55) return null; // не лезем на скалы
       return { height: h, biome: biomeAt(x, z, this.seed) };
     };
-    // равномерно по острову
-    for (let k = 0; k < 30000 && blades.length < 3200; k++) {
+    // Рассеянные пучки по острову: оставляем просветы, но убираем пустые поля.
+    for (let k = 0; k < 38000 && blades.length < 4000; k++) {
       const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * ISLAND_RADIUS * 0.92;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       const h = okSpot(x, z);
@@ -1341,10 +1463,10 @@ export class World {
       blades.push([x, h.height, z, rand() * Math.PI * 2, 0.55 + rand() * 0.6, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.3, h.biome]);
       if (pebbles.length < 90 && rand() < 0.05) pebbles.push([x, h.height, z, rand() * Math.PI, 0.5 + rand() * 0.8]);
     }
-    // плотный травяной покров вокруг спавна — стартовая зона выглядит «живой»
+    // Плотная трава вокруг спавна — стартовая зона выглядит живой.
     const sp = this.props.spawn;
     let dense = 0;
-    for (let k = 0; k < 30000 && dense < 4200; k++) {
+    for (let k = 0; k < 30000 && dense < 4600; k++) {
       const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 24;
       const x = sp.x + Math.cos(a) * r, z = sp.z + Math.sin(a) * r;
       if (Math.hypot(x, z) > ISLAND_RADIUS * 0.94) continue;
@@ -1367,11 +1489,11 @@ export class World {
         made++;
       }
     };
-    addCards(3600, () => {
+    addCards(4200, () => {
       const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * ISLAND_RADIUS * 0.9;
       return [Math.cos(a) * r, Math.sin(a) * r];
     });
-    addCards(4200, () => {
+    addCards(4500, () => {
       const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 34;
       const x = sp.x + Math.cos(a) * r, z = sp.z + Math.sin(a) * r;
       return Math.hypot(x, z) > ISLAND_RADIUS * 0.94 ? null : [x, z];
