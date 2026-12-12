@@ -168,9 +168,12 @@ async function offlineSuite() {
   const { browser, page } = await launch({ url: OFFLINE_BASE });
   try {
     await page.waitForSelector('#btn-offline', { timeout: 10000 });
-    // Keep this broad browser suite deterministic; a focused GLTFLoader test
-    // separately verifies all locally bundled deployable models.
-    await page.evaluate(() => { window.__KUST_DISABLE_DEPLOYABLE_MODELS__ = true; });
+    // Keep this broad browser suite deterministic; focused GLTFLoader tests
+    // separately verify the locally bundled deployable and door models.
+    await page.evaluate(() => {
+      window.__KUST_DISABLE_DEPLOYABLE_MODELS__ = true;
+      window.__KUST_DISABLE_DOOR_MODELS__ = true;
+    });
     const fullscreenUi = await page.evaluate(async () => {
       const link = document.querySelector('link[rel="manifest"]');
       const manifest = link ? await fetch(link.href).then(r => r.json()).catch(() => null) : null;
@@ -1427,9 +1430,12 @@ async function onlineSuite() {
   let ctxB = null;
   try {
     const pageA = ctx.page;
-    // Keep the networked browser suite deterministic as well; these tests use
-    // procedural fallbacks and validate local deployable GLBs separately.
-    await pageA.evaluate(() => { window.__KUST_DISABLE_DEPLOYABLE_MODELS__ = true; });
+    // Keep the networked browser suite deterministic; focused tests validate
+    // the bundled deployable and door GLBs separately.
+    await pageA.evaluate(() => {
+      window.__KUST_DISABLE_DEPLOYABLE_MODELS__ = true;
+      window.__KUST_DISABLE_DOOR_MODELS__ = true;
+    });
     // --- игрок A ---
     await pageA.evaluate(() => localStorage.clear());
     await pageA.evaluate(() => {
@@ -1459,7 +1465,10 @@ async function onlineSuite() {
     // --- игрок B ---
     ctxB = await launch({ url: ONLINE_BASE });
     const pageB = ctxB.page;
-    await pageB.evaluate(() => { window.__KUST_DISABLE_DEPLOYABLE_MODELS__ = true; });
+    await pageB.evaluate(() => {
+      window.__KUST_DISABLE_DEPLOYABLE_MODELS__ = true;
+      window.__KUST_DISABLE_DOOR_MODELS__ = true;
+    });
     await pageB.evaluate(() => localStorage.clear());
     await pageB.evaluate(() => {
       document.getElementById('inp-name').value = 'Бета';

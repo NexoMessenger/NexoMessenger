@@ -1,7 +1,7 @@
 // Игрок от первого лица: движение, прыжок, коллизии с миром, камера.
 
 import * as THREE from 'three';
-import { pointInPolygon } from '../shared/build.js';
+import { pointInOrientedRect, pointInPolygon } from '../shared/build.js';
 
 const GRAVITY = 22;
 const JUMP_V = 7.4;
@@ -189,8 +189,12 @@ export class Player {
     // боксы построек
     for (const a of this.world.getAABBs()) {
       if (a.kind === 'ramp') continue; // по наклонной поверхности можно подниматься
-      const footprintHit = x > a.x0 - RADIUS && x < a.x1 + RADIUS && z > a.z0 - RADIUS && z < a.z1 + RADIUS
-        && (!a.polygon || pointInPolygon(x, z, a.polygon, RADIUS));
+      // Для наклонных стен AABB — только грубые границы: проверка всей рамки
+      // создавала ложные стены и перекрывала проходы в треугольных секциях.
+      const footprintHit = a.orientedRect
+        ? pointInOrientedRect(x, z, a.orientedRect, RADIUS)
+        : x > a.x0 - RADIUS && x < a.x1 + RADIUS && z > a.z0 - RADIUS && z < a.z1 + RADIUS
+          && (!a.polygon || pointInPolygon(x, z, a.polygon, RADIUS));
       if (footprintHit) {
         if (a.y1 > feet + STEP && a.y0 < head) return true;   // слишком высоко, чтобы шагнуть
         if (a.y1 <= feet + STEP && a.y0 < head && a.y0 > feet) return true; // нависание снизу (редко)

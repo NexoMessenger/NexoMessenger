@@ -690,6 +690,15 @@ function doorItemModel() {
   return addHeldArm(g, [0, -.1, .02]);
 }
 
+function ironDoorItemModel() {
+  const g = new THREE.Group();
+  addBox(g, MAT.gunDark, [.34, .4, .075], [0, 0, 0]);
+  for (let x = -.12; x <= .12; x += .08) addBox(g, MAT.steelDark, [.025, .36, .035], [x, 0, .05]);
+  for (const y of [-.16, 0, .16]) addBox(g, MAT.steel, [.34, .035, .09], [0, y, .055]);
+  addBox(g, MAT.hqMetal, [.07, .16, .045], [.11, 0, .08]);
+  return addHeldArm(g, [0, -.1, .02]);
+}
+
 function boxItemModel() {
   const g = new THREE.Group();
   addBox(g, MAT.plankDark, [.34, .28, .3], [0, 0, 0]);
@@ -916,6 +925,7 @@ const MODELS = {
   double_doorframe: doubleDoorframeModel,
   windowframe: windowframeModel,
   door: doorItemModel,
+  door_iron: ironDoorItemModel,
   door_double: () => doubleDoorModel(false),
   door_double_iron: () => doubleDoorModel(true),
   stairs_l: () => stairItemModel(false),
