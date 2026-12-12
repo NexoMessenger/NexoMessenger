@@ -177,6 +177,22 @@
               <div class="inventory-column-heading"><span>БЫСТРОЕ СОЗДАНИЕ</span></div>
               <div id="quick-craft-grid"></div>
             </section>
+            <aside id="inv-item-details" class="inv-item-details hidden" aria-label="Информация о выбранном предмете" aria-live="polite">
+              <div class="inv-item-detail-kicker">ВЫБРАННЫЙ ПРЕДМЕТ</div>
+              <div class="inv-item-detail-heading">
+                <span id="inv-item-detail-icon" class="inv-item-detail-icon"></span>
+                <div class="inv-item-detail-title">
+                  <h2 id="inv-item-detail-name"></h2>
+                  <span id="inv-item-detail-rarity" class="inv-item-detail-rarity"></span>
+                </div>
+              </div>
+              <p id="inv-item-detail-description" class="inv-item-detail-description"></p>
+              <div class="inv-item-detail-quantity">
+                <span>КОЛИЧЕСТВО</span>
+                <strong id="inv-item-detail-count"></strong>
+                <small id="inv-item-detail-stack"></small>
+              </div>
+            </aside>
           </div>
         </div>
         <div id="craft-section" class="hidden"></div>

@@ -2,6 +2,7 @@
 // руки в рукавах + инструмент/оружие + анимация замаха.
 
 import * as THREE from 'three';
+import { COMPONENT_IDS } from '../shared/items.js';
 
 function makeGrainTexture() {
   if (typeof document === 'undefined') return null;
@@ -155,6 +156,8 @@ const MAT = {
   brass: new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.4, metalness: 0.7, flatShading: true }),
   sulfur: new THREE.MeshStandardMaterial({ color: 0xd9b64a, roughness: 0.85, flatShading: true }),
   iron: new THREE.MeshStandardMaterial({ color: 0xb06a3a, roughness: 0.85, flatShading: true }),
+  tarp: new THREE.MeshStandardMaterial({ color: 0x637f70, roughness: 0.95, flatShading: true }),
+  circuitBoard: new THREE.MeshStandardMaterial({ color: 0x28775f, roughness: 0.78, metalness: 0.2, flatShading: true }),
   hazmat: new THREE.MeshStandardMaterial({ color: 0xd1ae34, roughness: 0.82, flatShading: true }),
   hazmatBlue: new THREE.MeshStandardMaterial({ color: 0x397a9a, roughness: 0.8, flatShading: true }),
   armorCloth: new THREE.MeshStandardMaterial({ color: 0x803c35, roughness: 0.94, flatShading: true }),
@@ -886,6 +889,105 @@ function stairItemModel(uShape = false) {
   return addHeldArm(g, [0, -.12, .02]);
 }
 
+// Components are inventory resources, but can still be selected on the belt.
+// Give them small recognizable hand-held silhouettes instead of the generic fist.
+function componentItemModel(id = 'scrap') {
+  if (id === 'scrap') return metalFragmentsModel();
+  const g = new THREE.Group();
+  const steel = MAT.steel, dark = MAT.steelDark, wood = MAT.woodDark;
+  switch (id) {
+    case 'metal_spring':
+      for (let i = 0; i < 5; i++) {
+        const coil = new THREE.Mesh(new THREE.TorusGeometry(.065, .012, 5, 12), steel);
+        coil.rotation.y = Math.PI / 2;
+        coil.position.x = -.13 + i * .065;
+        g.add(coil);
+      }
+      addCylinder(g, dark, .022, .022, .38, [0, 0, 0], 8, [0, 0, Math.PI / 2]);
+      break;
+    case 'gears':
+      for (const [x, y, r] of [[-.06, .035, .11], [.09, -.045, .075]]) {
+        const gear = new THREE.Mesh(new THREE.CylinderGeometry(r, r, .045, 12), steel);
+        gear.position.set(x, y, 0);
+        gear.rotation.x = Math.PI / 2;
+        g.add(gear);
+        const hole = new THREE.Mesh(new THREE.TorusGeometry(r * .35, .012, 5, 10), dark);
+        hole.position.set(x, y, .027);
+        g.add(hole);
+        for (let tooth = 0; tooth < 8; tooth++) {
+          const angle = tooth * Math.PI / 4;
+          addBox(g, steel, [.035, .022, .045], [x + Math.cos(angle) * r, y + Math.sin(angle) * r, 0]);
+        }
+      }
+      break;
+    case 'metal_pipe':
+      addCylinder(g, steel, .045, .045, .42, [0, .035, 0], 10, [Math.PI / 2, 0, .24]);
+      addCylinder(g, dark, .048, .048, .018, [0, .24, -.05], 10, [Math.PI / 2, 0, .24]);
+      break;
+    case 'road_signs':
+      addBox(g, steel, [.31, .23, .035], [0, .035, 0], [0, 0, -.14]);
+      addBox(g, dark, [.25, .025, .012], [0, .09, .025], [0, 0, -.14]);
+      addBox(g, MAT.brass, [.12, .018, .015], [0, -.005, .027], [0, 0, -.14]);
+      break;
+    case 'sewing_kit':
+      addBox(g, wood, [.27, .18, .11], [0, .035, 0]);
+      addBox(g, MAT.rope, [.20, .09, .018], [0, .04, .062]);
+      addCylinder(g, MAT.brass, .025, .025, .14, [.04, .14, .04], 7, [.1, 0, Math.PI / 2]);
+      break;
+    case 'rope':
+      for (let i = 0; i < 3; i++) {
+        const loop = new THREE.Mesh(new THREE.TorusGeometry(.085 - i * .012, .014, 5, 14), MAT.rope);
+        loop.rotation.x = .35 + i * .34;
+        loop.position.set((i - 1) * .035, .025, i * .025);
+        g.add(loop);
+      }
+      addCylinder(g, MAT.rope, .014, .014, .24, [0, -.06, .02], 6, [0, 0, .75]);
+      break;
+    case 'tarp':
+      addBox(g, MAT.tarp, [.28, .2, .045], [0, .02, 0], [0, 0, -.12]);
+      addBox(g, MAT.woodDark, [.15, .08, .045], [-.04, .08, .04], [0, 0, .22]);
+      for (const [x, y] of [[-.12, -.06], [.12, -.06], [-.12, .09], [.12, .09]]) {
+        const eyelet = new THREE.Mesh(new THREE.TorusGeometry(.012, .004, 4, 8), MAT.brass);
+        eyelet.position.set(x, y, .03);
+        g.add(eyelet);
+      }
+      break;
+    case 'metal_blade':
+      addBox(g, steel, [.31, .075, .025], [0, .04, 0], [0, 0, -.4]);
+      addBox(g, dark, [.1, .09, .045], [-.11, -.085, 0], [0, 0, -.4]);
+      addBox(g, MAT.brass, [.035, .11, .055], [-.06, -.04, 0], [0, 0, -.4]);
+      break;
+    case 'propane_tank':
+      addCylinder(g, MAT.gunDark, .085, .085, .25, [0, .015, 0], 9);
+      addCylinder(g, steel, .07, .07, .035, [0, .16, 0], 9);
+      addCylinder(g, MAT.brass, .018, .018, .065, [0, .205, 0], 7);
+      addBox(g, dark, [.12, .025, .04], [0, -.13, 0]);
+      break;
+    case 'semi_body':
+    case 'rifle_body':
+    case 'smg_body': {
+      const length = id === 'rifle_body' ? .38 : id === 'smg_body' ? .27 : .32;
+      addBox(g, MAT.gun, [length, .11, .1], [0, .04, 0]);
+      addBox(g, dark, [length * .58, .05, .115], [0, .12, 0]);
+      addCylinder(g, steel, .018, .018, length * .75, [length * .55, .09, 0], 8, [0, 0, Math.PI / 2]);
+      addBox(g, wood, [.09, .13, .085], [-length * .17, -.075, 0], [0, 0, -.2]);
+      addBox(g, dark, [.065, .12, .06], [length * .05, -.18, .01], [0, 0, .15]);
+      break;
+    }
+    case 'tech_trash':
+      addBox(g, MAT.circuitBoard, [.28, .2, .035], [0, .02, 0]);
+      addBox(g, MAT.gunDark, [.1, .08, .045], [-.04, .03, .03]);
+      addBox(g, MAT.brass, [.045, .12, .045], [.09, .035, .025]);
+      for (const x of [-.105, .12]) {
+        const pin = new THREE.Mesh(new THREE.SphereGeometry(.014, 6, 5), MAT.brass);
+        pin.position.set(x, -.06, .03);
+        g.add(pin);
+      }
+      break;
+  }
+  return addHeldArm(g, [0, -.12, .02]);
+}
+
 const MODELS = {
   wood: woodResourceModel,
   stone: stoneResourceModel,
@@ -933,12 +1035,13 @@ const MODELS = {
   box: boxItemModel,
   small_box: smallBoxItemModel,
   tool_cupboard: toolCupboardItemModel,
+  ...Object.fromEntries(COMPONENT_IDS.map(id => [id, componentItemModel])),
 };
 
 export const ITEM_MODEL_IDS = Object.freeze(Object.keys(MODELS));
 
 export function createItemModel(id) {
-  const model = (MODELS[id] || fist)();
+  const model = (MODELS[id] || fist)(id);
   model.userData.itemId = id || null;
   return model;
 }

@@ -346,8 +346,8 @@ async function offlineSuite() {
       const w = window.__KUST__.world();
       const sp = w.props.spawn;
       return w.props.trees
-        .filter(t => Math.hypot(t.x - sp.x, t.z - sp.z) < 40)
-        .sort((a, b) => Math.hypot(a.x - sp.x, a.z - sp.z) - Math.hypot(b.x - sp.x, b.z - sp.z))[0];
+        .slice()
+        .sort((a, b) => Math.hypot(a.x - sp.x, a.z - sp.z) - Math.hypot(b.x - sp.x, b.z - sp.z))[0] || null;
     });
     await page.evaluate((t) => {
       const K = window.__KUST__;
@@ -425,8 +425,11 @@ async function offlineSuite() {
     const rockShift = rockMark && rockMarkAfter ? Math.hypot(rockMarkAfter[0] - rockMark.center[0], rockMarkAfter[1] - rockMark.center[1], rockMarkAfter[2] - rockMark.center[2]) : 0;
     check(rockShift > 0.04, `искра на камне перемещается после удара (${rockShift.toFixed(2)} м)`);
 
-    // --- открыть инвентарь, скрафтить фундамент ---
+    // --- открыть инвентарь, проверить debug-выдачу компонентов и карточку предмета ---
     await page.evaluate(() => window.__KUST__.give('wood', 60));
+    const testComponentGrant = await page.evaluate(() => window.__KUST__.giveTestComponents());
+    check(testComponentGrant && Object.keys(testComponentGrant).length === 14
+      && Object.values(testComponentGrant).every(Boolean), 'debug API выдаёт полный тестовый набор компонентов');
     await page.keyboard.press('KeyI');
     await sleep(300);
     const invOpen = await page.$eval('#inv-overlay', el => !el.classList.contains('hidden'));
@@ -458,6 +461,27 @@ async function offlineSuite() {
     check(inventoryLayout.craftToggle === 'СОЗДАНИЕ' && inventoryLayout.craftToggleTitle === 'Открыть список рецептов'
       && inventoryLayout.inventoryHeading === 'ИНВЕНТАРЬ' && inventoryLayout.quickCraftHeading === 'БЫСТРОЕ СОЗДАНИЕ',
       'заголовки инвентаря/быстрого создания и MAIN/BELT-разделение отображаются корректно');
+    const componentSlot = await page.evaluate(() => window.__KUST__.state.inv.findIndex(s => s?.id === 'tech_trash'));
+    check(componentSlot >= HOTBAR_SIZE, `тестовая электроника лежит в рюкзаке (слот ${componentSlot})`);
+    if (componentSlot >= HOTBAR_SIZE) {
+      await tapTouch(page, `#main-grid .slot[data-idx="${componentSlot}"]`);
+      const componentDetails = await waitEval(page, () => {
+        const panel = document.getElementById('inv-item-details');
+        return panel?.dataset.itemId === 'tech_trash' && !panel.classList.contains('hidden') ? {
+          name: document.getElementById('inv-item-detail-name').textContent,
+          description: document.getElementById('inv-item-detail-description').textContent,
+          count: document.getElementById('inv-item-detail-count').textContent,
+          maxStack: document.getElementById('inv-item-detail-stack').textContent,
+          rarity: document.getElementById('inv-item-detail-rarity').textContent,
+          iconLoaded: document.querySelector('#inv-item-detail-icon img')?.naturalWidth > 0,
+        } : null;
+      });
+      check(componentDetails?.name === 'Электроника'
+        && componentDetails.description === 'Печатные платы и микросхемы для продвинутой техники.'
+        && componentDetails.count === '5' && componentDetails.maxStack === 'из 20'
+        && componentDetails.rarity === 'НЕОБЫЧНЫЙ' && componentDetails.iconLoaded,
+        `карточка выбранного компонента показывает название, описание, количество и иконку (${JSON.stringify(componentDetails)})`);
+    }
     const survivorPreview = await waitEval(page, () => window.__KUST__.avatarPreviewAppearance() === 'survivor');
     check(!!survivorPreview, 'инвентарь загружает статичное превью стартового Survivor');
     await tapTouch(page, '#inv-hotbar-grid .slot[data-idx="1"]');
@@ -942,6 +966,43 @@ async function offlineSuite() {
       `три панели и 7 WEAR-слотов видимы (${JSON.stringify(lootLayout)})`);
     check(lootLayout.durability === '100%', 'полоса прочности ящика связана с серверным состоянием');
     await invDump(page, 'after-openBox');
+
+    // Компонентный стек должен проходить ту же салатовую заливку и укладываться по maxStack.
+    await page.evaluate(() => {
+      const K = window.__KUST__;
+      K.give('road_signs', 16);
+      const slots = K.game().boxes.get(K.state.boxId);
+      slots[0] = { id: 'road_signs', count: 18 };
+      K.game().sendBoxUpdate(K.state.boxId);
+    });
+    await sleep(250);
+    const roadSignsSlot = await page.evaluate(() => window.__KUST__.state.inv.findIndex(s => s?.id === 'road_signs'));
+    const componentTransferStart = await page.evaluate(slot => {
+      const el = document.querySelector(`#inv-grid .slot[data-idx="${slot}"]`);
+      if (!el) return { exists: false, green: '', background: false };
+      const r = el.getBoundingClientRect();
+      const point = { bubbles: true, cancelable: true, button: 0, pointerId: 41, pointerType: 'mouse',
+        clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+      el.dispatchEvent(new PointerEvent('pointerdown', { ...point, buttons: 1 }));
+      el.dispatchEvent(new PointerEvent('pointerup', { ...point, buttons: 0 }));
+      const fill = el.querySelector('.transfer-progress .transfer-fill');
+      return { exists: !!fill, green: fill ? getComputedStyle(fill).fill : '',
+        background: !!el.querySelector('.transfer-progress .transfer-bg') };
+    }, roadSignsSlot);
+    check(roadSignsSlot >= 0 && componentTransferStart.exists && componentTransferStart.background
+      && /72, 187, 45/.test(componentTransferStart.green),
+      `перенос компонента запускает плавный салатовый индикатор (${JSON.stringify(componentTransferStart)})`);
+    await waitEval(page, () => {
+      const box = window.__KUST__.boxSlots() || [];
+      return box.reduce((sum, slot) => sum + (slot?.id === 'road_signs' ? slot.count : 0), 0) === 38;
+    }, null, 5000, 60);
+    const componentTransferResult = await page.evaluate(() => ({
+      box: (window.__KUST__.boxSlots() || []).filter(slot => slot?.id === 'road_signs').map(slot => slot.count),
+      inventory: window.__KUST__.state.inv.reduce((sum, slot) => sum + (slot?.id === 'road_signs' ? slot.count : 0), 0),
+    }));
+    check(componentTransferResult.inventory === 0 && componentTransferResult.box.reduce((a, b) => a + b, 0) === 38
+      && componentTransferResult.box.every(count => count <= 20),
+      `компоненты переносятся с корректным максимумом стека (${JSON.stringify(componentTransferResult)})`);
 
     // Одиночный клик запускает заливку; отпускание не отменяет перенос.
     const woodSlot = await page.evaluate(() => window.__KUST__.state.inv.findIndex(s => s?.id === 'wood'));

@@ -11,8 +11,8 @@ import { UI } from './ui.js';
 import { LocalDriver, NetDriver } from './drivers.js';
 import { Sounds } from './sounds.js';
 import { ViewModel } from './viewmodel.js';
-import { ITEMS } from '../shared/items.js';
-import { countItem } from '../shared/inventory.js';
+import { COMPONENT_IDS, ITEMS } from '../shared/items.js';
+import { addItem, countItem } from '../shared/inventory.js';
 import { deployableKindFor, deployableLabel } from '../shared/deployables.js';
 import { heightAt, landscapeAt, ISLAND_RADIUS, BIOMES, islandMaskAt } from '../shared/worldgen.js';
 import { isFoundationType, isDoorType } from '../shared/build.js';
@@ -1729,20 +1729,23 @@ window.__KUST__ = {
     ui.hideSleep();
     if (state.driver) state.driver.send({ t: 'wake' });
   },
-  give(id, n) {
+  give(id, n = 1) {
     if (!state.driver || state.driver.kind !== 'local') return false;
     const p = state.driver.game.players.get('me');
     if (!p) return false;
-    // кладём в первые пустые
-    let left = n;
-    const max = ITEMS[id] ? ITEMS[id].stack : 1;
-    for (let i = 0; i < p.inv.length && left > 0; i++) {
-      if (!p.inv[i]) { const a = Math.min(max, left); p.inv[i] = { id, count: a }; left -= a; }
-      else if (p.inv[i].id === id && p.inv[i].count < max) { const a = Math.min(max - p.inv[i].count, left); p.inv[i].count += a; left -= a; }
-    }
+    const requested = Math.max(0, Math.floor(Number(n) || 0));
+    const left = addItem(p.inv, id, requested);
     route({ t: 'inv', slots: p.inv });
     state.driver._scheduleSave();
     return left === 0;
+  },
+  giveTestComponents() {
+    const sampleCounts = {
+      scrap: 30, metal_spring: 4, gears: 6, metal_pipe: 3, road_signs: 4, sewing_kit: 2,
+      rope: 10, tarp: 3, metal_blade: 4, propane_tank: 1, semi_body: 2, rifle_body: 1,
+      smg_body: 2, tech_trash: 5,
+    };
+    return Object.fromEntries(COMPONENT_IDS.map(id => [id, this.give(id, sampleCounts[id])]));
   },
   teleport(x, z, yaw) { if (player) player.teleport(x, z, yaw); },
   aimAtNode(id) {

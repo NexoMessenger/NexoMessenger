@@ -16,6 +16,80 @@ export const ITEMS = {
   build_plan:  { id: 'build_plan',  name: 'План строительства', stack: 1, color: '#38a9ff', buildingPlan: true },
   metal_fragments: { id: 'metal_fragments', name: 'Фрагменты металла', stack: 1000, color: '#89949b' },
   hq_metal:    { id: 'hq_metal',    name: 'Металл высокого качества', stack: 1000, color: '#c5c7ca' },
+
+  // Компоненты: стек хранится в maxStack; maxStack(id) также поддерживает
+  // legacy-поле stack у уже существующих предметов.
+  scrap: {
+    id: 'scrap', name: 'Скрап', category: 'component', maxStack: 1000,
+    color: '#89949b', description: 'Основная валюта и сырье для исследований и крафта.',
+    rarity: 'common', recycleYield: { scrap: 5, metal_fragments: 15 },
+  },
+  metal_spring: {
+    id: 'metal_spring', name: 'Пружина', category: 'component', maxStack: 20,
+    color: '#aab4b8', description: 'Высококачественная пружина для автоматического оружия.',
+    rarity: 'uncommon', recycleYield: { scrap: 3, metal_fragments: 10 },
+  },
+  gears: {
+    id: 'gears', name: 'Шестерёнки', category: 'component', maxStack: 20,
+    color: '#9ca5a8', description: 'Механические компоненты для дверей и замков.',
+    rarity: 'common', recycleYield: { scrap: 2, metal_fragments: 5 },
+  },
+  metal_pipe: {
+    id: 'metal_pipe', name: 'Металлическая труба', category: 'component', maxStack: 20,
+    color: '#89949b', description: 'Оружейный ствол для самодельного оружия и ракетниц.',
+    rarity: 'uncommon', recycleYield: { scrap: 3, metal_fragments: 10 },
+  },
+  road_signs: {
+    id: 'road_signs', name: 'Дорожные знаки', category: 'component', maxStack: 20,
+    color: '#bd8d4e', description: 'Листовой прочный металл для тяжелой брони.',
+    rarity: 'uncommon', recycleYield: { scrap: 5, metal_fragments: 20 },
+  },
+  sewing_kit: {
+    id: 'sewing_kit', name: 'Швейный набор', category: 'component', maxStack: 20,
+    color: '#9b8062', description: 'Нитки и иглы для пошива экипировки и химзы.',
+    rarity: 'common', recycleYield: { scrap: 2 },
+  },
+  rope: {
+    id: 'rope', name: 'Верёвка', category: 'component', maxStack: 50,
+    color: '#b99b70', description: 'Крепкая пеньковая верёвка для ловушек и брони.',
+    rarity: 'common', recycleYield: { scrap: 1 },
+  },
+  tarp: {
+    id: 'tarp', name: 'Брезент', category: 'component', maxStack: 20,
+    color: '#64766a', description: 'Водонепроницаемая ткань для фильтров и кожи.',
+    rarity: 'common', recycleYield: { scrap: 2 },
+  },
+  metal_blade: {
+    id: 'metal_blade', name: 'Лезвие', category: 'component', maxStack: 20,
+    color: '#b8c0c1', description: 'Острые металлические пластины для инструментов и мечей.',
+    rarity: 'uncommon', recycleYield: { scrap: 3, metal_fragments: 8 },
+  },
+  propane_tank: {
+    id: 'propane_tank', name: 'Газовый баллон', category: 'component', maxStack: 5,
+    color: '#8b9a82', description: 'Толстостенный баллон для огнеметов и печей.',
+    rarity: 'rare', recycleYield: { scrap: 10, metal_fragments: 20 },
+  },
+  semi_body: {
+    id: 'semi_body', name: 'Корпус полуавтомата', category: 'component', maxStack: 10,
+    color: '#7f898c', description: 'Ствольная коробка для полуавтоматического оружия.',
+    rarity: 'rare', recycleYield: { scrap: 8, metal_fragments: 20 },
+  },
+  rifle_body: {
+    id: 'rifle_body', name: 'Корпус винтовки', category: 'component', maxStack: 10,
+    color: '#707a7e', description: 'Высокоточная ствольная коробка для АК-47 и снайперских винтовок.',
+    rarity: 'rare', recycleYield: { scrap: 10, metal_fragments: 25 },
+  },
+  smg_body: {
+    id: 'smg_body', name: 'Корпус ПП', category: 'component', maxStack: 10,
+    color: '#858e91', description: 'Механизм для скорострельного оружия (Томпсон, СМГ).',
+    rarity: 'rare', recycleYield: { scrap: 8, metal_fragments: 20 },
+  },
+  tech_trash: {
+    id: 'tech_trash', name: 'Электроника', category: 'component', maxStack: 20,
+    color: '#4c9278', description: 'Печатные платы и микросхемы для продвинутой техники.',
+    rarity: 'uncommon', recycleYield: { scrap: 5, metal_fragments: 15 },
+  },
+
   hazmat_suit: { id: 'hazmat_suit', name: 'Костюм химзащиты', stack: 1, color: '#caa51e', wearable: { slot: 'suit', appearance: 'hazmat_suit', protection: 12, comfort: 85 } },
   metal_armor: { id: 'metal_armor', name: 'Боевая броня', stack: 1, color: '#78858c', wearable: { slot: 'suit', appearance: 'metal_armor', protection: 40, comfort: 25 } },
   bolt:        { id: 'bolt',        name: 'Болтовка',     stack: 1,   color: '#3d4148', weapon: { dmg: 60, ms: 1800, range: 70, cone: 0.14, ammo: 'bullet' } },
@@ -49,6 +123,14 @@ export const ITEMS = {
   small_box:   { id: 'small_box',   name: 'Маленький деревянный ящик', stack: 10, color: '#9a7a4a', place: 'box', deployableKind: 'small_box' },
   tool_cupboard: { id: 'tool_cupboard', name: 'Шкаф с инструментами', stack: 1, color: '#77858a', place: 'box', deployableKind: 'tool_cupboard' },
 };
+
+// Public aliases keep existing server/client imports stable while making the
+// shared catalog name and component subset explicit to tooling and tests.
+export const ITEMS_DATABASE = ITEMS;
+export const COMPONENT_IDS = Object.freeze([
+  'scrap', 'metal_spring', 'gears', 'metal_pipe', 'road_signs', 'sewing_kit', 'rope',
+  'tarp', 'metal_blade', 'propane_tank', 'semi_body', 'rifle_body', 'smg_body', 'tech_trash',
+]);
 
 // Стартовый набор выдаётся серверной логикой ровно один раз на персонажа.
 export const STARTER_KIT = [
@@ -104,5 +186,8 @@ export const TOOL_CUPBOARD_SIZE = DEPLOYABLES.tool_cupboard.slots;
 export const HOTBAR_SIZE = 6;    // первые слоты = хотбар
 
 export function itemName(id) { return ITEMS[id] ? ITEMS[id].name : id; }
-export function maxStack(id) { return ITEMS[id] ? ITEMS[id].stack : 1; }
+export function maxStack(id) {
+  const item = ITEMS[id];
+  return item ? (item.maxStack ?? item.stack ?? 1) : 1;
+}
 export function isPlaceable(id) { return !!(ITEMS[id] && (ITEMS[id].place || ITEMS[id].buildingPlan)); }

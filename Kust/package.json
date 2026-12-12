@@ -13,6 +13,7 @@
     "server": "node server/index.js",
     "test:server": "node --test tests/server.test.mjs",
     "test:avatar": "node --test tests/avatar.test.mjs",
+    "test:components": "node --test tests/components.test.mjs",
     "test:build-visuals": "node --test tests/build-visuals.test.mjs",
     "test:deployables": "node --test tests/deployable-models.test.mjs",
     "test:doors": "node --test tests/door-models.test.mjs",
