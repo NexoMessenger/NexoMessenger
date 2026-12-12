@@ -1,10 +1,8 @@
-// Locally bundled GLB door leaves. The source set mixes Draco and Meshopt
-// compression; both decoders are served from the app so Pages/offline use is
-// independent of third-party hosts.
+// Locally bundled, simplified GLB door leaves use Draco geometry compression.
+// The decoder is served from the app for GitHub Pages and offline play.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { DOUBLE_DOOR_TYPES } from '../shared/build.js';
 
 export const DOOR_MODEL_FILES = Object.freeze({
@@ -27,7 +25,6 @@ const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath(DRACO_DECODER_URL);
 const loader = new GLTFLoader();
 loader.setDRACOLoader(dracoLoader);
-loader.setMeshoptDecoder(MeshoptDecoder);
 const sourceCache = new Map();
 const doorGeometryCache = new Map();
 const doorProxyGeometry = new THREE.BoxGeometry(1, 1, 1);

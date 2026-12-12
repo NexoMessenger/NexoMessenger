@@ -14,6 +14,9 @@ export const WALL_H = 3;
 export const HALF_WALL_H = WALL_H / 2;
 export const LOW_WALL_H = 0.95;
 export const WALL_T = 0.2;
+export const DOOR_HEIGHT = 2.25;
+export const DOOR_FRAME_HEADER_Y = DOOR_HEIGHT - WALL_H / 2 - 0.02; // overlap door top by 2 cm
+export const DOOR_FRAME_HEADER_HEIGHT = WALL_H / 2 - DOOR_FRAME_HEADER_Y;
 export const BOX_W = 0.95, BOX_H = 0.85, BOX_D = 0.95;
 export const MAX_SLOPE = 3.2;              // допустимый перепад под свободно ставимым основанием
 export const MAX_FOUNDATION_POINT_SLOPE = 2.4;
@@ -539,7 +542,7 @@ export function wallSupportsFloorAt(build, targetStep) {
 export function structuralHeight(type) {
   if (type === 'halfwall') return HALF_WALL_H;
   if (type === 'lowwall') return LOW_WALL_H;
-  if (DOOR_TYPES.has(type)) return 2.25;
+  if (DOOR_TYPES.has(type)) return DOOR_HEIGHT;
   return WALL_H;
 }
 
@@ -751,7 +754,7 @@ function frameCollisionBoxes(b, t) {
     const z = t.z - Math.sin(t.rotY) * sideOffset * sign;
     boxes.push(orientedRectAABB(x, z, t.rotY, postWidth, WALL_T, y0, y1));
   }
-  const lintelHeight = frameType === 'wallframe' ? 0.18 : frameType === 'windowframe' ? 0.55 : 0.72;
+  const lintelHeight = frameType === 'wallframe' ? 0.18 : frameType === 'windowframe' ? 0.55 : DOOR_FRAME_HEADER_HEIGHT;
   boxes.push(orientedRectAABB(t.x, t.z, t.rotY, length, WALL_T, y1 - lintelHeight, y1));
   if (frameType === 'windowframe') {
     const sillHeight = 0.45;

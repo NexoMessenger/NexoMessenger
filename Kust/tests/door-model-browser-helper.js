@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { createDoorPivots, DOOR_MODEL_FILES, DOOR_MODEL_URLS, loadDoorModel } from '../src/door-models.js';
-import { doorWidth } from '../shared/build.js';
+import { DOOR_HEIGHT, doorWidth } from '../shared/build.js';
 
 export async function auditDoorModels() {
   const results = [];
   for (const type of Object.keys(DOOR_MODEL_FILES)) {
     const model = await loadDoorModel(type);
     if (!model) throw new Error(`${type} did not return a GLB model`);
-    const assembly = createDoorPivots(model, type, doorWidth(type), 2.25);
+    const assembly = createDoorPivots(model, type, doorWidth(type), DOOR_HEIGHT);
     const root = new THREE.Group();
     assembly.pivots.forEach(pivot => root.add(pivot));
     root.updateMatrixWorld(true);
