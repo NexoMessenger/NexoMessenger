@@ -41,13 +41,20 @@ test('all four door types map to locally bundled GLBs and the required decoders'
     const glb = readGlbJson(file);
     assert.equal(glb.asset?.version, '2.0', `${type} is glTF 2.0`);
     assert.ok(glb.meshes?.length > 0, `${type} contains a mesh`);
+    const triangleCount = glb.meshes.reduce((total, mesh) => total + mesh.primitives.reduce((meshTotal, primitive) => {
+      if (primitive.mode !== undefined && primitive.mode !== 4) return meshTotal;
+      const accessor = primitive.indices === undefined
+        ? primitive.attributes.POSITION : primitive.indices;
+      return meshTotal + Math.floor(glb.accessors[accessor].count / 3);
+    }, 0), 0);
+    assert.ok(triangleCount > 0 && triangleCount <= 120_000,
+      `${type} stays within the mobile-friendly 120k triangle budget (${triangleCount.toLocaleString()})`);
     assert.ok(glb.materials?.length > 0, `${type} contains materials`);
     assert.ok(glb.images?.length > 0, `${type} contains embedded textures`);
     assert.ok(glb.images.every(image => image.bufferView !== undefined || image.uri?.startsWith('data:')),
       `${type} has no external texture dependency`);
-    assert.ok(glb.extensionsUsed?.some(extension => [
-      'KHR_draco_mesh_compression', 'EXT_meshopt_compression',
-    ].includes(extension)), `${type} uses an optimized mesh format`);
+    assert.ok(glb.extensionsUsed?.includes('KHR_draco_mesh_compression'),
+      `${type} uses the locally bundled Draco decoder`);
   }
 
   for (const file of ['draco_decoder.js', 'draco_decoder.wasm', 'draco_wasm_wrapper.js', 'LICENSE']) {

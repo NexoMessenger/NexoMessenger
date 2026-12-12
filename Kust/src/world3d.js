@@ -11,11 +11,11 @@ import { loadDoorModel, createDoorPivots } from './door-models.js';
 import { DEPLOYABLES, deployableKindFor, deployableLabel } from '../shared/deployables.js';
 import {
   CELL, FOUNDATION_TOP, FOUNDATION_THICKNESS, FOUNDATION_SUPPORT_MIN_GAP, FLOOR_THICKNESS, ROOF_PITCH, ROOF_PANEL_RISE, ROOF_PANEL_THICKNESS,
-  WALL_H, HALF_WALL_H, LOW_WALL_H, WALL_T,
+  WALL_H, HALF_WALL_H, LOW_WALL_H, WALL_T, DOOR_FRAME_HEADER_Y,
   cellCenter, wallTransform, floorTransform, boxTransform, buildAABBs, buildRampSurface,
   foundationSupportDivisions, isFoundationType, triangleFoundationLocalVertices, triangleFoundationPosition, triangleFoundationVertices,
   pointInPolygon, pointInOrientedRect, FLOOR_TYPES, WALL_SUPPORT_TYPES, DOOR_TYPES, isDoubleDoorType, isIronDoorType,
-  doorWidth, structuralHeight, stairTreadAt,
+  doorWidth, DOOR_HEIGHT, structuralHeight, stairTreadAt,
 } from '../shared/build.js';
 
 // Процедурная деревянная текстура: доски с волокном, сучками и зазорами.
@@ -603,12 +603,12 @@ function wallRegions(type) {
   if (type === 'doorframe') return [
     { x0: -1.5, x1: -0.72, y0: -1.5, y1: 1.5 },
     { x0: 0.72, x1: 1.5, y0: -1.5, y1: 1.5 },
-    { x0: -0.72, x1: 0.72, y0: 0.98, y1: 1.5 },
+    { x0: -0.72, x1: 0.72, y0: DOOR_FRAME_HEADER_Y, y1: 1.5 },
   ];
   if (type === 'double_doorframe') return [
     { x0: -1.5, x1: -1.28, y0: -1.5, y1: 1.5 },
     { x0: 1.28, x1: 1.5, y0: -1.5, y1: 1.5 },
-    { x0: -1.28, x1: 1.28, y0: 0.98, y1: 1.5 },
+    { x0: -1.28, x1: 1.28, y0: DOOR_FRAME_HEADER_Y, y1: 1.5 },
   ];
   if (type === 'windowframe') return [
     { x0: -1.5, x1: -0.72, y0: -1.5, y1: 1.5 },
@@ -709,7 +709,8 @@ function addGradePanels(parent, type, grade) {
       }
     } else if (type === 'doorframe') {
       for (const z of [-0.17, 0.17]) {
-        darkRods.push({ ax: -0.72, ay: 0.93, az: z, bx: 0.72, by: 0.93, bz: z, r: 0.075 });
+        darkRods.push({ ax: -0.72, ay: DOOR_FRAME_HEADER_Y, az: z,
+          bx: 0.72, by: DOOR_FRAME_HEADER_Y, bz: z, r: 0.075 });
         darkRods.push({ ax: -1.42, ay: -1.32, az: z, bx: -0.75, by: 0.86, bz: z, r: 0.05 });
         darkRods.push({ ax: 1.42, ay: -1.32, az: z, bx: 0.75, by: 0.86, bz: z, r: 0.05 });
       }
@@ -729,10 +730,12 @@ function addGradePanels(parent, type, grade) {
       const openingHalf = type === 'double_doorframe' ? 1.28 : 0.72;
       const jambRadius = grade === 'wood' ? 0.09 : 0.075;
       for (const x of [-openingHalf, openingHalf]) for (const z of [-0.19, 0.19]) {
-        darkRods.push({ ax: x, ay: wallBottom, az: z, bx: x, by: 0.98, bz: z, r: jambRadius });
+        darkRods.push({ ax: x, ay: wallBottom, az: z,
+          bx: x, by: DOOR_FRAME_HEADER_Y, bz: z, r: jambRadius });
       }
       for (const z of [-0.19, 0.19]) {
-        darkRods.push({ ax: -openingHalf, ay: 0.98, az: z, bx: openingHalf, by: 0.98, bz: z, r: grade === 'wood' ? 0.11 : 0.09 });
+        darkRods.push({ ax: -openingHalf, ay: DOOR_FRAME_HEADER_Y, az: z,
+          bx: openingHalf, by: DOOR_FRAME_HEADER_Y, bz: z, r: grade === 'wood' ? 0.11 : 0.09 });
       }
     }
   }
@@ -763,6 +766,7 @@ export class World {
     this.raycastables = [];
     this.buildGroup = new THREE.Group();
     this.propGroup = new THREE.Group();
+    this.interactRaycastRoots = [this.propGroup, this.buildGroup];
     this.featureGroup = new THREE.Group();
     this.riverGroup = new THREE.Group();
     this.stationGroup = new THREE.Group();
@@ -2249,7 +2253,7 @@ export class World {
         : grade === 'stone' ? MATS.stoneBuild : MATS.door;
       const trimMaterial = ironDoor ? (grade === 'hqm' ? MATS.hqm : MATS.metal) : MATS.plankDark;
       const width = doorWidth(b.type);
-      const height = t.height || 2.25;
+      const height = t.height || DOOR_HEIGHT;
       const pivots = [];
       const addPanel = (parent, material, size, position, rotationZ = 0) => {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
@@ -2525,14 +2529,10 @@ export class World {
     return hits.length && hits[0].distance <= maxDist ? hits[0] : null;
   }
 
-  // во что целится игрок. Контейнеры хранятся отдельной картой интерактивных
-  // корней и входят в raycast-массив наравне с остальными постройками.
+  // Один раз кешируем корневые группы: перестраивать список объектов и Set
+  // перед каждым прицеливанием не нужно, а сами группы держат актуальные дочерние меши.
   raycastInteract(raycaster, maxDist = 4.6) {
-    const deployables = [...this.deployableMeshes.values()];
-    const deployableSet = new Set(deployables);
-    const ordinaryBuilds = this.buildGroup.children.filter(root => !deployableSet.has(root));
-    const targets = [...this.propGroup.children, ...ordinaryBuilds, ...deployables];
-    const hits = raycaster.intersectObjects(targets, true);
+    const hits = raycaster.intersectObjects(this.interactRaycastRoots, true);
     for (const h of hits) {
       if (h.distance > maxDist) continue;
       const o = h.object;
