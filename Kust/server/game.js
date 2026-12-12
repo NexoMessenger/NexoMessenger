@@ -19,7 +19,7 @@ import {
 import { SEED, CELL, ISLAND_RADIUS, generateProps, heightAt, slopeAt, findSpawn } from '../shared/worldgen.js';
 import {
   MAX_SLOPE, PLACE_RANGE, BUILD_ACTION_RANGE, MAX_BUILD_LEVEL, INTERACT_RANGE,
-  FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT,
+  FOUNDATION_LIFT_STEP, MIN_FOUNDATION_LIFT, MAX_FOUNDATION_LIFT,
   BUILD_GRADES, buildGradeIndex, canUpgradeGrade, cellCenter, wallKey,
   doorFrameType, isIronDoorType, foundationHeightRange, foundationCanPlace, foundationPolygon, triangleFoundationYAt,
   wallSupportsFloorAt,
@@ -937,6 +937,7 @@ export class Game {
       ? requestedFoundation : this.foundationAt(i, j);
     let ok = true, why = 'Установка невозможна';
     let foundationY = null;
+    let foundationLiftSteps = 0;
     if (isFoundationType(item.place)) {
       const candidate = item.place === 'foundation_triangle'
         ? { type: 'foundation_triangle', i, j, rotation, x: trianglePlacement.x, z: trianglePlacement.z, angle: trianglePlacement.angle }
@@ -948,17 +949,21 @@ export class Game {
           ok = false; why = 'Здесь слишком крутой склон';
         }
         const lift = msg.lift === undefined ? 0 : Number(msg.lift);
+        const minLift = Math.round(MIN_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP);
         const maxLift = Math.round(MAX_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP);
-        if (!Number.isInteger(lift) || lift < 0 || lift > maxLift) {
-          ok = false; why = 'Нельзя так поднять фундамент';
+        if (!Number.isInteger(lift) || lift < minLift || lift > maxLift) {
+          ok = false; why = 'Нельзя так изменить высоту фундамента';
         } else if (item.place === 'foundation_triangle') {
           const anchor = trianglePlacement.anchorId ? this.findBuild(trianglePlacement.anchorId) : null;
           const terrainY = triangleFoundationYAt(candidate, this.seed)
             + (anchor ? 0 : lift * FOUNDATION_LIFT_STEP);
           foundationY = anchor && isFoundationBuild(anchor) && Number.isFinite(anchor.y)
             ? Math.max(anchor.y, terrainY) : terrainY;
+          foundationLiftSteps = anchor ? 0 : lift;
         } else {
-          foundationY = resolveFoundationPlacement(i, j, this.seed, this.builds, lift).y;
+          const placement = resolveFoundationPlacement(i, j, this.seed, this.builds, lift);
+          foundationY = placement.y;
+          foundationLiftSteps = placement.connected ? 0 : lift;
         }
       }
     } else if (WALL_SUPPORT_TYPES.has(item.place)) {
@@ -1071,6 +1076,7 @@ export class Game {
     }
     if (isFoundationType(item.place)) {
       build.y = foundationY;
+      if (foundationLiftSteps) build.foundationLiftSteps = foundationLiftSteps;
       if (item.place === 'foundation_triangle') {
         build.rotation = rotation; build.x = trianglePlacement.x; build.z = trianglePlacement.z; build.angle = trianglePlacement.angle;
         if (trianglePlacement.anchorId) {

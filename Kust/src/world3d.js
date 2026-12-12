@@ -9,10 +9,10 @@ import { createWaterMaterial } from './water.js';
 import { loadDeployableModel } from './deployable-models.js';
 import { DEPLOYABLES, deployableKindFor, deployableLabel } from '../shared/deployables.js';
 import {
-  CELL, FOUNDATION_TOP, FOUNDATION_THICKNESS, FLOOR_THICKNESS, ROOF_PITCH, ROOF_PANEL_RISE, ROOF_PANEL_THICKNESS,
+  CELL, FOUNDATION_TOP, FOUNDATION_THICKNESS, FOUNDATION_SUPPORT_MIN_GAP, FLOOR_THICKNESS, ROOF_PITCH, ROOF_PANEL_RISE, ROOF_PANEL_THICKNESS,
   WALL_H, HALF_WALL_H, LOW_WALL_H, WALL_T,
   cellCenter, wallTransform, floorTransform, boxTransform, buildAABBs, buildRampSurface,
-  isFoundationType, triangleFoundationLocalVertices, triangleFoundationPosition, triangleFoundationVertices,
+  foundationSupportDivisions, isFoundationType, triangleFoundationLocalVertices, triangleFoundationPosition, triangleFoundationVertices,
   pointInPolygon, FLOOR_TYPES, WALL_SUPPORT_TYPES, DOOR_TYPES, isDoubleDoorType, isIronDoorType,
   doorWidth, structuralHeight, stairTreadAt,
 } from '../shared/build.js';
@@ -57,6 +57,87 @@ function woodTexture(base = '#b09468') {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   return tex;
+}
+
+function woodDoorTexture() {
+  if (typeof document === 'undefined') return null;
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#765437';
+  ctx.fillRect(0, 0, size, size);
+  const rand = mulberry32(0x52d00f31);
+  for (let i = 0; i < 110; i++) {
+    const x = rand() * size, phase = rand() * Math.PI * 2;
+    const cycles = 1 + Math.floor(rand() * 3), amplitude = 1 + rand() * 6;
+    ctx.strokeStyle = i % 3 === 0
+      ? `rgba(220,178,122,${0.06 + rand() * 0.12})`
+      : `rgba(33,22,14,${0.08 + rand() * 0.14})`;
+    ctx.lineWidth = 0.6 + rand() * 2.2;
+    ctx.beginPath();
+    for (let step = 0; step <= 32; step++) {
+      const y = size * step / 32;
+      const xAtY = x + Math.sin((y / size) * cycles * Math.PI * 2 + phase) * amplitude;
+      if (step === 0) ctx.moveTo(xAtY, y); else ctx.lineTo(xAtY, y);
+    }
+    ctx.stroke();
+  }
+  for (let i = 0; i < 7; i++) {
+    const x = 24 + rand() * (size - 48), y = 36 + rand() * (size - 72);
+    const rx = 5 + rand() * 8, ry = 10 + rand() * 18;
+    ctx.strokeStyle = 'rgba(32,20,13,.58)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(222,174,112,.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(x + 1, y, rx * 0.55, ry * 0.6, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  for (let i = 0; i < 120; i++) {
+    const x = rand() * size, y = rand() * size;
+    ctx.strokeStyle = i % 2 ? 'rgba(27,20,14,.2)' : 'rgba(235,203,157,.12)';
+    ctx.lineWidth = 0.6 + rand() * 1.4;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rand() - 0.5) * 5, y + 3 + rand() * 25); ctx.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function stoneBlockTexture() {
+  if (typeof document === 'undefined') return null;
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#777973'; ctx.fillRect(0, 0, size, size);
+  const rand = mulberry32(0x73a9124b);
+  const image = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const index = (y * size + x) * 4;
+    const grain = (rand() + rand() + rand() - 1.5) * 20;
+    const vein = Math.sin(x * 0.05 + Math.sin(y * 0.03) * 2) * 4;
+    const value = 119 + grain + vein;
+    image.data[index] = Math.max(0, Math.min(255, value + 1));
+    image.data[index + 1] = Math.max(0, Math.min(255, value + 2));
+    image.data[index + 2] = Math.max(0, Math.min(255, value - 2));
+    image.data[index + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  for (let i = 0; i < 2400; i++) {
+    const x = rand() * size, y = rand() * size, r = 0.5 + rand() * 2.8;
+    ctx.fillStyle = rand() < 0.52 ? 'rgba(24,28,29,.2)' : 'rgba(239,237,226,.19)';
+    ctx.beginPath(); ctx.ellipse(x, y, r * 1.3, r, rand() * Math.PI, 0, Math.PI * 2); ctx.fill();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 4;
+  return texture;
 }
 
 function surfaceTexture(kind) {
@@ -271,25 +352,49 @@ function riverRoutesAtShore(points, seed) {
 
 const WOOD_TEX = woodTexture('#b09468');
 const WOOD_TEX_DARK = woodTexture('#876d4c');
+const DOOR_WOOD_TEX = woodDoorTexture();
 const TWIG_TEX = surfaceTexture('twig');
 const STONE_BUILD_TEX = surfaceTexture('stone');
+const STONE_BLOCK_TEX = stoneBlockTexture();
 const METAL_BUILD_TEX = surfaceTexture('metal');
 const IRON_DOOR_TEX = surfaceTexture('iron_door');
 const HQM_BUILD_TEX = surfaceTexture('hqm');
 const MATS = {
   plank: new THREE.MeshStandardMaterial({ color: 0xffffff, map: WOOD_TEX || null, roughness: 0.95, flatShading: true }),
   plankDark: new THREE.MeshStandardMaterial({ color: 0xd8c8ae, map: WOOD_TEX_DARK || null, roughness: 0.95, flatShading: true }),
-  door: new THREE.MeshStandardMaterial({ color: 0xc99a5e, map: WOOD_TEX_DARK || null, roughness: 0.9, flatShading: true }),
+  logWood: new THREE.MeshStandardMaterial({ color: 0xffffff, map: WOOD_TEX_DARK || null, roughness: 0.94 }),
+  door: new THREE.MeshStandardMaterial({ color: 0xffffff, map: DOOR_WOOD_TEX || WOOD_TEX_DARK || null, roughness: 0.9 }),
   box: new THREE.MeshStandardMaterial({ color: 0xe6c696, map: WOOD_TEX || null, roughness: 0.95, flatShading: true }),
   metal: new THREE.MeshStandardMaterial({ color: 0x555a5e, roughness: 0.5, metalness: 0.6 }),
-  ironDoor: new THREE.MeshStandardMaterial({ color: 0xffffff, map: IRON_DOOR_TEX, roughness: 0.58, metalness: 0.66, side: THREE.DoubleSide }),
+  ironDoor: new THREE.MeshStandardMaterial({ color: 0xffffff, map: IRON_DOOR_TEX, roughness: 0.72, metalness: 0.48, side: THREE.DoubleSide }),
   twig: new THREE.MeshStandardMaterial({ color: 0xffffff, map: TWIG_TEX, roughness: 1, flatShading: true }),
   twigDark: new THREE.MeshStandardMaterial({ color: 0x827050, roughness: 1, flatShading: true }),
   stoneBuild: new THREE.MeshStandardMaterial({ color: 0xffffff, map: STONE_BUILD_TEX, roughness: 1, flatShading: true }),
+  stoneBlock: new THREE.MeshStandardMaterial({ color: 0xffffff, map: STONE_BLOCK_TEX, roughness: 1, flatShading: true }),
   stoneMortar: new THREE.MeshStandardMaterial({ color: 0x393c3c, roughness: 1, flatShading: true }),
-  rustMetal: new THREE.MeshStandardMaterial({ color: 0xffffff, map: METAL_BUILD_TEX, roughness: 0.82, metalness: 0.42, side: THREE.DoubleSide }),
+  rustMetal: new THREE.MeshStandardMaterial({ color: 0xffffff, map: METAL_BUILD_TEX, roughness: 0.84, metalness: 0.28, side: THREE.DoubleSide }),
   hqm: new THREE.MeshStandardMaterial({ color: 0xffffff, map: HQM_BUILD_TEX, roughness: 0.42, metalness: 0.82, side: THREE.DoubleSide }),
 };
+
+function loadLocalBuildTexture(material, file) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const base = import.meta.env?.BASE_URL || './';
+  const url = new URL(`${base}textures/${file}`, window.location.href).href;
+  new THREE.TextureLoader().load(url, texture => {
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = 4;
+    material.map = texture;
+    material.needsUpdate = true;
+  }, undefined, error => {
+    console.warn(`Не удалось загрузить текстуру постройки «${file}», оставлена процедурная.`, error?.message || error);
+  });
+}
+
+loadLocalBuildTexture(MATS.logWood, 'weathered-log-wall.jpg');
+loadLocalBuildTexture(MATS.stoneBuild, 'rough-fieldstone.jpg');
+loadLocalBuildTexture(MATS.rustMetal, 'rusted-corrugated-steel.jpg');
+loadLocalBuildTexture(MATS.ironDoor, 'rusted-corrugated-steel.jpg');
 
 function tagTree(obj, data) { obj.userData = { ...obj.userData, ...data }; return obj; }
 
@@ -365,6 +470,82 @@ function rodInstances(parent, material, rods) {
   return mesh;
 }
 
+function addFoundationCladding(parent, material, vertices, pose, foundationY, seed) {
+  if (!material || vertices.length < 3) return null;
+  const positions = [], uvs = [], indices = [];
+  const top = FOUNDATION_TOP - FOUNDATION_THICKNESS;
+  const cosine = Math.cos(pose.angle || 0), sine = Math.sin(pose.angle || 0);
+  const toWorld = (x, z) => ({
+    x: pose.x + x * cosine + z * sine,
+    z: pose.z - x * sine + z * cosine,
+  });
+  let vertexCount = 0;
+
+  for (let edge = 0; edge < vertices.length; edge++) {
+    const a = vertices[edge], b = vertices[(edge + 1) % vertices.length];
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const length = Math.hypot(dx, dz);
+    const segments = Math.max(1, Math.ceil(length / 0.3));
+    const midX = (a.x + b.x) / 2, midZ = (a.z + b.z) / 2;
+    const midLength = Math.hypot(midX, midZ) || 1;
+    const ox = midX / midLength * 0.014, oz = midZ / midLength * 0.014;
+    for (let segment = 0; segment < segments; segment++) {
+      const t0 = segment / segments, t1 = (segment + 1) / segments;
+      const x0 = a.x + dx * t0 + ox, z0 = a.z + dz * t0 + oz;
+      const x1 = a.x + dx * t1 + ox, z1 = a.z + dz * t1 + oz;
+      const world0 = toWorld(x0, z0), world1 = toWorld(x1, z1);
+      const bottom0 = Math.min(top, heightAt(world0.x, world0.z, seed) - foundationY - 0.035);
+      const bottom1 = Math.min(top, heightAt(world1.x, world1.z, seed) - foundationY - 0.035);
+      const gap0 = top - bottom0, gap1 = top - bottom1;
+      if (Math.max(gap0, gap1) < FOUNDATION_SUPPORT_MIN_GAP) continue;
+      const first = vertexCount;
+      positions.push(
+        x0, top, z0, x1, top, z1,
+        x1, bottom1, z1, x0, bottom0, z0,
+      );
+      const u0 = length * t0 / 3, u1 = length * t1 / 3;
+      uvs.push(u0, 0, u1, 0,
+        u1, gap1 / 3, u0, gap0 / 3);
+      indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+      vertexCount += 4;
+    }
+  }
+  if (!indices.length) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.userData.disposeOnRemove = true;
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'foundation-cladding';
+  mesh.userData.foundationCladding = true;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function foundationSupportTies(vertices, groundLevels, topY, radius) {
+  const ties = [];
+  for (let index = 0; index < vertices.length; index++) {
+    const next = (index + 1) % vertices.length;
+    const a = vertices[index], b = vertices[next];
+    const endA = Math.min(topY - 0.04, groundLevels[index] + 0.04);
+    const endB = Math.min(topY - 0.04, groundLevels[next] + 0.04);
+    const divisions = foundationSupportDivisions(Math.max(topY - endA, topY - endB));
+    for (let division = 1; division < divisions; division++) {
+      const t = division / divisions;
+      ties.push({
+        ax: a.x, ay: topY + (endA - topY) * t, az: a.z,
+        bx: b.x, by: topY + (endB - topY) * t, bz: b.z,
+        r: radius,
+      });
+    }
+  }
+  return ties;
+}
+
 function wallRegions(type) {
   if (type === 'doorframe') return [
     { x0: -1.5, x1: -0.72, y0: -1.5, y1: 1.5 },
@@ -418,7 +599,7 @@ function addGradePanels(parent, type, grade) {
         }
       }
     } else if (grade === 'wood') {
-      addPanelBox(parent, MATS.plankDark, r.x0, r.x1, r.y0, r.y1, 0, 0.11);
+      addPanelBox(parent, MATS.logWood, r.x0, r.x1, r.y0, r.y1, 0, 0.11);
       for (let y = r.y0 + 0.18; y < r.y1 - 0.06; y += 0.37) {
           for (const z of [-0.11, 0.11]) {
             rods.push({ ax: r.x0, ay: y, az: z, bx: r.x1, by: y, bz: z, r: 0.17 });
@@ -505,7 +686,7 @@ function addGradePanels(parent, type, grade) {
   const frameMaterial = grade === 'twig' ? MATS.twigDark : grade === 'wood' ? MATS.plankDark : grade === 'stone' ? MATS.stoneMortar : grade === 'metal' ? MATS.metal : MATS.hqm;
   rodInstances(parent, frameMaterial, darkRods);
   rodInstances(parent, grade === 'twig' ? MATS.twig : grade === 'wood' ? MATS.plankDark : grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.rustMetal : MATS.hqm, rods);
-  boxInstances(parent, grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.metal : MATS.hqm, blocks);
+  boxInstances(parent, grade === 'stone' ? MATS.stoneBlock : grade === 'metal' ? MATS.metal : MATS.hqm, blocks);
   boxInstances(parent, grade === 'metal' ? MATS.metal : MATS.hqm, ribs);
   boxInstances(parent, grade === 'metal' ? MATS.hqm : MATS.metal, bolts);
 }
@@ -1623,6 +1804,7 @@ export class World {
     const bodyMat = grade === 'twig' ? MATS.twig : grade === 'wood' ? MATS.plank : grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.rustMetal : MATS.hqm;
     const beamMat = grade === 'twig' ? MATS.twigDark : grade === 'wood' ? MATS.plankDark : grade === 'stone' ? MATS.stoneMortar : grade === 'metal' ? MATS.metal : MATS.hqm;
     const geometry = new THREE.ExtrudeGeometry(shape, { depth: FOUNDATION_THICKNESS, bevelEnabled: false, steps: 1 });
+    geometry.userData.disposeOnRemove = true;
     geometry.rotateX(Math.PI / 2);
     const body = new THREE.Mesh(geometry, [bodyMat, beamMat]);
     body.position.y = FOUNDATION_TOP;
@@ -1645,17 +1827,23 @@ export class World {
     }
 
     const pose = triangleFoundationPosition(b);
-    if (b.id !== 'ghost') {
-      const supports = [];
-      const c = Math.cos(pose.angle), s = Math.sin(pose.angle);
-      const bottom = FOUNDATION_TOP - FOUNDATION_THICKNESS;
-      for (const v of vertices) {
-        const dx = v.x * c + v.z * s, dz = -v.x * s + v.z * c;
-        const ground = heightAt(pose.x + dx, pose.z + dz, this.seed) - b.y;
-        if (bottom - ground < 0.22) continue;
-        supports.push({ ax: v.x, ay: ground + 0.04, az: v.z, bx: v.x, by: bottom, bz: v.z, r: grade === 'twig' ? 0.07 : 0.095 });
-      }
-      rodInstances(g, grade === 'twig' ? MATS.twigDark : grade === 'wood' ? MATS.plankDark : beamMat, supports);
+    const supports = [];
+    const c = Math.cos(pose.angle), s = Math.sin(pose.angle);
+    const bottom = FOUNDATION_TOP - FOUNDATION_THICKNESS;
+    const groundLevels = vertices.map(v => {
+      const dx = v.x * c + v.z * s, dz = -v.x * s + v.z * c;
+      return heightAt(pose.x + dx, pose.z + dz, this.seed) - b.y;
+    });
+    for (let index = 0; index < vertices.length; index++) {
+      const v = vertices[index], ground = groundLevels[index];
+      if (bottom - ground < FOUNDATION_SUPPORT_MIN_GAP) continue;
+      supports.push({ ax: v.x, ay: ground + 0.04, az: v.z, bx: v.x, by: bottom, bz: v.z, r: grade === 'twig' ? 0.07 : 0.095 });
+    }
+    supports.push(...foundationSupportTies(vertices, groundLevels, bottom, grade === 'twig' ? 0.055 : 0.07));
+    rodInstances(g, grade === 'twig' ? MATS.twigDark : grade === 'wood' ? MATS.plankDark : beamMat, supports);
+    if (grade === 'stone' || grade === 'metal' || grade === 'hqm') {
+      const cladding = grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.rustMetal : MATS.hqm;
+      addFoundationCladding(g, cladding, vertices, pose, b.y, this.seed);
     }
     g.position.set(pose.x, b.y, pose.z);
     g.rotation.y = pose.angle;
@@ -1668,7 +1856,9 @@ export class World {
     const thickness = FOUNDATION_THICKNESS;
     const top = FOUNDATION_TOP;
     const bodyMat = grade === 'twig' ? MATS.twig : grade === 'wood' ? MATS.plank : grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.rustMetal : MATS.hqm;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(CELL, thickness, CELL), bodyMat);
+    const bodyGeometry = new THREE.BoxGeometry(CELL, thickness, CELL);
+    bodyGeometry.userData.disposeOnRemove = true;
+    const body = new THREE.Mesh(bodyGeometry, bodyMat);
     body.position.y = top - thickness / 2;
     body.castShadow = true; body.receiveShadow = true;
     g.add(body);
@@ -1701,17 +1891,30 @@ export class World {
       }
     }
 
-    // На склоне тонкие опоры закрывают зазор под приподнятой площадкой.
-    if (b.id !== 'ghost') {
-      const supports = [];
-      const bottom = top - thickness;
-      for (const [dx, dz] of [[-1.22, -1.22], [1.22, -1.22], [-1.22, 1.22], [1.22, 1.22]]) {
-        const ground = heightAt(c.x + dx, c.z + dz, this.seed);
-        if (bottom - ground < 0.22) continue;
-        supports.push({ ax: dx, ay: ground + 0.04 - b.y, az: dz,
-          bx: dx, by: bottom - b.y, bz: dz, r: grade === 'twig' ? 0.075 : 0.11 });
-      }
-      rodInstances(g, grade === 'twig' ? MATS.twigDark : grade === 'wood' ? MATS.plankDark : beamMat, supports);
+    // Опоры удлиняются до нижней плоскости плиты; на высоких сваях
+    // появляются промежуточные обвязки, а старшие грейды закрываются цоколем.
+    const supports = [];
+    const bottom = top - thickness;
+    const supportVertices = [
+      { x: -1.22, z: -1.22 }, { x: 1.22, z: -1.22 },
+      { x: 1.22, z: 1.22 }, { x: -1.22, z: 1.22 },
+    ];
+    const groundLevels = supportVertices.map(v => heightAt(c.x + v.x, c.z + v.z, this.seed) - b.y);
+    for (let index = 0; index < supportVertices.length; index++) {
+      const v = supportVertices[index], ground = groundLevels[index];
+      if (bottom - ground < FOUNDATION_SUPPORT_MIN_GAP) continue;
+      supports.push({ ax: v.x, ay: ground + 0.04, az: v.z,
+        bx: v.x, by: bottom, bz: v.z, r: grade === 'twig' ? 0.075 : 0.11 });
+    }
+    supports.push(...foundationSupportTies(supportVertices, groundLevels, bottom, grade === 'twig' ? 0.055 : 0.07));
+    rodInstances(g, grade === 'twig' ? MATS.twigDark : grade === 'wood' ? MATS.plankDark : beamMat, supports);
+    if (grade === 'stone' || grade === 'metal' || grade === 'hqm') {
+      const claddingMaterial = grade === 'stone' ? MATS.stoneBuild : grade === 'metal' ? MATS.rustMetal : MATS.hqm;
+      const skirtVertices = [
+        { x: -CELL / 2, z: -CELL / 2 }, { x: CELL / 2, z: -CELL / 2 },
+        { x: CELL / 2, z: CELL / 2 }, { x: -CELL / 2, z: CELL / 2 },
+      ];
+      addFoundationCladding(g, claddingMaterial, skirtVertices, { x: c.x, z: c.z, angle: 0 }, b.y, this.seed);
     }
     g.position.set(c.x, b.y, c.z);
     return g;

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { ITEMS, RECIPES, HOTBAR_SIZE } from '../shared/items.js';
 import { countItem } from '../shared/inventory.js';
 import { DEPLOYABLES, deployableKindFor, UPKEEP_RESOURCE_IDS, UPKEEP_RESOURCE_LABELS } from '../shared/deployables.js';
-import { BUILD_GRADES, buildGradeIndex, buildGradeOptions, FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT } from '../shared/build.js';
+import { BUILD_GRADES, buildGradeIndex, buildGradeOptions, FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT, MIN_FOUNDATION_LIFT } from '../shared/build.js';
 import { createPlayerModel, disposeObjectTree } from './remote.js';
 import { loadCharacterPreview, normalizeAppearance } from './character-models.js';
 import { iconFor } from './item-icons.js';
@@ -1502,14 +1502,16 @@ export class UI {
 
     if (['foundation', 'foundation_triangle'].includes(this.buildItem)) {
       const maxSteps = Math.round(MAX_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP);
+      const minSteps = Math.round(MIN_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP);
       const down = document.createElement('button');
       down.type = 'button'; down.className = 'hud-btn lift-control'; down.textContent = '−';
-      down.disabled = !this.buildLiftAllowed || this.buildLiftSteps <= 0;
+      down.disabled = !this.buildLiftAllowed || this.buildLiftSteps <= minSteps;
       down.title = 'Опустить фундамент (PageDown)';
       down.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.api.buildLift(-1); });
       const value = document.createElement('span');
       value.className = 'lift-value';
-      value.textContent = `${(this.buildLiftSteps * FOUNDATION_LIFT_STEP).toFixed(2)} м`;
+      const lift = this.buildLiftSteps * FOUNDATION_LIFT_STEP;
+      value.textContent = `${lift > 0 ? '+' : ''}${lift.toFixed(2)} м`;
       const up = document.createElement('button');
       up.type = 'button'; up.className = 'hud-btn lift-control'; up.textContent = '+';
       up.disabled = !this.buildLiftAllowed || this.buildLiftSteps >= maxSteps;
@@ -1536,7 +1538,9 @@ export class UI {
   setBuildActive(itemId, planMode = false, liftSteps = 0, liftAllowed = false) {
     this.buildItem = itemId;
     this.buildPlanMode = !!planMode;
-    this.buildLiftSteps = Math.max(0, Number(liftSteps) || 0);
+    const minSteps = Math.round(MIN_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP);
+    const maxSteps = Math.round(MAX_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP);
+    this.buildLiftSteps = Math.max(minSteps, Math.min(maxSteps, Number(liftSteps) || 0));
     this.buildLiftAllowed = !!liftAllowed;
     const btn = this.$('btn-action');
     if (btn) btn.classList.toggle('active', !!itemId || this.buildPlanMode);

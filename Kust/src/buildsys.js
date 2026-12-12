@@ -4,7 +4,7 @@ import { ITEMS } from '../shared/items.js';
 import {
   CELL, PLACE_RANGE, FOUNDATION_TOP, WALL_H, wallKey, cellCenter, wallTransform, floorTransform, boxTransform, buildAABBs,
   resolveFoundationPlacement, foundationHeightRange, foundationCanPlace, MAX_SLOPE, MAX_FOUNDATION_POINT_SLOPE,
-  FOUNDATION_LIFT_STEP, MAX_FOUNDATION_LIFT, MAX_BUILD_LEVEL, distanceToCell, distanceToWall, normalizeWallPlacement,
+  FOUNDATION_LIFT_STEP, MIN_FOUNDATION_LIFT, MAX_FOUNDATION_LIFT, MAX_BUILD_LEVEL, distanceToCell, distanceToWall, normalizeWallPlacement,
   isFoundationType, triangleFoundationAttachment, triangleFoundationPosition, triangleFoundationYAt,
   WALL_SUPPORT_TYPES, FLOOR_TYPES, DOOR_TYPES, doorFrameType, wallSupportsFloorAt,
   wallPiecesOverlapAtEdge, wallStartStep, structuralHeightSteps,
@@ -92,8 +92,9 @@ export class BuildSystem {
     if (type === 'foundation_triangle' && this.plan?.attachment) return false;
     if (type === 'foundation' && this.plan
       && resolveFoundationPlacement(this.plan.i, this.plan.j, this.seed, this.world.builds, this.liftSteps).connected) return false;
+    const minSteps = Math.round(MIN_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP);
     const maxSteps = Math.round(MAX_FOUNDATION_LIFT / FOUNDATION_LIFT_STEP);
-    const next = Math.max(0, Math.min(maxSteps, this.liftSteps + Math.sign(delta)));
+    const next = Math.max(minSteps, Math.min(maxSteps, this.liftSteps + Math.sign(delta)));
     if (next === this.liftSteps) return false;
     this.liftSteps = next;
     this.ui.setBuildActive(this.itemId, this.planMode, this.liftSteps, true);
@@ -102,6 +103,9 @@ export class BuildSystem {
 
   _clearGhost() {
     if (this.ghost) {
+      this.ghost.traverse(object => {
+        if (object.isMesh && object.geometry?.userData.disposeOnRemove) object.geometry.dispose();
+      });
       this.ghost.parent?.remove(this.ghost);
       this.ghost = null;
     }
@@ -113,17 +117,28 @@ export class BuildSystem {
     if (!type) return;
     const foundation = type === 'floorframe' && context?.foundationId
       ? this.world.builds.find(b => b.id === context.foundationId && isFoundationType(b.type)) : null;
-    const shapeKey = `${type}:${foundation?.type === 'foundation_triangle' ? 'triangle' : 'square'}:${ITEMS[this.itemId]?.deployableKind || ''}`;
+    const previewKey = isFoundationType(type) && context && Number.isFinite(context.previewY)
+      ? [context.i, context.j, context.previewY, context.previewX, context.previewZ, context.previewAngle]
+        .map(value => Number.isFinite(value) ? Number(value).toFixed(3) : '').join(':')
+      : '';
+    const shapeKey = `${type}:${foundation?.type === 'foundation_triangle' ? 'triangle' : 'square'}:${ITEMS[this.itemId]?.deployableKind || ''}:${previewKey}`;
     if (this.ghost && this._ghostShapeKey === shapeKey) return;
     this._clearGhost();
-    const data = type === 'floorframe' && foundation
-      ? { ...context, foundationId: foundation.id }
-      : type === 'box' && context
-        ? { ...context }
-        : { i: 0, j: 0, edge: 0, level: 0 };
+    const data = isFoundationType(type) && context
+      ? {
+        i: context.i, j: context.j, rotation: context.rotation || 0,
+        ...(Number.isFinite(context.previewX) ? { x: context.previewX } : {}),
+        ...(Number.isFinite(context.previewZ) ? { z: context.previewZ } : {}),
+        ...(Number.isFinite(context.previewAngle) ? { angle: context.previewAngle } : {}),
+      }
+      : type === 'floorframe' && foundation
+        ? { ...context, foundationId: foundation.id }
+        : type === 'box' && context
+          ? { ...context }
+          : { i: 0, j: 0, edge: 0, level: 0 };
     const mesh = this.world.makeBuildMesh({
       ...data, type, deployableKind: ITEMS[this.itemId]?.deployableKind,
-      grade: 'twig', y: 0, id: 'ghost',
+      grade: 'twig', y: Number.isFinite(context?.previewY) ? context.previewY : 0, id: 'ghost',
     });
     if (!mesh) return;
     mesh.traverse(o => {
@@ -189,7 +204,10 @@ export class BuildSystem {
   _show(type, valid, plan, position, rotation = 0) {
     this.plan = plan;
     this.valid = !!valid;
-    this._rebuildGhost(plan);
+    const ghostContext = isFoundationType(type) && plan && position
+      ? { ...plan, previewY: position.y, previewX: position.x, previewZ: position.z, previewAngle: rotation }
+      : plan;
+    this._rebuildGhost(ghostContext);
     this._setGhostColor(this.valid);
     if (!this.ghost) return;
     if (!position) { this.ghost.visible = false; return; }
