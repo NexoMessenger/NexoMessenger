@@ -7,6 +7,7 @@ export class Controls {
     this.lookDX = 0; this.lookDY = 0;
     this.jumpQueued = false;
     this.actionHeld = false;
+    this.actionCanceled = false;
     this.sprint = false;
     this.joystickSprint = false;
     this.keys = new Set();
@@ -68,10 +69,15 @@ export class Controls {
     // --- кнопка действия (удержание) ---
     const actionDown = (e) => {
       e.preventDefault(); e.stopPropagation();
+      this.actionCanceled = false;
       this.actionHeld = true;
       try { btnAction.setPointerCapture(e.pointerId); } catch {}
     };
-    const actionUp = (e) => { e.preventDefault(); e.stopPropagation(); this.actionHeld = false; };
+    const actionUp = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (e.type === 'pointercancel') this.actionCanceled = true;
+      this.actionHeld = false;
+    };
     btnAction.addEventListener('pointerdown', actionDown);
     btnAction.addEventListener('pointerup', actionUp);
     btnAction.addEventListener('pointercancel', actionUp);
@@ -89,7 +95,11 @@ export class Controls {
       if (e.code === 'Space') { this.jumpQueued = true; e.preventDefault(); }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => {
+      if (this.actionHeld || this.isActionKey()) this.actionCanceled = true;
+      this.keys.clear();
+      this.actionHeld = false;
+    });
   }
 
   // движение: клавиатура поверх джойстика

@@ -5,7 +5,7 @@ import { countItem } from '../shared/inventory.js';
 import { ITEMS } from '../shared/items.js';
 import {
   BARREL_HP, LOOT_CRATE_RESPAWN_MAX_MS, LOOT_CRATE_RESPAWN_MIN_MS,
-  LOOT_TIER_PROBABILITY, chooseLootCrateKind, generateLootSpawns, lootRandom, rollBarrelLoot,
+  LOOT_TIER_PROBABILITY, chooseLootCrateKind, generateCrateLoot, generateLootSpawns, lootRandom, rollBarrelLoot,
 } from '../shared/loot.js';
 import { SEED } from '../shared/worldgen.js';
 
@@ -150,4 +150,21 @@ test('crate loot rolls are deterministic across respawn cycles', () => {
   const a = lootRandom(SEED, 'test crate', 2);
   const b = lootRandom(SEED, 'test crate', 2);
   assert.deepEqual(Array.from({ length: 20 }, a), Array.from({ length: 20 }, b));
+});
+
+test('loot tables expose the new firearms, their ammunition and medical supplies', () => {
+  const militaryItems = new Set();
+  const ordinaryItems = new Set();
+  for (let cycle = 0; cycle < 160; cycle++) {
+    for (const slot of generateCrateLoot('military_crate', SEED, 'weapon-table', cycle)) {
+      if (slot) militaryItems.add(slot.id);
+    }
+    for (const slot of generateCrateLoot('loot_crate', SEED, 'bandage-table', cycle)) {
+      if (slot) ordinaryItems.add(slot.id);
+    }
+  }
+  for (const id of ['pistol', 'lr300', 'ak47', 'thompson', 'double_barrel', 'ammo_9mm', 'ammo_556', 'shotgun_shell']) {
+    assert.ok(militaryItems.has(id), `military loot can contain ${id}`);
+  }
+  assert.ok(ordinaryItems.has('bandage'), 'ordinary loot crates can contain bandages');
 });

@@ -2095,16 +2095,25 @@ export class World {
       && isMiningHotspotHit(point, this.nodeMarkPoints.get(id));
   }
 
-  // трассер стрелы лука (shot от сервера)
-  addTracer(from, to) {
-    const geo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(from[0], from[1], from[2]),
-      new THREE.Vector3(to[0], to[1], to[2]),
-    ]);
+  // Серверная траектория стрелы анимируется как движущийся светлый след;
+  // обычные пули остаются короткими затухающими трассерами.
+  addTracer(from, to, { projectile = 'bullet', trajectory = null, duration = 0.28 } = {}) {
+    const points = projectile === 'arrow' && Array.isArray(trajectory)
+      ? trajectory.filter(point => Array.isArray(point) && point.length === 3 && point.every(Number.isFinite))
+      : [];
+    const path = points.length >= 2 ? points : null;
+    const start = path?.[0] || from;
+    const initial = path ? [start, start] : [from, to];
+    const geo = new THREE.BufferGeometry().setFromPoints(initial.map(point =>
+      new THREE.Vector3(point[0], point[1], point[2])));
     const mat = new THREE.LineBasicMaterial({ color: 0xf5e6c0, transparent: true, opacity: 0.9 });
     const line = new THREE.Line(geo, mat);
+    line.frustumCulled = false;
     this.markGroup.add(line);
-    this.tracers.push({ line, t: 0 });
+    this.tracers.push({
+      line, t: 0, duration: path ? Math.max(.08, Number(duration) || .35) : .28,
+      path,
+    });
   }
 
   // ---------- постройки ----------
@@ -2883,12 +2892,36 @@ export class World {
         rec.material.opacity = 0.78 + Math.sin(t * 6) * 0.18;
       }
     }
-    // затухание трассеров стрел
+    // Движение стрелы по полученной от сервера баллистической траектории.
     for (let i = this.tracers.length - 1; i >= 0; i--) {
       const tr = this.tracers[i];
       tr.t += dt;
-      tr.line.material.opacity = Math.max(0, 0.9 * (1 - tr.t / 0.28));
-      if (tr.t > 0.28) {
+      if (tr.path) {
+        const progress = Math.min(1, tr.t / tr.duration);
+        const last = tr.path.length - 1;
+        const sample = (amount) => {
+          const position = Math.max(0, Math.min(last, amount * last));
+          const index = Math.min(last - 1, Math.floor(position));
+          const mix = position - index;
+          const a = tr.path[index], b = tr.path[index + 1];
+          return [
+            a[0] + (b[0] - a[0]) * mix,
+            a[1] + (b[1] - a[1]) * mix,
+            a[2] + (b[2] - a[2]) * mix,
+          ];
+        };
+        const head = sample(progress);
+        const tail = sample(Math.max(0, progress - .035));
+        const positions = tr.line.geometry.attributes.position;
+        positions.setXYZ(0, tail[0], tail[1], tail[2]);
+        positions.setXYZ(1, head[0], head[1], head[2]);
+        positions.needsUpdate = true;
+        tr.line.geometry.computeBoundingSphere();
+        tr.line.material.opacity = progress > .88 ? .9 * (1 - progress) / .12 : .9;
+      } else {
+        tr.line.material.opacity = Math.max(0, 0.9 * (1 - tr.t / tr.duration));
+      }
+      if (tr.t >= tr.duration) {
         this.markGroup.remove(tr.line);
         tr.line.geometry.dispose();
         tr.line.material.dispose();

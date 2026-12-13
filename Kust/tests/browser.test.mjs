@@ -1735,6 +1735,12 @@ async function onlineSuite() {
       return peer && !peer.downed;
     }, remoteA && remoteA.pid);
     check(!!bSeesRevived, 'состояние поднятого игрока синхронизируется');
+    // B больше не нужен. Освобождаем его отдельный Chromium/WebGL-контекст,
+    // чтобы перезапуск сервера и повторное открытие A не конкурировали за GPU-память.
+    if (ctxB) {
+      await ctxB.browser.close();
+      ctxB = null;
+    }
 
     // --- СОХРАНЕНИЕ НА СЕРВЕРЕ: перезапуск сервера ---
     console.log('  перезапуск сервера...');

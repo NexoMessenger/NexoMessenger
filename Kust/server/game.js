@@ -58,6 +58,9 @@ const MINE_MS = 700;          // минимум между ударами (ан�
 const RESPAWN_MS = 45000;
 const DOWNED_MS = 30000;      // сколько можно ползти до смерти
 const REVIVE_MS = 4000;
+// RAF/network heartbeats can pause on mobile or heavily throttled tabs while a
+// player is still holding the action button. Explicit cancel/disconnect remains immediate.
+const REVIVE_HEARTBEAT_TIMEOUT_MS = 6000;
 const REVIVE_HP = 25;
 // Разрешаем строительство по всему расширенному острову, включая стартовые пляжи.
 const MAX_BUILD_CELL = Math.ceil(ISLAND_RADIUS / CELL) + 12;
@@ -75,6 +78,11 @@ function validItemSlot(slot, allowedIds = null) {
   if (!slot || typeof slot !== 'object' || Array.isArray(slot)
     || typeof slot.id !== 'string' || !ITEMS[slot.id]
     || !Number.isInteger(slot.count) || slot.count <= 0 || slot.count > maxStack(slot.id)) return false;
+  if (slot.loaded !== undefined) {
+    const capacity = ITEMS[slot.id]?.weapon?.magSize;
+    if (!capacity || slot.count !== 1 || !Number.isInteger(slot.loaded)
+      || slot.loaded < 0 || slot.loaded > capacity) return false;
+  }
   return !allowedIds || allowedIds.has(slot.id);
 }
 
@@ -748,6 +756,10 @@ export class Game {
         case 'select': return this.onSelect(pid, msg);
         case 'eat': return this.onEat(pid, msg);
         case 'attack': return this.onAttack(pid, msg);
+        case 'reload': return this.onReload(pid);
+        case 'bowDrawStart': return this.onBowDrawStart(pid);
+        case 'bowRelease': return this.onBowRelease(pid);
+        case 'bowDrawCancel': return this.onBowDrawCancel(pid);
         case 'land': return this.onLand(pid, msg);
         case 'respawn': return this.onRespawn(pid, msg);
         case 'reviveStart': return this.onReviveStart(pid, msg);
@@ -772,6 +784,13 @@ export class Game {
     const inv = saved && Array.isArray(saved.inv) ? cloneSlots(saved.inv) : makeSlots(INV_SIZE);
     // Добавляем новые слоты рюкзака в старые сейвы без потери существующих предметов.
     while (inv.length < INV_SIZE) inv.push(null);
+    for (const slot of inv) {
+      if (!slot || typeof slot !== 'object') continue;
+      const capacity = ITEMS[slot.id]?.weapon?.magSize;
+      if (capacity) {
+        if (slot.count !== 1 || !Number.isInteger(slot.loaded) || slot.loaded < 0 || slot.loaded > capacity) slot.loaded = 0;
+      } else if (slot.loaded !== undefined) delete slot.loaded;
+    }
 
     // Старые сохранения тоже получают стартовый набор один раз. Не затираем
     // инвентарь: если он полон, недостающий предмет можно выдать при следующем входе.
@@ -802,6 +821,8 @@ export class Game {
       lastAtkAt: 0,
       lastLootHitAt: -Infinity,
       lastEatAt: 0,
+      reloadAction: null,
+      bowDrawAction: null,
       openBox: null,
       openContainer: null,
     };
@@ -812,6 +833,39 @@ export class Game {
   heldId(p) {
     const s = p.inv[p.selSlot | 0];
     return s ? s.id : null;
+  }
+
+  weaponState(p) {
+    const weaponId = this.heldId(p);
+    const weapon = weaponId && ITEMS[weaponId]?.weapon;
+    if (!weapon?.ammo) return { weaponId: null };
+    const slot = p.inv[p.selSlot | 0];
+    const reload = p.reloadAction?.weaponId === weaponId && p.reloadAction.completesAt > this.now()
+      ? p.reloadAction : null;
+    return {
+      weaponId,
+      ammoId: weapon.ammo,
+      loaded: weapon.magSize ? Math.max(0, Math.min(weapon.magSize, Number(slot?.loaded) || 0)) : null,
+      capacity: weapon.magSize || null,
+      reserve: countItem(p.inv, weapon.ammo),
+      reloading: !!reload,
+      reloadMs: reload?.durationMs || weapon.reloadMs || 0,
+    };
+  }
+
+  sendWeaponState(pid, player = this.playerByPid(pid)) {
+    if (player) this.sendTo(pid, { t: 'weaponState', ...this.weaponState(player) });
+  }
+
+  _completeReload(pid, expectedAt = null) {
+    const player = this.playerByPid(pid);
+    const action = player?.reloadAction;
+    if (!action || (expectedAt !== null && action.completesAt !== expectedAt)
+      || action.completesAt > this.now()) return false;
+    player.reloadAction = null;
+    this.sendTo(pid, { t: 'reloadComplete', weaponId: action.weaponId });
+    this.sendWeaponState(pid, player);
+    return true;
   }
 
   sendStats(pid) {
@@ -829,8 +883,10 @@ export class Game {
     for (const [helperPid, action] of this.reviveActions) {
       const helper = this.playerByPid(helperPid);
       const target = this.playerByPid(action.targetPid);
+      const reviveGap = helper ? this.now() - action.lastHeldAt : Infinity;
+      const reviveDistance = helper && target ? this.distTo(helperPid, target.pos[0], target.pos[1], target.pos[2]) : Infinity;
       const valid = helper && !helper.dead && !helper.downed && target && target.downed && target.downedUntil > this.now() &&
-        this.now() - action.lastHeldAt <= 3500 && this.distTo(helperPid, target.pos[0], target.pos[1], target.pos[2]) <= REVIVE_RANGE;
+        reviveGap <= REVIVE_HEARTBEAT_TIMEOUT_MS && reviveDistance <= REVIVE_RANGE;
       if (!valid) {
         this.reviveActions.delete(helperPid);
         this.sendTo(helperPid, { t: 'reviveCanceled', pid: action.targetPid });
@@ -866,6 +922,7 @@ export class Game {
 
     for (const [pid, p] of this.players) {
       if (p.dead) continue;
+      if (p.reloadAction && p.reloadAction.completesAt <= this.now()) this._completeReload(pid);
       if (revivedThisTick.has(pid)) { this.sendStats(pid); continue; }
       if (p.downed) {
         if (p.downedUntil <= this.now()) this._die(pid, p.downReason || 'Вы не дождались помощи');
@@ -901,6 +958,8 @@ export class Game {
     if (!p || p.dead) return;
     p.dead = true;
     p.downed = false;
+    p.reloadAction = null;
+    p.bowDrawAction = null;
     p.downedUntil = 0;
     p.downReason = null;
     this._setOpenContainer(pid);
@@ -926,6 +985,8 @@ export class Game {
     if (!p || p.dead || p.downed) return;
     p.hp = 0;
     p.sleeping = false;
+    p.reloadAction = null;
+    p.bowDrawAction = null;
     p.downed = true;
     p.downedUntil = this.now() + DOWNED_MS;
     p.downReason = reason || 'Вы ранены';
@@ -1747,85 +1808,234 @@ export class Game {
     const slot = msg.slot | 0;
     if (slot < 0 || slot >= 6) return;
     p.selSlot = slot;
+    if (p.bowDrawAction && p.inv[slot]?.id !== 'bow') this.onBowDrawCancel(pid);
     this.sendTo(pid, { t: 'sel', slot, id: p.inv[slot] ? p.inv[slot].id : null });
+    this.sendWeaponState(pid, p);
   }
 
-  // ---------- еда ----------
-  onEat(pid, msg) {
+  // ---------- еда и медицина ----------
+  onEat(pid) {
     const p = this.playerByPid(pid);
     if (!p || p.dead) return;
-    const t = this.now();
-    if (t - p.lastEatAt < EAT_MS) return;
-    const idx = p.inv.findIndex(s => s && ITEMS[s.id] && ITEMS[s.id].food);
-    if (idx < 0) { this.toast(pid, 'Нет еды в инвентаре'); return; }
-    p.lastEatAt = t;
-    const item = p.inv[idx];
-    const food = ITEMS[item.id].food;
-    const t2 = cloneSlots(p.inv);
-    if (t2[idx].count > 1) t2[idx].count -= 1; else t2[idx] = null;
-    p.inv.splice(0, p.inv.length, ...t2);
+    const selectedIndex = p.selSlot | 0;
+    let idx = selectedIndex;
+    let item = p.inv[idx] && ITEMS[p.inv[idx].id];
+    if (!item?.food && !item?.medical) {
+      idx = p.inv.findIndex(slot => slot && ITEMS[slot.id]?.food);
+      item = idx >= 0 ? ITEMS[p.inv[idx].id] : null;
+    }
+    if (idx < 0 || !item) { this.toast(pid, 'Нет еды в инвентаре'); return; }
+    const now = this.now();
+    const cooldown = Number(item.medical?.cooldownMs) || EAT_MS;
+    if (now - p.lastEatAt < cooldown) return;
+    if (item.medical?.heal && p.hp >= 100) { this.toast(pid, 'Здоровье уже полное'); return; }
+    p.lastEatAt = now;
+    const slot = p.inv[idx];
+    const slots = cloneSlots(p.inv);
+    if (slots[idx].count > 1) slots[idx].count -= 1; else slots[idx] = null;
+    p.inv.splice(0, p.inv.length, ...slots);
+    const food = Number(item.food) || 0;
+    const healing = Number(item.medical?.heal) || (food ? 5 : 0);
     p.food = Math.min(100, p.food + food);
-    p.hp = Math.min(100, p.hp + 5);
+    p.hp = Math.min(100, p.hp + healing);
     this.dirty();
     this.sendTo(pid, { t: 'inv', slots: p.inv });
     this.sendStats(pid);
-    this.toast(pid, `Съедено: ${ITEMS[item.id].name} (+${food} еды)`);
+    if (item.medical) this.toast(pid, `Применено: ${item.name} (+${healing} здоровья)`);
+    else this.toast(pid, `Съедено: ${item.name} (+${food} еды)`);
   }
 
-  // ---------- бой (в духе Rust: кто сильнее — тот и прав) ----------
-  onAttack(pid, msg) {
+  // ---------- перезарядка: сервер немедленно резервирует боеприпасы,
+  // но не разрешает стрелять до завершения серверного таймера. ----------
+  onReload(pid) {
+    const p = this.playerByPid(pid);
+    if (!p || p.dead) return;
+    this._completeReload(pid);
+    const weaponId = this.heldId(p);
+    const weapon = weaponId && ITEMS[weaponId]?.weapon;
+    if (!weapon?.magSize || !weapon.ammo) { this.toast(pid, 'Это оружие не перезаряжается'); return; }
+    if (p.reloadAction && p.reloadAction.completesAt > this.now()) {
+      this.toast(pid, 'Перезарядка уже выполняется'); return;
+    }
+    const slotIndex = p.selSlot | 0;
+    const weaponSlot = p.inv[slotIndex];
+    const loaded = Math.max(0, Math.min(weapon.magSize, Number(weaponSlot?.loaded) || 0));
+    if (loaded >= weapon.magSize) { this.toast(pid, 'Магазин уже полон'); this.sendWeaponState(pid, p); return; }
+    const reserve = countItem(p.inv, weapon.ammo);
+    if (reserve <= 0) {
+      const ammoName = ITEMS[weapon.ammo]?.name || 'патроны';
+      this.toast(pid, `Нет боеприпасов: ${ammoName}`);
+      this.sendWeaponState(pid, p);
+      return;
+    }
+    const rounds = Math.min(weapon.magSize - loaded, reserve);
+    const slots = cloneSlots(p.inv);
+    removeItem(slots, weapon.ammo, rounds);
+    slots[slotIndex].loaded = loaded + rounds;
+    p.inv.splice(0, p.inv.length, ...slots);
+    const durationMs = Math.max(500, Number(weapon.reloadMs) || 1600);
+    const completesAt = this.now() + durationMs;
+    p.reloadAction = { weaponId, startedAt: this.now(), completesAt, durationMs };
+    this.dirty();
+    this.sendTo(pid, { t: 'inv', slots: p.inv });
+    this.sendWeaponState(pid, p);
+    this.toast(pid, 'Перезарядка началась');
+    const timer = setTimeout(() => this._completeReload(pid, completesAt), durationMs);
+    if (typeof timer.unref === 'function') timer.unref();
+  }
+
+  onBowDrawStart(pid) {
+    const p = this.playerByPid(pid);
+    if (!p || p.dead || this.heldId(p) !== 'bow' || p.bowDrawAction) return;
+    p.bowDrawAction = { startedAt: this.now() };
+    this.sendTo(pid, { t: 'bowDrawStarted' });
+  }
+
+  onBowDrawCancel(pid) {
+    const p = this.playerByPid(pid);
+    if (!p?.bowDrawAction) return;
+    p.bowDrawAction = null;
+    this.sendTo(pid, { t: 'bowDrawCanceled' });
+  }
+
+  onBowRelease(pid) {
+    const p = this.playerByPid(pid);
+    const draw = p?.bowDrawAction;
+    if (!p || p.dead || this.heldId(p) !== 'bow' || !draw) return;
+    p.bowDrawAction = null;
+    const chargeMs = Math.max(0, Number(ITEMS.bow.weapon.chargeMs) || 900);
+    const elapsed = Math.max(0, Math.min(chargeMs, this.now() - draw.startedAt));
+    if (elapsed < 90) { this.toast(pid, 'Натяните тетиву'); return; }
+    this._performAttack(pid, p, Math.max(.1, elapsed / chargeMs));
+  }
+
+  // ---------- бой (в духе Rust: сервер проверяет цель, боезапас и темп) ----------
+  onAttack(pid) {
     const p = this.playerByPid(pid);
     if (!p || p.dead) return;
     const held = this.heldId(p);
-    const w = held && ITEMS[held] && ITEMS[held].weapon;
-    const cd = w && w.ms ? w.ms : ATK_MS;
-    const t = this.now();
-    if (t - p.lastAtkAt < cd) return;
-    // ищем ближайшую живую цель впереди (горизонтальная дистанция + угол)
-    const yaw = p.rot[0] || 0;
-    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-    const range = w && w.range ? w.range : ATK_RANGE;
-    const cone = w && w.cone ? w.cone : 0.5;
-    let best = null, bestD = range;
-    for (const [oid, op] of this.players) {
-      if (oid === pid || op.dead) continue;
-      const dx = op.pos[0] - p.pos[0], dz = op.pos[2] - p.pos[2];
-      const d = Math.hypot(dx, dz);
-      if (d > bestD || d < 0.001) continue;
-      if ((dx * fx + dz * fz) / d < cone) continue; // цель в конусе прицела
-      best = oid; bestD = d;
+    if (ITEMS[held]?.weapon?.projectile === 'arrow') return; // лук стреляет только по серверно принятому release
+    this._performAttack(pid, p, 1);
+  }
+
+  _performAttack(pid, p, charge = 1) {
+    const held = this.heldId(p);
+    const weapon = held && ITEMS[held]?.weapon;
+    const ranged = !!weapon?.ammo;
+    const now = this.now();
+    this._completeReload(pid);
+    if (p.reloadAction?.weaponId === held && p.reloadAction.completesAt > now) {
+      this.toast(pid, 'Идёт перезарядка'); return;
     }
-    const ranged = !!(w && w.ammo);
-    if (!best && !ranged) { this.toast(pid, 'Нет цели рядом'); return; }
-    // лук: тратим стрелу на каждый выстрел (даже в промах — как в Rust)
-    if (ranged) {
-      const idx = p.inv.findIndex(s => s && s.id === w.ammo && s.count > 0);
-      if (idx < 0) { this.toast(pid, w.ammo === 'bullet' ? 'Нет патронов' : 'Нет стрел'); return; }
-      p.inv[idx].count -= 1;
-      if (p.inv[idx].count <= 0) p.inv[idx] = null;
-      this.sendTo(pid, { t: 'inv', slots: p.inv });
-    }
-    p.lastAtkAt = t;
-    const dmg = w ? w.dmg : (held === 'hatchet' ? 20 : held === 'pickaxe' ? 15 : held === 'rock' ? 10 : 5);
+    if (now - p.lastAtkAt < (Number(weapon?.ms) || ATK_MS)) return;
+
+    const yaw = Number(p.rot?.[0]) || 0;
+    const pitch = Math.max(-1.53, Math.min(1.53, Number(p.rot?.[1]) || 0));
+    const cosPitch = Math.cos(pitch);
+    const direction = [-Math.sin(yaw) * cosPitch, Math.sin(pitch), -Math.cos(yaw) * cosPitch];
     const from = [p.pos[0], p.pos[1] + 1.4, p.pos[2]];
-    let to;
+    const range = Math.max(.1, Number(weapon?.range) || ATK_RANGE);
+    const cone = Number.isFinite(weapon?.cone) ? weapon.cone : .5;
+    const ballistic = weapon?.projectile === 'arrow';
+    let best = null;
+    let bestDistance = range;
+    let impactPoint = null;
+    let flightTime = null;
+    let arrowSpeed = null;
+    const gravity = 9.81;
+    const pointOnArc = (time) => [
+      from[0] + direction[0] * arrowSpeed * time,
+      from[1] + direction[1] * arrowSpeed * time - .5 * gravity * time * time,
+      from[2] + direction[2] * arrowSpeed * time,
+    ];
+
+    if (ballistic) {
+      arrowSpeed = 38 + 18 * Math.max(0, Math.min(1, charge));
+      const maxFlightTime = range / arrowSpeed;
+      const steps = Math.max(36, Math.ceil(maxFlightTime / .018));
+      let nearestImpactTime = Infinity;
+      for (const [targetPid, target] of this.players) {
+        if (targetPid === pid || target.dead) continue;
+        const head = [target.pos[0], target.pos[1] + 1.0, target.pos[2]];
+        if (Math.hypot(head[0] - from[0], head[2] - from[2]) > range + .75) continue;
+        for (let step = 1; step <= steps; step++) {
+          const time = maxFlightTime * step / steps;
+          const point = pointOnArc(time);
+          if (Math.hypot(point[0] - head[0], point[1] - head[1], point[2] - head[2]) <= .78) {
+            if (time < nearestImpactTime) {
+              best = targetPid; nearestImpactTime = time; impactPoint = point; flightTime = time;
+            }
+            break;
+          }
+        }
+      }
+      if (!best) flightTime = maxFlightTime;
+    } else {
+      for (const [targetPid, target] of this.players) {
+        if (targetPid === pid || target.dead) continue;
+        const dx = target.pos[0] - from[0];
+        const dy = target.pos[1] + 1.0 - from[1];
+        const dz = target.pos[2] - from[2];
+        const distance = Math.hypot(dx, dy, dz);
+        if (distance > bestDistance || distance < .001) continue;
+        const aimDot = (dx * direction[0] + dy * direction[1] + dz * direction[2]) / distance;
+        if (aimDot < cone) continue;
+        best = targetPid; bestDistance = distance;
+      }
+    }
+
+    if (!best && !ranged) { this.toast(pid, 'Нет цели рядом'); return; }
+    if (ranged) {
+      if (weapon.magSize) {
+        const slot = p.inv[p.selSlot | 0];
+        const loaded = Math.max(0, Number(slot?.loaded) || 0);
+        if (loaded <= 0) { this.toast(pid, 'Магазин пуст — нажмите Reload'); this.sendWeaponState(pid, p); return; }
+        slot.loaded = loaded - 1;
+      } else {
+        const ammoIndex = p.inv.findIndex(slot => slot && slot.id === weapon.ammo && slot.count > 0);
+        if (ammoIndex < 0) {
+          const errors = { arrow: 'Нет стрел', ammo_9mm: 'Нет патронов 9 мм', ammo_556: 'Нет патронов 5,56 мм', shotgun_shell: 'Нет патронов 12-го калибра', bullet: 'Нет патронов' };
+          this.toast(pid, errors[weapon.ammo] || 'Нет боеприпасов');
+          this.sendWeaponState(pid, p);
+          return;
+        }
+        p.inv[ammoIndex].count -= 1;
+        if (p.inv[ammoIndex].count <= 0) p.inv[ammoIndex] = null;
+      }
+      this.sendTo(pid, { t: 'inv', slots: p.inv });
+      this.sendWeaponState(pid, p);
+    }
+
+    p.lastAtkAt = now;
+    const baseDamage = Number(weapon?.dmg) || (held === 'hatchet' ? 20 : held === 'pickaxe' ? 15 : held === 'rock' ? 10 : 5);
+    const damage = ballistic ? Math.max(1, Math.round(baseDamage * (.45 + .55 * Math.max(0, Math.min(1, charge))))) : baseDamage;
+    let to = ballistic ? pointOnArc(flightTime) : [
+      from[0] + direction[0] * range,
+      from[1] + direction[1] * range,
+      from[2] + direction[2] * range,
+    ];
     if (best) {
       const target = this.players.get(best);
       const protection = Math.max(0, Math.min(80, Number(ITEMS[target.equipment]?.wearable?.protection) || 0)) / 100;
-      const appliedDamage = Math.max(1, Math.round(dmg * (1 - protection)));
+      const appliedDamage = Math.max(1, Math.round(damage * (1 - protection)));
       target.hp = Math.max(0, target.hp - appliedDamage);
       this.dirty();
       this.broadcast({ t: 'phit', pid: best, hp: Math.round(target.hp), by: pid, dmg: appliedDamage });
-      to = [target.pos[0], target.pos[1] + 1.0, target.pos[2]];
+      if (ballistic && impactPoint) to = impactPoint;
+      else to = [target.pos[0], target.pos[1] + 1.0, target.pos[2]];
       if (target.hp <= 0) {
         if (target.downed) this._die(best, `Вас добил ${p.name}`);
         else this._down(best, `Вас ранил ${p.name}`);
       }
-    } else {
-      // промах — стрела улетает в воздух
-      to = [from[0] + fx * range, from[1], from[2] + fz * range];
     }
-    if (ranged) this.broadcast({ t: 'shot', pid, from, to }); // трассер стрелы
+    if (ranged) {
+      const shot = { t: 'shot', pid, weaponId: held, projectile: ballistic ? 'arrow' : 'bullet', from, to };
+      if (ballistic) {
+        shot.duration = Math.max(.16, Math.min(1.35, Number(flightTime) || 0));
+        shot.trajectory = Array.from({ length: 17 }, (_, index) => pointOnArc((Number(flightTime) || 0) * index / 16));
+      }
+      this.broadcast(shot);
+    }
   }
 
   // ---------- урон от падения ----------
@@ -1878,7 +2088,8 @@ export class Game {
       if (helper && !helper.dead && !helper.downed) this.sendTo(pid, { t: 'reviveCanceled', pid: targetPid });
       return;
     }
-    if (this.distTo(pid, target.pos[0], target.pos[1], target.pos[2]) > REVIVE_RANGE) {
+    const reviveDistance = this.distTo(pid, target.pos[0], target.pos[1], target.pos[2]);
+    if (reviveDistance > REVIVE_RANGE) {
       this.toast(pid, 'Подойдите ближе, чтобы помочь');
       this.sendTo(pid, { t: 'reviveCanceled', pid: targetPid });
       return;

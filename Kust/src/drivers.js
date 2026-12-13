@@ -49,6 +49,7 @@ export class LocalDriver {
         t: 'welcome', pid: 'me', seed: this.game.seed, name: this.player.name,
         inv: this.player.inv, pos: this.player.pos, rot: this.player.rot, equipment: this.player.equipment || null,
         hp: Math.round(this.player.hp), food: Math.round(this.player.food),
+        weaponState: this.game.weaponState(this.player),
         dead: !!this.player.dead, downed: !!this.player.downed, downedUntil: this.player.downedUntil || 0,
         nodes, builds: this.game.builds, boxes: [...this.game.boxes.keys()], loot: this.game.lootSnapshot(),
         recycler: this.game.publicRecycler(), players: [],
