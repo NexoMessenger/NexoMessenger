@@ -5,7 +5,7 @@
 // Сервер проверяет КАЖДОЕ действие: наличие предметов, место, дистанцию,
 // чтобы нельзя было потерять или продублировать предметы.
 
-import { ITEMS, RECIPES, STARTER_KIT, INV_SIZE } from '../shared/items.js';
+import { ITEMS, RECIPES, STARTER_KIT, INV_SIZE, maxStack } from '../shared/items.js';
 import {
   DEPLOYABLES, UPKEEP_ALLOWED_RESOURCE_IDS, UPKEEP_INTERVAL_MS, UPKEEP_RADIUS,
   UPKEEP_DECAY_FRACTION_PER_MINUTE, UPKEEP_RESOURCE_IDS, UPKEEP_RESOURCE_LABELS,
@@ -17,6 +17,10 @@ import {
   autoTransfer, slotTransfer, transferAll,
 } from '../shared/inventory.js';
 import { SEED, CELL, ISLAND_RADIUS, generateProps, heightAt, slopeAt, findSpawn } from '../shared/worldgen.js';
+import {
+  RECYCLER_CLOSE_RANGE, RECYCLER_INTERACT_RANGE, RECYCLER_INPUT_IDS, RECYCLER_INPUT_SLOTS, RECYCLER_INTERVAL_MS,
+  RECYCLER_OUTPUT_IDS, RECYCLER_OUTPUT_SLOTS, RECYCLER_RECIPES, recyclerPose, recyclerYieldCanFit,
+} from '../shared/recycler.js';
 import {
   BARREL_HIT_COOLDOWN_MS, BARREL_HP, LOOT_CRATE_KINDS, LOOT_CONTAINER_INFO,
   LOOT_CRATE_RESPAWN_MAX_MS, LOOT_CRATE_RESPAWN_MIN_MS, LOOT_INTERACT_RANGE,
@@ -60,6 +64,29 @@ const ATK_MS = 600;           // кулдаун атаки
 const ATK_RANGE = 3.6;
 const BONUS_R = 0.85;         // радиус попадания точно по метке (м)
 const WALL_SUPPORT_TYPES = BUILD_WALL_SUPPORT_TYPES;
+const RECYCLER_INPUT_SET = new Set(RECYCLER_INPUT_IDS);
+const RECYCLER_OUTPUT_SET = new Set(RECYCLER_OUTPUT_IDS);
+const RECYCLER_STOP_REASONS = new Set(['empty', 'output-full', 'invalid-input']);
+
+function validItemSlot(slot, allowedIds = null) {
+  if (slot === null) return true;
+  if (!slot || typeof slot !== 'object' || Array.isArray(slot)
+    || typeof slot.id !== 'string' || !ITEMS[slot.id]
+    || !Number.isInteger(slot.count) || slot.count <= 0 || slot.count > maxStack(slot.id)) return false;
+  return !allowedIds || allowedIds.has(slot.id);
+}
+
+function normalizeRecyclerSlots(slots, allowedIds, expectedLength) {
+  if (!Array.isArray(slots) || slots.length > expectedLength) return null;
+  const normalized = makeSlots(expectedLength);
+  for (let index = 0; index < slots.length; index++) {
+    const slot = slots[index];
+    if (!validItemSlot(slot, allowedIds)) return null;
+    normalized[index] = slot ? { id: slot.id, count: slot.count } : null;
+  }
+  return { slots: normalized, migrated: slots.length !== expectedLength };
+}
+
 const UPGRADABLE_BUILD_TYPES = new Set([
   'foundation', 'foundation_triangle', ...FLOOR_TYPES, ...WALL_SUPPORT_TYPES, ...DOOR_TYPES,
   'pillar', 'stairs_l', 'stairs_u', 'foundation_steps',
@@ -134,6 +161,14 @@ export class Game {
     for (const t of this.props.trees) this.nodes[t.id] = { hp: TREE_HP, max: TREE_HP, gone: false, kind: 'tree' };
     for (const r of this.props.rocks) this.nodes[r.id] = { hp: ROCK_HP, max: ROCK_HP, gone: false, kind: 'rock' };
     for (const b of (this.props.bushes || [])) this.nodes[b.id] = { hp: BUSH_HP, max: BUSH_HP, gone: false, kind: 'bush' };
+    this.recyclerPosition = recyclerPose(this.props.gasStation);
+    this.recycler = {
+      inputs: makeSlots(RECYCLER_INPUT_SLOTS),
+      outputs: makeSlots(RECYCLER_OUTPUT_SLOTS),
+      active: false,
+      nextProcessAt: null,
+      stopReason: null,
+    };
     this.players = new Map();   // pid -> { name, pos, rot, inv, lastMineAt, openBox }
     this.builds = [];           // постройки
     this.boxes = new Map();     // deployable buildId -> container slots
@@ -303,6 +338,8 @@ export class Game {
       if (!crate) return null;
       return { slots: crate.slots, kind: 'loot', lootId: id, crate };
     }
+    if (ref === 'recycler:input') return { slots: this.recycler.inputs, kind: 'recyclerInput' };
+    if (ref === 'recycler:output') return { slots: this.recycler.outputs, kind: 'recyclerOutput' };
     return null;
   }
 
@@ -312,6 +349,172 @@ export class Game {
     const p = this.playerByPid(pid);
     if (!p) return Infinity;
     return Math.hypot(p.pos[0] - x, p.pos[2] - z);
+  }
+
+  publicRecycler() {
+    return {
+      inputs: cloneSlots(this.recycler.inputs),
+      outputs: cloneSlots(this.recycler.outputs),
+      active: !!this.recycler.active,
+      nextProcessAt: Number.isFinite(this.recycler.nextProcessAt) ? this.recycler.nextProcessAt : null,
+      stopReason: this.recycler.stopReason || null,
+    };
+  }
+
+  _sendRecyclerUpdate() {
+    const recycler = this.publicRecycler();
+    for (const [pid, player] of this.players) {
+      if (player.openContainer === 'recycler') this.sendTo(pid, { t: 'recycler', recycler });
+    }
+  }
+
+  _closeRecyclerForPlayer(pid, reason = 'closed') {
+    const player = this.playerByPid(pid);
+    if (!player || player.openContainer !== 'recycler') return false;
+    player.openBox = null;
+    player.openContainer = null;
+    this.sendTo(pid, { t: 'recyclerClosed', reason });
+    return true;
+  }
+
+  onRecyclerGet(pid) {
+    const player = this.playerByPid(pid);
+    const position = this.recyclerPosition;
+    if (!player || !position) { this.toast(pid, 'Переработчик недоступен'); return; }
+    if (this.distTo(pid, position.x, position.groundY, position.z) > RECYCLER_INTERACT_RANGE) {
+      this.toast(pid, 'Подойдите ближе к переработчику (до 3 м)');
+      return;
+    }
+    player.openBox = null;
+    player.openContainer = 'recycler';
+    this.sendTo(pid, { t: 'recyclerOpen', recycler: this.publicRecycler() });
+  }
+
+  onRecyclerPower(pid, msg) {
+    const player = this.playerByPid(pid);
+    if (!player || player.openContainer !== 'recycler') {
+      this.toast(pid, 'Сначала откройте переработчик');
+      return;
+    }
+    const position = this.recyclerPosition;
+    if (!position || this.distTo(pid, position.x, position.groundY, position.z) > RECYCLER_CLOSE_RANGE) {
+      this._closeRecyclerForPlayer(pid, 'range');
+      return;
+    }
+    if (typeof msg.on !== 'boolean') { this.toast(pid, 'Команда переработчика недействительна'); return; }
+    if (msg.on === this.recycler.active) return;
+
+    if (!msg.on) {
+      this.recycler.active = false;
+      this.recycler.nextProcessAt = null;
+      this.recycler.stopReason = null;
+      this.dirty();
+      this._sendRecyclerUpdate();
+      return;
+    }
+
+    const inputIndex = this.recycler.inputs.findIndex(Boolean);
+    const input = inputIndex >= 0 ? this.recycler.inputs[inputIndex] : null;
+    if (!input) {
+      this.recycler.active = false;
+      this.recycler.nextProcessAt = null;
+      this.recycler.stopReason = 'empty';
+      this.dirty();
+      this._sendRecyclerUpdate();
+      this.toast(pid, 'Добавьте предметы во входные слоты');
+      return;
+    }
+    if (!validItemSlot(input, RECYCLER_INPUT_SET)) {
+      this.recycler.active = false;
+      this.recycler.nextProcessAt = null;
+      this.recycler.stopReason = 'invalid-input';
+      this.dirty();
+      this._sendRecyclerUpdate();
+      this.toast(pid, 'Этот предмет нельзя переработать');
+      return;
+    }
+    if (!recyclerYieldCanFit(this.recycler.outputs, input.id, addItem)) {
+      this.recycler.active = false;
+      this.recycler.nextProcessAt = null;
+      this.recycler.stopReason = 'output-full';
+      this.dirty();
+      this._sendRecyclerUpdate();
+      this.toast(pid, 'Выходные слоты заполнены — освободите место');
+      return;
+    }
+
+    this.recycler.active = true;
+    this.recycler.nextProcessAt = this.now() + RECYCLER_INTERVAL_MS;
+    this.recycler.stopReason = null;
+    this.dirty();
+    this._sendRecyclerUpdate();
+  }
+
+  _tickRecycler(now = this.now()) {
+    const position = this.recyclerPosition;
+    if (!position) return;
+    for (const [pid, player] of this.players) {
+      if (player.openContainer === 'recycler'
+        && this.distTo(pid, position.x, position.groundY, position.z) > RECYCLER_CLOSE_RANGE) {
+        this._closeRecyclerForPlayer(pid, 'range');
+      }
+    }
+
+    const recycler = this.recycler;
+    if (!recycler.active) return;
+    if (!Number.isFinite(recycler.nextProcessAt)) recycler.nextProcessAt = now + RECYCLER_INTERVAL_MS;
+    if (now < recycler.nextProcessAt) return;
+
+    const inputIndex = recycler.inputs.findIndex(Boolean);
+    const input = inputIndex >= 0 ? recycler.inputs[inputIndex] : null;
+    if (!input) {
+      recycler.active = false;
+      recycler.nextProcessAt = null;
+      recycler.stopReason = 'empty';
+      this.dirty();
+      this._sendRecyclerUpdate();
+      return;
+    }
+    if (!validItemSlot(input, RECYCLER_INPUT_SET)) {
+      recycler.active = false;
+      recycler.nextProcessAt = null;
+      recycler.stopReason = 'invalid-input';
+      this.dirty();
+      this._sendRecyclerUpdate();
+      for (const [pid, player] of this.players) {
+        if (player.openContainer === 'recycler') this.toast(pid, 'Неверный предмет во входном слоте — Recycler остановлен');
+      }
+      return;
+    }
+
+    // Calculate the complete batch on a copy first. A cycle is all-or-nothing:
+    // a full output tray never consumes an input or silently drops resources.
+    const outputs = recyclerYieldCanFit(recycler.outputs, input.id, addItem);
+    if (!outputs) {
+      recycler.active = false;
+      recycler.nextProcessAt = null;
+      recycler.stopReason = 'output-full';
+      this.dirty();
+      this._sendRecyclerUpdate();
+      for (const [pid, player] of this.players) {
+        if (player.openContainer === 'recycler') this.toast(pid, 'Выходные слоты заполнены — Recycler остановлен');
+      }
+      return;
+    }
+
+    input.count -= 1;
+    if (input.count <= 0) recycler.inputs[inputIndex] = null;
+    recycler.outputs = outputs;
+    if (!recycler.inputs.some(Boolean)) {
+      recycler.active = false;
+      recycler.nextProcessAt = null;
+      recycler.stopReason = 'empty';
+    } else {
+      recycler.nextProcessAt = now + RECYCLER_INTERVAL_MS;
+      recycler.stopReason = null;
+    }
+    this.dirty();
+    this._sendRecyclerUpdate();
   }
 
   _publicBarrel(barrel) {
@@ -524,6 +727,8 @@ export class Game {
         case 'door': return this.onDoor(pid, msg);
         case 'boxGet': return this.onBoxGet(pid, msg);
         case 'lootCrateGet': return this.onLootCrateGet(pid, msg);
+        case 'recyclerGet': return this.onRecyclerGet(pid, msg);
+        case 'recyclerPower': return this.onRecyclerPower(pid, msg);
         case 'select': return this.onSelect(pid, msg);
         case 'eat': return this.onEat(pid, msg);
         case 'attack': return this.onAttack(pid, msg);
@@ -602,6 +807,7 @@ export class Game {
   tick() {
     this._tickUpkeep();
     this._tickLoot();
+    this._tickRecycler();
     const revivedThisTick = new Set();
     // Удержание помощи проверяется сервером: клиент не может сам завершить подъём.
     for (const [helperPid, action] of this.reviveActions) {
@@ -838,7 +1044,60 @@ export class Game {
     const to = this.containers(pid, msg.to);
     if (!from || !to) { this.toast(pid, 'Перенос невозможен'); return; }
     const fromSlot = msg.fromSlot | 0, toSlot = msg.toSlot;
+    const recyclerTransfer = from.kind === 'recyclerInput' || from.kind === 'recyclerOutput'
+      || to.kind === 'recyclerInput' || to.kind === 'recyclerOutput';
+    if (recyclerTransfer && (!Number.isInteger(msg.fromSlot)
+      || (toSlot !== null && toSlot !== undefined && !Number.isInteger(toSlot)))) {
+      this.toast(pid, 'Неверный номер слота'); return;
+    }
     if (fromSlot < 0 || fromSlot >= from.slots.length) { this.toast(pid, 'Перенос невозможен'); return; }
+
+    if (recyclerTransfer) {
+      const player = this.playerByPid(pid);
+      const position = this.recyclerPosition;
+      if (!player || player.openContainer !== 'recycler') {
+        this.toast(pid, 'Сначала откройте переработчик'); return;
+      }
+      if (!position || this.distTo(pid, position.x, position.groundY, position.z) > RECYCLER_CLOSE_RANGE) {
+        this._closeRecyclerForPlayer(pid, 'range');
+        return;
+      }
+      if (this.recycler.inputs.length !== RECYCLER_INPUT_SLOTS
+        || this.recycler.outputs.length !== RECYCLER_OUTPUT_SLOTS
+        || !this.recycler.inputs.every(slot => validItemSlot(slot, RECYCLER_INPUT_SET))
+        || !this.recycler.outputs.every(slot => validItemSlot(slot, RECYCLER_OUTPUT_SET))
+        || !player.inv.every(slot => validItemSlot(slot))) {
+        this.toast(pid, 'Данные слотов повреждены — перенос отменён'); return;
+      }
+      const inputToInventory = from.kind === 'recyclerInput' && to.kind === 'inv';
+      const outputToInventory = from.kind === 'recyclerOutput' && to.kind === 'inv';
+      const inventoryToInput = from.kind === 'inv' && to.kind === 'recyclerInput';
+      if (!(inputToInventory || outputToInventory || inventoryToInput)) {
+        this.toast(pid, 'Перемещать можно только из Recycler в инвентарь или во входные слоты');
+        return;
+      }
+      const allowedSourceIds = from.kind === 'recyclerInput' ? RECYCLER_INPUT_SET
+        : from.kind === 'recyclerOutput' ? RECYCLER_OUTPUT_SET : null;
+      if (!validItemSlot(from.slots[fromSlot], allowedSourceIds)) {
+        this.toast(pid, 'Неверный предмет или количество в слоте'); return;
+      }
+      if (toSlot !== null && toSlot !== undefined) {
+        if (toSlot < 0 || toSlot >= to.slots.length || !validItemSlot(to.slots[toSlot])) {
+          this.toast(pid, 'Неверный целевой слот'); return;
+        }
+      }
+      if (inventoryToInput && !RECYCLER_RECIPES[from.slots[fromSlot]?.id]) {
+        this.toast(pid, 'Этот предмет нельзя переработать'); return;
+      }
+      if ((inputToInventory || outputToInventory) && toSlot !== null && toSlot !== undefined) {
+        const destination = to.slots[toSlot];
+        const source = from.slots[fromSlot];
+        if (destination && destination.id !== source?.id
+          && (from.kind === 'recyclerOutput' || !RECYCLER_INPUT_SET.has(destination.id))) {
+          this.toast(pid, 'Нельзя обменять предмет Recycler на этот слот'); return;
+        }
+      }
+    }
 
     // Контейнеры доступны только рядом; для трупа дополнительно проверяется открытая сессия.
     if (to.kind === 'box' || from.kind === 'box') {
@@ -894,8 +1153,18 @@ export class Game {
     }
     if (!res.ok) { this.toast(pid, res.error || 'Перенос невозможен'); return; }
 
+    if (recyclerTransfer) {
+      if (to.kind === 'recyclerInput' && this.recycler.stopReason === 'empty') this.recycler.stopReason = null;
+      if (from.kind === 'recyclerOutput' && this.recycler.stopReason === 'output-full') this.recycler.stopReason = null;
+      if (from.kind === 'recyclerInput' && this.recycler.active && !this.recycler.inputs.some(Boolean)) {
+        this.recycler.active = false;
+        this.recycler.nextProcessAt = null;
+        this.recycler.stopReason = 'empty';
+      }
+    }
     this.dirty();
     this.sendTo(pid, { t: 'inv', slots: this.playerByPid(pid).inv });
+    if (recyclerTransfer) this._sendRecyclerUpdate();
     if (to.kind === 'box') this.sendBoxUpdate(to.boxId);
     if (from.kind === 'box') this.sendBoxUpdate(from.boxId);
     if (to.kind === 'corpse') this.sendCorpseUpdate(to.corpseId);
@@ -1642,6 +1911,7 @@ export class Game {
       }])),
       builds: this.builds,
       boxes: Object.fromEntries([...this.boxes.entries()].map(([k, v]) => [k, v])),
+      recycler: this.publicRecycler(),
       loot: {
         barrels: Object.fromEntries([...this.lootBarrels.entries()].map(([id, barrel]) => [id, {
           hp: barrel.hp, broken: !!barrel.broken,
@@ -1672,6 +1942,34 @@ export class Game {
     }
     let migratedBuilds = false;
     let migratedBoxes = false;
+    let migratedRecycler = true;
+    if (data.recycler && typeof data.recycler === 'object') {
+      const inputs = normalizeRecyclerSlots(data.recycler.inputs, RECYCLER_INPUT_SET, RECYCLER_INPUT_SLOTS);
+      const outputs = normalizeRecyclerSlots(data.recycler.outputs, RECYCLER_OUTPUT_SET, RECYCLER_OUTPUT_SLOTS);
+      if (inputs && outputs) {
+        this.recycler.inputs = inputs.slots;
+        this.recycler.outputs = outputs.slots;
+        this.recycler.active = data.recycler.active === true;
+        this.recycler.nextProcessAt = Number.isFinite(data.recycler.nextProcessAt)
+          ? data.recycler.nextProcessAt : null;
+        this.recycler.stopReason = RECYCLER_STOP_REASONS.has(data.recycler.stopReason)
+          ? data.recycler.stopReason : null;
+        if (this.recycler.active && !this.recycler.inputs.some(Boolean)) {
+          this.recycler.active = false;
+          this.recycler.nextProcessAt = null;
+          this.recycler.stopReason = 'empty';
+        } else if (this.recycler.active && this.recycler.nextProcessAt === null) {
+          this.recycler.nextProcessAt = this.now() + RECYCLER_INTERVAL_MS;
+        } else if (!this.recycler.active) {
+          this.recycler.nextProcessAt = null;
+        }
+        migratedRecycler = inputs.migrated || outputs.migrated
+          || (this.recycler.active ? !Number.isFinite(data.recycler.nextProcessAt)
+            : data.recycler.nextProcessAt !== null && data.recycler.nextProcessAt !== undefined)
+          || (data.recycler.stopReason !== this.recycler.stopReason)
+          || (data.recycler.active !== this.recycler.active);
+      }
+    }
     if (Array.isArray(data.builds)) {
       this.builds = data.builds.filter(b => b && typeof b.id === 'string' && typeof b.type === 'string');
       for (const b of this.builds) {
@@ -1832,7 +2130,7 @@ export class Game {
     if (typeof data.nextBuildId === 'number') this.nextBuildId = data.nextBuildId;
     if (typeof data.nextCorpseId === 'number') this.nextCorpseId = data.nextCorpseId;
     this.savedPlayers = data.players || {};
-    if (migratedBuilds || migratedBoxes || migratedLoot) this.dirty();
+    if (migratedBuilds || migratedBoxes || migratedLoot || migratedRecycler) this.dirty();
     // восстановить таймеры респавна для «исчезнувших» узлов
     for (const [id, n] of Object.entries(this.nodes)) {
       if (n.gone) {

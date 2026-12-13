@@ -1068,6 +1068,7 @@ const MODELS = {
   box: boxItemModel,
   small_box: smallBoxItemModel,
   tool_cupboard: toolCupboardItemModel,
+  cloth: componentItemModel,
   ...Object.fromEntries(COMPONENT_IDS.map(id => [id, componentItemModel])),
 };
 

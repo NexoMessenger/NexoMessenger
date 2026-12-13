@@ -140,7 +140,8 @@ wss.on('connection', (ws) => {
           t: 'welcome', pid, seed: game.seed, name: p.name, inv: p.inv, pos: p.pos, rot: p.rot, equipment: p.equipment || null,
           hp: Math.round(p.hp), food: Math.round(p.food), sleep: !!p.sleeping,
           dead: !!p.dead, downed: !!p.downed, downedUntil: p.downedUntil || 0,
-          nodes, builds: game.builds, boxes: [...game.boxes.keys()], loot: game.lootSnapshot(), players,
+          nodes, builds: game.builds, boxes: [...game.boxes.keys()], loot: game.lootSnapshot(),
+          recycler: game.publicRecycler(), players,
           corpses: [...game.corpses.values()].map(c => ({ id: c.id, name: c.name, pos: c.pos, appearance: c.appearance || 'survivor', expiresAt: c.expiresAt })),
         });
         if (!p.dead) game.broadcast({ t: 'pjoin', pid, name: p.name, pos: p.pos, rot: p.rot, downed: !!p.downed, downedUntil: p.downedUntil || 0, equipment: p.equipment || null }, pid);

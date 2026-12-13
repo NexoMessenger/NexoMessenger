@@ -50,7 +50,8 @@ export class LocalDriver {
         inv: this.player.inv, pos: this.player.pos, rot: this.player.rot, equipment: this.player.equipment || null,
         hp: Math.round(this.player.hp), food: Math.round(this.player.food),
         dead: !!this.player.dead, downed: !!this.player.downed, downedUntil: this.player.downedUntil || 0,
-        nodes, builds: this.game.builds, boxes: [...this.game.boxes.keys()], loot: this.game.lootSnapshot(), players: [],
+        nodes, builds: this.game.builds, boxes: [...this.game.boxes.keys()], loot: this.game.lootSnapshot(),
+        recycler: this.game.publicRecycler(), players: [],
         corpses: [...this.game.corpses.values()].map(c => ({ id: c.id, name: c.name, pos: c.pos, appearance: c.appearance || 'survivor', expiresAt: c.expiresAt })),
       });
     }
