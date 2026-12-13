@@ -16,6 +16,13 @@ export const ITEMS = {
   build_plan:  { id: 'build_plan',  name: 'План строительства', stack: 1, color: '#38a9ff', buildingPlan: true },
   metal_fragments: { id: 'metal_fragments', name: 'Фрагменты металла', stack: 1000, color: '#89949b' },
   hq_metal:    { id: 'hq_metal',    name: 'Металл высокого качества', stack: 1000, color: '#c5c7ca' },
+  cloth:       { id: 'cloth',       name: 'Ткань', category: 'resource', stack: 1000, color: '#b6a88d', icon: 'item-icons/cloth.svg' },
+
+  sheet_metal: {
+    id: 'sheet_metal', name: 'Листовой металл', category: 'component', maxStack: 20, icon: 'item-icons/sheet_metal.svg',
+    color: '#aab3b7', description: 'Пластина прочного металла для изготовления снаряжения.',
+    rarity: 'uncommon', recycleYield: { scrap: 8, metal_fragments: 100, hq_metal: 1 },
+  },
 
   // Компоненты: стек хранится в maxStack; maxStack(id) также поддерживает
   // legacy-поле stack у уже существующих предметов.
@@ -132,7 +139,7 @@ export const ITEMS = {
 export const ITEMS_DATABASE = ITEMS;
 export const COMPONENT_IDS = Object.freeze([
   'scrap', 'metal_spring', 'gears', 'metal_pipe', 'road_signs', 'sewing_kit', 'rope',
-  'tarp', 'metal_blade', 'propane_tank', 'semi_body', 'rifle_body', 'smg_body', 'tech_trash',
+  'tarp', 'metal_blade', 'propane_tank', 'semi_body', 'rifle_body', 'smg_body', 'tech_trash', 'sheet_metal',
 ]);
 
 // Стартовый набор выдаётся серверной логикой ровно один раз на персонажа.

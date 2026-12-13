@@ -19,11 +19,12 @@ const EXPECTED = {
   rifle_body: ['Корпус винтовки', 10, 'Высокоточная ствольная коробка для АК-47 и снайперских винтовок.'],
   smg_body: ['Корпус ПП', 10, 'Механизм для скорострельного оружия (Томпсон, СМГ).'],
   tech_trash: ['Электроника', 20, 'Печатные платы и микросхемы для продвинутой техники.'],
+  sheet_metal: ['Листовой металл', 20, 'Пластина прочного металла для изготовления снаряжения.'],
 };
 
 test('component catalog contains all requested metadata and local SVG assets', () => {
   assert.equal(ITEMS_DATABASE, ITEMS, 'the explicit database export aliases the existing shared catalog');
-  assert.equal(COMPONENT_IDS.length, 14);
+  assert.equal(COMPONENT_IDS.length, 15);
   assert.equal(new Set(COMPONENT_IDS).size, COMPONENT_IDS.length, 'component IDs are unique');
   assert.deepEqual(new Set(Object.values(ITEMS).filter(item => item.category === 'component').map(item => item.id)),
     new Set(COMPONENT_IDS), 'the registered component category matches its exported ID list');

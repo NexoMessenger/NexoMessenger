@@ -317,6 +317,7 @@ const state = {
   equipment: null,
   boxId: null,
   boxKind: 'large_box',
+  recycler: null,
   target: null,          // во что целится
   lastMineSend: 0,
   lastLootHitSend: 0,
@@ -384,10 +385,14 @@ function toastType(m) {
 }
 
 function refName(r) {
-  if (r !== 'box') return 'inv';
-  const prefix = state.boxKind === 'corpse' ? 'corpse:'
-    : LOOT_CRATE_KINDS.includes(state.boxKind) ? 'loot:' : 'box:';
-  return prefix + state.boxId;
+  if (r === 'box') {
+    const prefix = state.boxKind === 'corpse' ? 'corpse:'
+      : LOOT_CRATE_KINDS.includes(state.boxKind) ? 'loot:' : 'box:';
+    return prefix + state.boxId;
+  }
+  if (r === 'recyclerInput') return 'recycler:input';
+  if (r === 'recyclerOutput') return 'recycler:output';
+  return 'inv';
 }
 
 const ui = new UI({
@@ -476,19 +481,28 @@ const ui = new UI({
     state.boxKind = 'large_box';
     if (state.driver) state.driver.send({ t: 'containerClose' });
   },
+  recyclerPower(on) {
+    if (state.driver) state.driver.send({ t: 'recyclerPower', on: !!on });
+  },
+  recyclerClosed() {
+    if (state.driver) state.driver.send({ t: 'containerClose' });
+  },
   transferSlot(fromRef, toRef, fromSlot) {
-    if (!state.driver || !state.boxId) return;
+    if (!state.driver) return;
+    const from = refName(fromRef), to = refName(toRef);
+    if ((fromRef === 'box' || toRef === 'box') && !state.boxId) return;
+    if ((from.startsWith('recycler:') || to.startsWith('recycler:')) && !ui.recyclerOpen) return;
     sounds.ui(); // лёгкий сухой щелчок по завершении заливки переноса
-    state.driver.send({ t: 'transfer', from: refName(fromRef), to: refName(toRef), fromSlot, toSlot: null });
+    state.driver.send({ t: 'transfer', from, to, fromSlot, toSlot: null });
   },
   lootAll() {
     if (state.driver && state.boxId) state.driver.send({ t: 'lootAll' });
   },
   dragTransfer(fromRef, fromSlot, toRef, toSlot) {
     if (!state.driver) return;
-    const from = fromRef === 'box' && state.boxId ? refName('box') : 'inv';
-    const to = toRef === 'box' && state.boxId ? refName('box') : 'inv';
-    if ((from.startsWith('box') || to.startsWith('box')) && !state.boxId) { ui.toast('Ящик не открыт', 'bad'); return; }
+    const from = refName(fromRef), to = refName(toRef);
+    if ((fromRef === 'box' || toRef === 'box') && !state.boxId) { ui.toast('Ящик не открыт', 'bad'); return; }
+    if ((from.startsWith('recycler:') || to.startsWith('recycler:')) && !ui.recyclerOpen) return;
     state.driver.send({ t: 'transfer', from, to, fromSlot, toSlot });
   },
   craft(recipeId) {
@@ -760,6 +774,8 @@ function route(msg) {
     case 'welcome': {
       world.syncBuilds(msg.builds || []);
       world.setLootState(msg.loot || {});
+      state.recycler = msg.recycler || null;
+      ui.setRecycler(state.recycler);
       for (const [id, n] of Object.entries(msg.nodes || {})) {
         if (n.gone) world.setNode(id, n.hp, true);
         else world.setNode(id, n.hp, false);
@@ -833,6 +849,20 @@ function route(msg) {
           : deployableKindFor(msg.container) || 'large_box';
       ui.setBox(msg.id, msg.slots, state.boxKind,
         msg.title || LOOT_CONTAINER_INFO[state.boxKind]?.title, msg.durability, msg.upkeep);
+      break;
+    case 'recyclerOpen':
+      state.recycler = msg.recycler || null;
+      ui.openRecycler(state.recycler);
+      break;
+    case 'recycler':
+      state.recycler = msg.recycler || null;
+      ui.setRecycler(state.recycler);
+      break;
+    case 'recyclerClosed':
+      if (ui.recyclerOpen) {
+        ui.closeRecycler(false);
+        if (msg.reason === 'range') ui.toast('Окно Recycler закрыто: вы отошли дальше 4 м', 'bad');
+      }
       break;
     case 'lootBarrelState': {
       if (!msg.barrel) break;
@@ -1455,6 +1485,7 @@ function targetLabel(t, pvp) {
     return `[E] Подобрать · ${name}${t.count > 1 ? ` ×${t.count}` : ''}`;
   }
   if (t.kind === 'lootCrate') return `[E] Открыть · ${t.title || LOOT_CONTAINER_INFO[t.crateKind]?.title || 'Ящик'}`;
+  if (t.kind === 'recycler') return 'E — Открыть переработчик (Recycler)';
   if (t.kind === 'lootBarrel') return `Удерживай — разбить бочку (${Math.max(0, t.hp || 0)} / ${t.maxHp || 50})`;
   if (t.kind === 'corpse') return 'Обыскать труп';
   if (t.kind === 'node') {
@@ -1496,6 +1527,10 @@ function tryTapInteract(target = state.target) {
     state.driver.send({ t: 'lootCrateGet', id: t.id });
     return;
   }
+  if (t.kind === 'recycler') {
+    state.driver.send({ t: 'recyclerGet' });
+    return;
+  }
   if (t.kind === 'corpse') {
     state.driver.send({ t: 'corpseGet', id: t.id });
   } else if (t.kind === 'build' && t.build.type === 'box') {
@@ -1525,8 +1560,9 @@ worldTapLayer.addEventListener('pointerup', (event) => {
   const target = currentTargetAtPointer(event.clientX, event.clientY);
   const isStorage = target?.kind === 'build' && target.build.type === 'box' && target.dist <= 3;
   const isLootCrate = target?.kind === 'lootCrate' && target.dist <= 3;
+  const isRecycler = target?.kind === 'recycler' && target.dist <= 3;
   const isGroundLoot = target?.kind === 'lootDrop' && target.dist <= 1.9;
-  if (isStorage || isLootCrate || isGroundLoot) {
+  if (isStorage || isLootCrate || isRecycler || isGroundLoot) {
     state.target = target;
     tryTapInteract(target);
   }
@@ -1566,7 +1602,8 @@ function loop() {
       state.reviveCanceled = false;
       state.actionMode = null;
       const tapTarget = state.target;
-      const alwaysTapInteract = tapTarget?.kind === 'lootCrate' || tapTarget?.kind === 'lootDrop';
+      const alwaysTapInteract = tapTarget?.kind === 'lootCrate'
+        || tapTarget?.kind === 'recycler' || tapTarget?.kind === 'lootDrop';
       const tapWindow = 260;
       if (!wasReviving && (alwaysTapInteract || performance.now() - state.actionDownAt < tapWindow)) {
         tryTapInteract(tapTarget);
@@ -1676,7 +1713,7 @@ function loop() {
         } else {
           ui.setActionRing((now - state.lastMineSend) / mineMs);
         }
-      } else if (held && t && (t.kind === 'corpse' || t.kind === 'lootCrate' || t.kind === 'lootDrop'
+      } else if (held && t && (t.kind === 'corpse' || t.kind === 'lootCrate' || t.kind === 'recycler' || t.kind === 'lootDrop'
         || (t.kind === 'build' && (t.build.type === 'box' || isDoorType(t.build.type))))) {
         ui.setActionRing(Math.min(1, (now - state.actionDownAt) / 260));
       } else if (held && !t && !pvp && sel && ITEMS[sel.id] && ITEMS[sel.id].food && now - state.eatLast >= 900) {
@@ -1779,6 +1816,8 @@ window.__KUST__ = {
       queue: ui.queue ? ui.queue.length : -1,
       processing: !!ui.processing,
       boxOpen: !!state.boxId,
+      recyclerOpen: ui.recyclerOpen,
+      recycler: state.recycler,
       fullscreen: documentIsFullscreen(),
     };
   },
@@ -1819,7 +1858,7 @@ window.__KUST__ = {
   giveTestComponents() {
     const sampleCounts = {
       scrap: 30, metal_spring: 4, gears: 6, metal_pipe: 3, road_signs: 4, sewing_kit: 2,
-      rope: 10, tarp: 3, metal_blade: 4, propane_tank: 1, semi_body: 2, rifle_body: 1,
+      rope: 10, tarp: 3, metal_blade: 4, propane_tank: 1, semi_body: 2, rifle_body: 1, sheet_metal: 2,
       smg_body: 2, tech_trash: 5,
     };
     return Object.fromEntries(COMPONENT_IDS.map(id => [id, this.give(id, sampleCounts[id])]));
@@ -1873,6 +1912,14 @@ window.__KUST__ = {
     };
   },
   boxSlots() { return ui.box; },
+  recyclerSlots() { return { inputs: ui.recyclerInputs, outputs: ui.recyclerOutputs, active: ui.recyclerActive }; },
+  recyclerPosition() { return world?.recyclerPosition ? { ...world.recyclerPosition } : null; },
+  aimAtRecycler() {
+    const pose = world?.recyclerPosition;
+    if (!player || !pose) return false;
+    player.aimAt({ x: pose.x, y: pose.groundY + 0.88, z: pose.z });
+    return true;
+  },
   gamePos() {
     if (!state.driver || state.driver.kind !== 'local') return null;
     const p = state.driver.game.players.get('me');

@@ -11,6 +11,10 @@ import { LootRenderer } from './loot-renderer.js';
 import { createWaterMaterial } from './water.js';
 import { loadDeployableModel } from './deployable-models.js';
 import { loadDoorModel, createDoorPivots } from './door-models.js';
+import { loadRecyclerModel } from './recycler-models.js';
+import {
+  RECYCLER_COLLIDER, RECYCLER_INTERACT_RANGE, RECYCLER_MODEL_SCALE, recyclerPose,
+} from '../shared/recycler.js';
 import { DEPLOYABLES, deployableKindFor, deployableLabel } from '../shared/deployables.js';
 import {
   CELL, FOUNDATION_TOP, FOUNDATION_THICKNESS, FOUNDATION_SUPPORT_MIN_GAP, FLOOR_THICKNESS, ROOF_PITCH, ROOF_PANEL_RISE, ROOF_PANEL_THICKNESS,
@@ -769,8 +773,9 @@ export class World {
     this.raycastables = [];
     this.buildGroup = new THREE.Group();
     this.propGroup = new THREE.Group();
+    this.recyclerGroup = new THREE.Group();
     this.lootRenderer = new LootRenderer();
-    this.interactRaycastRoots = [this.propGroup, this.buildGroup, this.lootRenderer.group];
+    this.interactRaycastRoots = [this.propGroup, this.buildGroup, this.lootRenderer.group, this.recyclerGroup];
     this.featureGroup = new THREE.Group();
     this.riverGroup = new THREE.Group();
     this.stationGroup = new THREE.Group();
@@ -782,9 +787,10 @@ export class World {
     this._features();
     this._props();
     this._gasStation();
+    this._recycler();
 
     scene.add(this.buildGroup, this.propGroup, this.lootRenderer.group, this.markGroup,
-      this.featureGroup, this.riverGroup, this.stationGroup);
+      this.featureGroup, this.riverGroup, this.stationGroup, this.recyclerGroup);
     this._sunTarget = new THREE.Vector3(0, 0, 0);
   }
 
@@ -1234,6 +1240,81 @@ export class World {
     group.position.set(site.x, site.y, site.z);
     group.rotation.y = site.rot || 0;
     this.stationGroup.add(group);
+  }
+
+  // ---------- стационарный Recycler у наружной стены Oxum's ----------
+  _recycler() {
+    const pose = recyclerPose(this.props.gasStation);
+    if (!pose) return;
+    this.recyclerPosition = pose;
+
+    const root = new THREE.Group();
+    root.name = 'oxums-recycler';
+    root.userData.recycler = true;
+    root.position.set(pose.x, pose.groundY, pose.z);
+    root.rotation.y = pose.yaw;
+
+    // Небольшой процедурный запасной меш закрывает ящик, пока GLB загружается
+    // или если WebGL/WebP не поддерживаются на старом мобильном устройстве.
+    const fallback = new THREE.Group();
+    fallback.name = 'recycler-fallback';
+    const steel = new THREE.MeshStandardMaterial({ color: 0x465158, roughness: 0.62, metalness: 0.65 });
+    const edge = new THREE.MeshStandardMaterial({ color: 0x202a2e, roughness: 0.76, metalness: 0.48 });
+    const safety = new THREE.MeshStandardMaterial({ color: 0xb7863d, roughness: 0.7, metalness: 0.22 });
+    const glow = new THREE.MeshStandardMaterial({ color: 0x82bd61, emissive: 0x1e4e1c, roughness: 0.4 });
+    const box = (w, h, d, material, x, y, z) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      fallback.add(mesh);
+      return mesh;
+    };
+    box(0.92, 1.14, 0.58, steel, 0, 0.70, 0);
+    box(0.98, 0.14, 0.64, edge, 0, 0.13, 0);
+    box(0.96, 0.16, 0.62, edge, 0, 1.31, 0);
+    box(0.72, 0.24, 0.07, safety, 0, 0.97, 0.325);
+    box(0.34, 0.18, 0.035, edge, 0, 1.17, 0.34);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), glow);
+    lamp.position.set(0.3, 1.18, 0.37);
+    fallback.add(lamp);
+    root.add(fallback);
+    this.recyclerGroup.add(root);
+
+    const colliderWidth = RECYCLER_COLLIDER.width * RECYCLER_MODEL_SCALE;
+    const colliderDepth = RECYCLER_COLLIDER.depth * RECYCLER_MODEL_SCALE;
+    const c = Math.cos(pose.yaw), s = Math.sin(pose.yaw);
+    const extentX = Math.abs(c) * colliderWidth / 2 + Math.abs(s) * colliderDepth / 2;
+    const extentZ = Math.abs(s) * colliderWidth / 2 + Math.abs(c) * colliderDepth / 2;
+    this.recyclerCollider = {
+      x0: pose.x - extentX, x1: pose.x + extentX,
+      z0: pose.z - extentZ, z1: pose.z + extentZ,
+      y0: pose.groundY, y1: pose.groundY + RECYCLER_COLLIDER.height * RECYCLER_MODEL_SCALE,
+      kind: 'recycler',
+      orientedRect: {
+        x: pose.x, z: pose.z, rotY: pose.yaw,
+        length: colliderWidth, depth: colliderDepth,
+      },
+    };
+
+    loadRecyclerModel().then((model) => {
+      if (!model || !root.parent) return;
+      model.name = 'recycler-glb';
+      model.scale.setScalar(RECYCLER_MODEL_SCALE);
+      // The supplied mesh is centered at the origin; raise its lower bound to
+      // the asphalt plane so the original silhouette sits flush on the pad.
+      model.position.y = 0.734 * RECYCLER_MODEL_SCALE;
+      model.traverse((object) => {
+        if (object.isMesh) {
+          object.castShadow = true;
+          object.receiveShadow = true;
+        }
+      });
+      fallback.visible = false;
+      root.add(model);
+    }).catch((error) => {
+      console.warn('Не удалось загрузить GLB Recycler, оставлен процедурный меш', error);
+    });
   }
 
   // ---------- деревья и камни (instancied) ----------
@@ -2569,6 +2650,12 @@ export class World {
             title: info?.title || 'Ящик', dist: h.distance, point: h.point };
         }
       }
+      let recyclerRoot = o;
+      while (recyclerRoot && !recyclerRoot.userData?.recycler) recyclerRoot = recyclerRoot.parent;
+      if (recyclerRoot) {
+        if (h.distance > RECYCLER_INTERACT_RANGE) continue;
+        return { kind: 'recycler', id: 'oxums-recycler', dist: h.distance, point: h.point };
+      }
       if (o.userData.build) {
         return { kind: 'build', build: o.userData.build, dist: h.distance, point: h.point };
       }
@@ -2611,6 +2698,7 @@ export class World {
     const out = [];
     const foundations = this.builds.filter(b => isFoundationType(b.type));
     for (const b of this.builds) out.push(...buildAABBs(b, this.fYOf(b), foundations));
+    if (this.recyclerCollider) out.push(this.recyclerCollider);
     return out;
   }
 

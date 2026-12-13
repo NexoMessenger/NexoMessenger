@@ -10,6 +10,9 @@ import { BUILD_GRADES, buildGradeIndex, buildGradeOptions, FOUNDATION_LIFT_STEP,
 import { createPlayerModel, disposeObjectTree } from './remote.js';
 import { loadCharacterPreview, normalizeAppearance } from './character-models.js';
 import { iconFor } from './item-icons.js';
+import {
+  RECYCLER_INPUT_IDS, RECYCLER_OUTPUT_IDS, RECYCLER_RECIPES,
+} from '../shared/recycler.js';
 
 const QUICK_CRAFT_RECIPES = ['r_hatchet', 'r_pickaxe', 'r_spear', 'r_bow', 'r_arrow', 'r_build_plan'];
 const ITEM_RARITY_LABELS = { common: 'ОБЫЧНЫЙ', uncommon: 'НЕОБЫЧНЫЙ', rare: 'РЕДКИЙ' };
@@ -80,6 +83,13 @@ export class UI {
     this.boxUpkeep = null;
     this.upkeepDeadlineMs = null;
     this.upkeepTimer = null;
+    this.recyclerOpen = false;
+    this.recyclerInputs = Array.from({ length: 6 }, () => null);
+    this.recyclerOutputs = Array.from({ length: 6 }, () => null);
+    this.recyclerActive = false;
+    this.recyclerNextProcessAt = null;
+    this.recyclerStopReason = null;
+    this.recyclerUiTimer = null;
     this.lootHealthTimer = null;
     this.downedUntil = 0;
     this.queue = [];
@@ -361,6 +371,15 @@ export class UI {
       e.stopPropagation();
       if (!e.currentTarget.disabled) this.api.lootAll();
     });
+    this.$('recycler-close').addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation(); this.closeRecycler();
+    });
+    this.$('recycler-power').addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (!e.currentTarget.disabled) this.api.recyclerPower(!this.recyclerActive);
+    });
+    this.$('recycler-recipes').addEventListener('toggle', () => this._renderRecyclerRecipes());
+    this._renderRecyclerRecipes();
   }
 
   _bindBuildWheel() {
@@ -862,7 +881,122 @@ export class UI {
     });
   }
 
-  toggleInv() { if (this.invOverlay.classList.contains('hidden')) this.openInv(); else this.closeInv(); }
+  toggleInv() {
+    if (this.recyclerOpen) { this.closeRecycler(); return; }
+    if (this.invOverlay.classList.contains('hidden')) this.openInv(); else this.closeInv();
+  }
+
+  openRecycler(snapshot) {
+    if (this.recyclerOpen) { this.setRecycler(snapshot); return; }
+    if (this.isInvOpen()) this.closeInv();
+    this.cancelAllTransfers();
+    this.recyclerOpen = true;
+    this.invOverlay.classList.remove('hidden');
+    document.body.classList.add('inventory-open');
+    this.$('inv-panel').classList.add('recycler-open');
+    this.$('box-section').classList.add('hidden');
+    this.$('inv-section').classList.remove('hidden');
+    this.$('inventory-craft-toggle').disabled = true;
+    this.$('recycler-section').classList.remove('hidden');
+    this._updateInventoryPlayerName();
+    this.setRecycler(snapshot);
+    this.renderInv();
+    this._renderRecyclerRecipes();
+    if (this.recyclerUiTimer !== null) clearInterval(this.recyclerUiTimer);
+    this.recyclerUiTimer = setInterval(() => this._renderRecyclerStatus(), 1000);
+  }
+
+  closeRecycler(notifyServer = true) {
+    if (!this.recyclerOpen) return;
+    this.recyclerOpen = false;
+    if (this.recyclerUiTimer !== null) clearInterval(this.recyclerUiTimer);
+    this.recyclerUiTimer = null;
+    this.cancelAllTransfers();
+    this.$('recycler-section').classList.add('hidden');
+    this.$('inv-panel').classList.remove('recycler-open');
+    this.$('inventory-craft-toggle').disabled = false;
+    this.invOverlay.classList.add('hidden');
+    document.body.classList.remove('inventory-open');
+    if (notifyServer) this.api.recyclerClosed();
+  }
+
+  setRecycler(state) {
+    if (state && typeof state === 'object') {
+      const inputs = Array.isArray(state.inputs) ? state.inputs : [];
+      const outputs = Array.isArray(state.outputs) ? state.outputs : [];
+      this.recyclerInputs = Array.from({ length: 6 }, (_, index) => inputs[index] || null);
+      this.recyclerOutputs = Array.from({ length: 6 }, (_, index) => outputs[index] || null);
+      this.recyclerActive = !!state.active;
+      this.recyclerNextProcessAt = Number.isFinite(state.nextProcessAt) ? state.nextProcessAt : null;
+      this.recyclerStopReason = typeof state.stopReason === 'string' ? state.stopReason : null;
+    }
+    if (this.recyclerOpen) this.renderRecycler();
+  }
+
+  renderRecycler() {
+    const input = this.$('recycler-input-grid');
+    const output = this.$('recycler-output-grid');
+    if (!input || !output) return;
+    input.replaceChildren();
+    output.replaceChildren();
+    this.recyclerInputs.forEach((slot, index) => {
+      const element = this._slotEl(slot, 'recyclerInput', index);
+      if (!slot) element.setAttribute('aria-label', `Пустой входной слот ${index + 1}`);
+      input.appendChild(element);
+    });
+    this.recyclerOutputs.forEach((slot, index) => {
+      const element = this._slotEl(slot, 'recyclerOutput', index);
+      if (!slot) element.setAttribute('aria-label', `Пустой выходной слот ${index + 1}`);
+      output.appendChild(element);
+    });
+    this._bindSlotEvents(input);
+    this._bindSlotEvents(output);
+    this._renderRecyclerStatus();
+  }
+
+  _renderRecyclerStatus() {
+    const panel = this.$('recycler-status');
+    const label = this.$('recycler-status-text');
+    const detail = this.$('recycler-timer');
+    const button = this.$('recycler-power');
+    if (!panel || !label || !detail || !button) return;
+    panel.classList.toggle('is-active', this.recyclerActive);
+    label.textContent = this.recyclerActive ? 'В РАБОТЕ' : 'ВЫКЛЮЧЕН';
+    button.textContent = this.recyclerActive ? 'ВЫКЛЮЧИТЬ' : 'ВКЛЮЧИТЬ';
+    button.classList.toggle('is-active', this.recyclerActive);
+    button.disabled = !this.recyclerActive && !this.recyclerInputs.some(Boolean);
+    if (this.recyclerActive && this.recyclerNextProcessAt !== null) {
+      const seconds = Math.max(0, Math.ceil((this.recyclerNextProcessAt - Date.now()) / 1000));
+      detail.textContent = `ЦИКЛ ЧЕРЕЗ · ${String(seconds).padStart(2, '0')} С`;
+    } else if (this.recyclerStopReason === 'output-full') {
+      detail.textContent = 'ВЫХОДНЫЕ СЛОТЫ ЗАПОЛНЕНЫ';
+    } else if (this.recyclerStopReason === 'empty' || !this.recyclerInputs.some(Boolean)) {
+      detail.textContent = 'НЕТ ВХОДНОГО МАТЕРИАЛА';
+    } else {
+      detail.textContent = 'ГОТОВ К РАБОТЕ';
+    }
+  }
+
+  _renderRecyclerRecipes() {
+    const details = this.$('recycler-recipes');
+    const list = this.$('recycler-recipe-list');
+    if (!details?.open || !list) return;
+    list.replaceChildren();
+    for (const id of RECYCLER_INPUT_IDS) {
+      const row = document.createElement('div');
+      row.className = 'recycler-recipe-row';
+      const inputName = ITEMS[id]?.name || id;
+      const yields = Object.entries(RECYCLER_RECIPES[id]).map(([yieldId, count]) => {
+        const name = yieldId === 'hq_metal' ? 'МВК' : ITEMS[yieldId]?.name || yieldId;
+        return `${count} ${name}`;
+      }).join(' + ');
+      const strong = document.createElement('strong');
+      strong.textContent = `${inputName} → `;
+      row.append(strong, document.createTextNode(yields));
+      list.appendChild(row);
+    }
+  }
+
   openInv() {
     this.closeBuildWheel();
     this.invOverlay.classList.remove('hidden');
@@ -882,6 +1016,7 @@ export class UI {
     requestAnimationFrame(() => this._renderAvatarPreview());
   }
   closeInv() {
+    if (this.recyclerOpen) { this.closeRecycler(); return; }
     this.invOverlay.classList.add('hidden');
     document.body.classList.remove('inventory-open');
     this.cancelAllTransfers();
@@ -918,6 +1053,7 @@ export class UI {
   }
 
   setBox(id, slots, kind = 'large_box', title = 'Контейнер', durability = null, upkeep = null) {
+    if (this.recyclerOpen) this.closeRecycler(false);
     if (this.boxId !== null && this.boxId !== id) this.cancelAllTransfers();
     const resolvedKind = kind === 'corpse' ? 'corpse'
       : LOOT_CRATE_KINDS.includes(kind) ? kind : deployableKindFor(kind) || 'large_box';
@@ -1010,7 +1146,19 @@ export class UI {
     }
   }
 
-  _container(ref) { return ref === 'box' ? this.box : this.inv; }
+  _container(ref) {
+    if (ref === 'box') return this.box;
+    if (ref === 'recyclerInput') return this.recyclerInputs;
+    if (ref === 'recyclerOutput') return this.recyclerOutputs;
+    return ref === 'inv' ? this.inv : null;
+  }
+
+  _slotGridId(ref) {
+    if (ref === 'box') return 'box-grid';
+    if (ref === 'recyclerInput') return 'recycler-input-grid';
+    if (ref === 'recyclerOutput') return 'recycler-output-grid';
+    return 'inv-grid';
+  }
 
   renderBox() {
     const grid = this.$('box-grid');
@@ -1142,9 +1290,16 @@ export class UI {
   }
 
   _slotGridKey(el) {
-    if (el?.dataset.ref === 'box') return 'box-grid';
-    if (el?.dataset.ref === 'inv') return el.closest('#main-grid, #inv-hotbar-grid')?.id || 'inv-grid';
-    return null;
+    const ref = el?.dataset.ref;
+    if (ref === 'inv') return el.closest('#main-grid, #inv-hotbar-grid')?.id || 'inv-grid';
+    return ref ? this._slotGridId(ref) : null;
+  }
+
+  _canDragTransfer(fromRef, toRef) {
+    if (!this.recyclerOpen) return !(fromRef.startsWith('recycler') || toRef.startsWith('recycler'));
+    if (fromRef === 'inv' && toRef === 'recyclerInput') return true;
+    if ((fromRef === 'recyclerInput' || fromRef === 'recyclerOutput') && toRef === 'inv') return true;
+    return !fromRef.startsWith('recycler') && !toRef.startsWith('recycler');
   }
 
   // ---------- события слотов: клик, свайп-перенос по очереди + перетаскивание ----------
@@ -1213,7 +1368,8 @@ export class UI {
         } else if (target && target !== el && target.dataset.ref) {
           const toRef = target.dataset.ref, toIdx = Number(target.dataset.idx);
           const toSlots = this._container(toRef);
-          if (toSlots) this.api.dragTransfer(ref, idx, toRef, toIdx);
+          if (toSlots && this._canDragTransfer(ref, toRef)) this.api.dragTransfer(ref, idx, toRef, toIdx);
+          else if (toSlots) this.toast('В выходные слоты помещать предметы нельзя', 'bad');
         }
       };
       const up = (ev) => finish(ev);
@@ -1307,7 +1463,7 @@ export class UI {
       startDrag();
     };
     const showItemName = () => {
-      const grid = ref === 'box' ? this.$('box-grid') : this.$('inv-grid');
+      const grid = this.$(this._slotGridId(ref));
       const current = grid?.querySelector(`.slot[data-idx="${idx}"]`);
       if (!current) return;
       current.classList.add('show-name');
@@ -1326,7 +1482,8 @@ export class UI {
             else this.toast('В экипировку можно надеть только цельный костюм', 'bad');
           } else if (target && target !== el && target.dataset.ref) {
             const toRef = target.dataset.ref, toIdx = Number(target.dataset.idx);
-            if (this._container(toRef)) this.api.dragTransfer(ref, idx, toRef, toIdx);
+            if (this._container(toRef) && this._canDragTransfer(ref, toRef)) this.api.dragTransfer(ref, idx, toRef, toIdx);
+            else if (this._container(toRef)) this.toast('В выходные слоты помещать предметы нельзя', 'bad');
           }
         } else if (hasItem && this.canTransferOnClick(ref)) {
           // Обычный клик запускает заливной круг независимо от длительности нажатия.
@@ -1364,7 +1521,10 @@ export class UI {
   }
 
   // ---------- клик-переносы контейнер ↔ инвентарь ----------
-  canTransferOnClick(ref) { return !!this.boxId && (ref === 'box' || ref === 'inv'); }
+  canTransferOnClick(ref) {
+    if (this.recyclerOpen) return ['inv', 'recyclerInput', 'recyclerOutput'].includes(ref);
+    return !!this.boxId && (ref === 'box' || ref === 'inv');
+  }
 
   _enqueueTransfer(ref, idx, generation = this.transferGeneration, itemId = null, { animate = false } = {}) {
     if (generation !== this.transferGeneration || !this.canTransferOnClick(ref)) return;
@@ -1389,7 +1549,9 @@ export class UI {
           slots = this._container(job.ref);
           if (!slots?.[job.idx] || job.itemId && slots[job.idx].id !== job.itemId) continue;
         }
-        const toRef = job.ref === 'inv' ? 'box' : 'inv';
+        const toRef = job.ref === 'inv'
+          ? (this.recyclerOpen ? 'recyclerInput' : 'box')
+          : 'inv';
         this.api.transferSlot(job.ref, toRef, job.idx);
       }
     } finally {
@@ -1402,7 +1564,7 @@ export class UI {
     const key = `${ref}:${idx}`;
     if (this.activeTransferFills.has(key)) return Promise.resolve(false);
     return new Promise((resolve) => {
-      const grid = ref === 'box' ? this.$('box-grid') : this.$('inv-grid');
+      const grid = this.$(this._slotGridId(ref));
       let element = grid?.querySelector(`.slot[data-idx="${idx}"]`);
       if (!element || !element.querySelector('.icon')) { resolve(false); return; }
       const fill = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -1436,7 +1598,7 @@ export class UI {
           return;
         }
         const currentSlots = this._container(ref);
-        const currentGrid = ref === 'box' ? this.$('box-grid') : this.$('inv-grid');
+        const currentGrid = this.$(this._slotGridId(ref));
         const currentElement = currentGrid?.querySelector(`.slot[data-idx="${idx}"]`);
         if (!currentSlots?.[idx] || currentSlots[idx].id !== itemId
           || !currentElement || !currentElement.querySelector('.icon')) {
@@ -1462,17 +1624,18 @@ export class UI {
     this.invOverlay.querySelectorAll('.slot.queued').forEach(x => {
       x.classList.remove('queued'); x.removeAttribute('data-queue');
     });
-    const bySlot = {};
-    for (const j of this.queue) {
-      const k = j.ref + j.idx;
-      bySlot[k] = (bySlot[k] || 0) + 1;
+    const bySlot = new Map();
+    for (const job of this.queue) {
+      const key = `${job.ref}:${job.idx}`;
+      bySlot.set(key, (bySlot.get(key) || 0) + 1);
     }
-    for (const [k, n] of Object.entries(bySlot)) {
-      const ref = k.startsWith('box') ? 'box' : 'inv';
-      const idx = Number(k.slice(ref.length));
-      const grid = ref === 'box' ? this.$('box-grid') : this.$('inv-grid');
-      const el = grid && grid.querySelector(`.slot[data-idx="${idx}"]`);
-      if (el) { el.classList.add('queued'); el.setAttribute('data-queue', String(n)); }
+    for (const [key, count] of bySlot) {
+      const separator = key.lastIndexOf(':');
+      const ref = key.slice(0, separator);
+      const idx = Number(key.slice(separator + 1));
+      const grid = this.$(this._slotGridId(ref));
+      const element = grid?.querySelector(`.slot[data-idx="${idx}"]`);
+      if (element) { element.classList.add('queued'); element.setAttribute('data-queue', String(count)); }
     }
   }
 

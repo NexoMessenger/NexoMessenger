@@ -57,6 +57,22 @@ jobs:
         working-directory: Kust
         run: npm ci
 
+      - name: Verify Recycler recipes, transfers, and persistence
+        working-directory: Kust
+        run: npm run test:recycler
+
+      - name: Verify Recycler model and embedded textures
+        working-directory: Kust
+        run: npm run test:recycler-models
+
+      - name: Verify component catalog and icons
+        working-directory: Kust
+        run: npm run test:components
+
+      - name: Verify offline Recycler interactions and processing
+        working-directory: Kust
+        run: npm run test:recycler-browser
+
       - name: Verify bundled deployable models in Chromium
         working-directory: Kust
         run: npm run test:deployables
