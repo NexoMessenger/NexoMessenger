@@ -6,16 +6,18 @@ import {
   LOOT_BARREL_KINDS, LOOT_CONTAINER_INFO, LOOT_CRATE_KINDS, LOOT_CULL_DISTANCE,
 } from '../shared/loot.js';
 import { loadLootModel } from './loot-models.js';
+import { iconSrcFor } from './item-icons.js';
 
 const CULL_REFRESH_SECONDS = 0.28;
 const DROP_REFRESH_SECONDS = 0.08;
 const LOOT_MODEL_DISTANCE = 26;
 const MAX_GROUND_DROPS = 1024;
-const MODEL_HEIGHT = Object.freeze({
+const GROUND_DROP_ICON_SIZE = 0.42;
+export const LOOT_MODEL_HEIGHT = Object.freeze({
   barrel_blue: 1.16,
   barrel_red: 1.16,
   barrel_yellow: 1.16,
-  loot_crate: 0.82,
+  loot_crate: 1.2,
   toolbox: 0.7,
   military_crate: 0.86,
 });
@@ -28,7 +30,11 @@ const FALLBACK_COLOR = Object.freeze({
   military_crate: 0x4e6849,
 });
 const FALLBACK_BARREL_GEO = new THREE.CylinderGeometry(0.34, 0.39, 1, 10, 1);
-const FALLBACK_CRATE_GEO = new THREE.BoxGeometry(0.82, 0.72, 0.72);
+const FALLBACK_CRATE_GEOMETRIES = Object.freeze({
+  loot_crate: new THREE.BoxGeometry(0.66, 0.72, 0.69),
+  toolbox: new THREE.BoxGeometry(0.91, 0.72, 0.45),
+  military_crate: new THREE.BoxGeometry(1.65, 0.72, 1.06),
+});
 const HIDDEN_SCALE = new THREE.Vector3(0, 0, 0);
 
 function isValidRecord(record) {
@@ -63,25 +69,14 @@ export class LootRenderer {
     this.position = new THREE.Vector3();
     this.scale = new THREE.Vector3(1, 1, 1);
     this.up = new THREE.Vector3(0, 1, 0);
-    this.color = new THREE.Color();
-
-    const dropGeometry = new THREE.IcosahedronGeometry(0.15, 0);
-    const dropMaterial = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.62,
-      metalness: 0.18,
-      vertexColors: true,
-    });
-    this.dropMesh = new THREE.InstancedMesh(dropGeometry, dropMaterial, MAX_GROUND_DROPS);
-    this.dropMesh.name = 'pooled-ground-loot';
-    this.dropMesh.count = 0;
-    this.dropMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.dropMesh.frustumCulled = true;
-    this.dropMesh.castShadow = false;
-    this.dropMesh.receiveShadow = false;
-    this.dropMesh.userData.lootRecords = [];
-    this.dropMesh.userData.lootBatch = true;
-    this.group.add(this.dropMesh);
+    this.dropGeometry = new THREE.PlaneGeometry(GROUND_DROP_ICON_SIZE, GROUND_DROP_ICON_SIZE);
+    this.dropTextureLoader = new THREE.TextureLoader();
+    this.dropBatches = new Map();
+    this.cameraQuaternion = new THREE.Quaternion();
+    this.billboardQuaternion = new THREE.Quaternion();
+    this.spinQuaternion = new THREE.Quaternion();
+    this.iconNormal = new THREE.Vector3(0, 0, 1);
+    this.dropMatrix = new THREE.Matrix4();
   }
 
   setState(state = {}) {
@@ -147,6 +142,71 @@ export class LootRenderer {
   _recordsFor(kind) {
     if (LOOT_BARREL_KINDS.includes(kind)) return [...this.barrels.values()].filter(record => record.kind === kind);
     return [...this.crates.values()].filter(record => record.kind === kind);
+  }
+
+  _ensureDropBatch(itemId, requiredCapacity) {
+    let batch = this.dropBatches.get(itemId);
+    if (!batch) {
+      const material = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        alphaTest: 0.08,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      });
+      batch = { itemId, material, mesh: null, capacity: 0, texture: null, textureReady: false };
+      this.dropBatches.set(itemId, batch);
+      const acceptTexture = (texture) => {
+        if (this.dropBatches.get(itemId) !== batch) { texture.dispose(); return; }
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.generateMipmaps = true;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+        texture.anisotropy = 2;
+        texture.needsUpdate = true;
+        batch.texture = texture;
+        batch.material.map = texture;
+        batch.material.needsUpdate = true;
+        batch.textureReady = true;
+        this.lastDropAt = -Infinity;
+      };
+      const onError = (error) => {
+        if (batch.fallbackRequested) {
+          batch.textureFailed = true;
+          console.warn(`Ground-loot icon ${itemId} and its local fallback could not be loaded`, error);
+          return;
+        }
+        batch.fallbackRequested = true;
+        this.dropTextureLoader.load(iconSrcFor('__missing_item_icon__'), acceptTexture, undefined, onError);
+      };
+      this.dropTextureLoader.load(iconSrcFor(itemId), acceptTexture, undefined, onError);
+    }
+
+    let capacity = 8;
+    while (capacity < requiredCapacity && capacity < MAX_GROUND_DROPS) capacity *= 2;
+    capacity = Math.min(capacity, MAX_GROUND_DROPS);
+    if (!batch.mesh || capacity > batch.capacity) {
+      if (batch.mesh) {
+        this.group.remove(batch.mesh);
+        batch.mesh.instanceMatrix.dispose();
+      }
+      const mesh = new THREE.InstancedMesh(this.dropGeometry, batch.material, capacity);
+      mesh.name = `pooled-ground-loot-${itemId}`;
+      mesh.count = 0;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = true;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.userData.lootRecords = [];
+      mesh.userData.lootBatch = true;
+      mesh.userData.lootKind = 'ground_drop';
+      mesh.userData.lootItemId = itemId;
+      this.group.add(mesh);
+      batch.mesh = mesh;
+      batch.capacity = capacity;
+    }
+    return batch;
   }
 
   _disposeBatch(kind) {
@@ -246,7 +306,7 @@ export class LootRenderer {
 
   _buildFallbackBatch(kind, capacity) {
     const barrel = LOOT_BARREL_KINDS.includes(kind);
-    const geometry = barrel ? FALLBACK_BARREL_GEO : FALLBACK_CRATE_GEO;
+    const geometry = barrel ? FALLBACK_BARREL_GEO : FALLBACK_CRATE_GEOMETRIES[kind] || FALLBACK_CRATE_GEOMETRIES.loot_crate;
     const material = new THREE.MeshStandardMaterial({
       color: FALLBACK_COLOR[kind] || 0x777777,
       roughness: 0.82,
@@ -265,7 +325,7 @@ export class LootRenderer {
   }
 
   _setRecordMatrix(record, batch, nowSeconds) {
-    const baseScale = MODEL_HEIGHT[record.kind] / batch.height;
+    const baseScale = LOOT_MODEL_HEIGHT[record.kind] / batch.height;
     let yaw = Number(record.yaw) || 0;
     const elapsed = Number.isFinite(record.hitAt) ? nowSeconds - record.hitAt : Infinity;
     if (elapsed >= 0 && elapsed < 0.34) yaw += Math.sin(elapsed * 82) * 0.065 * (1 - elapsed / 0.34);
@@ -308,39 +368,55 @@ export class LootRenderer {
   }
 
   _refreshDrops(camera) {
-    const mesh = this.dropMesh;
-    const records = this._visibleDrops(camera);
+    const visible = this._visibleDrops(camera);
+    const byItem = new Map();
+    for (const drop of visible) {
+      if (!byItem.has(drop.itemId)) byItem.set(drop.itemId, []);
+      byItem.get(drop.itemId).push(drop);
+    }
+    for (const batch of this.dropBatches.values()) {
+      if (!batch.mesh) continue;
+      batch.mesh.count = 0;
+      batch.mesh.userData.lootRecords = [];
+    }
+
     const now = performance.now();
     const nowSeconds = now / 1000;
-    for (let index = 0; index < records.length; index++) {
-      const drop = records[index];
-      let x = drop.x, y = drop.y, z = drop.z;
-      let spin = (Number(drop.yaw) || 0);
-      if (drop.kick && Number.isFinite(drop.localFlightAt)) {
-        const age = Math.max(0, (now - drop.localFlightAt) / 1000);
-        const flight = Math.min(0.6, age);
-        const [vx = 0, vy = 0, vz = 0] = drop.kick;
-        const from = Array.isArray(drop.from) ? drop.from : [drop.x, drop.y + 0.62, drop.z];
-        x = from[0] + vx * flight;
-        z = from[2] + vz * flight;
-        y = from[1] + vy * flight - 4.9 * flight * flight;
-        if (age >= 0.6) { drop.kick = null; drop.localFlightAt = null; x = drop.x; y = drop.y; z = drop.z; }
-        spin += age * 5.5;
+    camera.getWorldQuaternion(this.cameraQuaternion);
+    for (const [itemId, records] of byItem) {
+      const batch = this._ensureDropBatch(itemId, records.length);
+      const mesh = batch.mesh;
+      if (!batch.textureReady) continue;
+      mesh.userData.lootRecords = records;
+      for (let index = 0; index < records.length; index++) {
+        const drop = records[index];
+        let x = drop.x, y = drop.y, z = drop.z;
+        let spin = Number(drop.yaw) || 0;
+        if (drop.kick && Number.isFinite(drop.localFlightAt)) {
+          const age = Math.max(0, (now - drop.localFlightAt) / 1000);
+          const flight = Math.min(0.6, age);
+          const [vx = 0, vy = 0, vz = 0] = drop.kick;
+          const from = Array.isArray(drop.from) ? drop.from : [drop.x, drop.y + 0.62, drop.z];
+          x = from[0] + vx * flight;
+          z = from[2] + vz * flight;
+          y = from[1] + vy * flight - 4.9 * flight * flight;
+          if (age >= 0.6) { drop.kick = null; drop.localFlightAt = null; x = drop.x; y = drop.y; z = drop.z; }
+          spin += age * 0.45;
+        }
+        const countScale = 1 + Math.min(0.3, Math.log2(Math.max(1, drop.count)) * 0.055);
+        this.position.set(x, y + (drop.kick ? 0 : 0.25 + Math.sin(nowSeconds * 2.6 + index) * 0.025), z);
+        this.billboardQuaternion.copy(this.cameraQuaternion);
+        this.spinQuaternion.setFromAxisAngle(this.iconNormal, spin + Math.sin(nowSeconds * 1.6 + index) * 0.035);
+        this.billboardQuaternion.multiply(this.spinQuaternion);
+        this.scale.setScalar(countScale);
+        this.scale.multiplyScalar(GROUND_DROP_ICON_SIZE);
+        this.dropMatrix.compose(this.position, this.billboardQuaternion, this.scale);
+        mesh.setMatrixAt(index, this.dropMatrix);
       }
-      const countScale = 1 + Math.min(0.3, Math.log2(Math.max(1, drop.count)) * 0.055);
-      this.position.set(x, y + (drop.kick ? 0 : Math.sin(nowSeconds * 2.6 + index) * 0.025), z);
-      this.quaternion.setFromEuler(new THREE.Euler(0, spin, Math.sin(nowSeconds * 1.6 + index) * 0.08));
-      this.scale.setScalar(countScale);
-      this.matrix.compose(this.position, this.quaternion, this.scale);
-      mesh.setMatrixAt(index, this.matrix);
-      this.color.set(ITEMS[drop.itemId]?.color || '#9da4a1');
-      mesh.setColorAt(index, this.color);
+      mesh.count = records.length;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
     }
-    mesh.userData.lootRecords = records;
-    mesh.count = records.length;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.computeBoundingSphere();
   }
 
   _refreshAt(nowSeconds, camera = null) {
@@ -403,8 +479,16 @@ export class LootRenderer {
 
   dispose() {
     this.group.parent?.remove(this.group);
-    this.dropMesh.geometry.dispose();
-    this.dropMesh.material.dispose();
+    this.dropGeometry.dispose();
+    for (const batch of this.dropBatches.values()) {
+      if (batch.mesh) {
+        this.group.remove(batch.mesh);
+        batch.mesh.instanceMatrix.dispose();
+      }
+      batch.texture?.dispose();
+      batch.material.dispose();
+    }
+    this.dropBatches.clear();
     for (const geometry of this.fallbackGeometries) geometry.dispose();
     for (const material of this.fallbackMaterials) material.dispose();
     for (const batch of this.batches.values()) {

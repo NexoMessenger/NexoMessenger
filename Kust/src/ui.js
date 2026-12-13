@@ -86,6 +86,7 @@ export class UI {
     this.processing = false;
     this.transferGeneration = 0;
     this.activeTransferFills = new Map();
+    this.boundSlotGrids = new WeakSet();
     this.buildHint = '';
     this.buildItem = null;
     this.buildPlanMode = false;
@@ -1148,8 +1149,11 @@ export class UI {
 
   // ---------- события слотов: клик, свайп-перенос по очереди + перетаскивание ----------
   _bindSlotEvents(grid) {
-    grid.querySelectorAll('.slot').forEach(el => {
-      el.addEventListener('pointerdown', (e) => this._slotDown(e, el));
+    if (!grid || this.boundSlotGrids.has(grid)) return;
+    this.boundSlotGrids.add(grid);
+    grid.addEventListener('pointerdown', (event) => {
+      const element = event.target?.closest?.('.slot');
+      if (element && grid.contains(element)) this._slotDown(event, element);
     });
   }
 

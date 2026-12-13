@@ -457,7 +457,7 @@ async function offlineSuite() {
       && inventoryLayout.quickbarSlots === 6 && inventoryLayout.beltSlots === 6
       && inventoryLayout.wearSlots === 7 && inventoryLayout.quickCraftItems === 6,
       'видны 24 слота MAIN, 7 визуальных слотов WEAR, 6 слотов BELT и рецепты');
-    check(inventoryLayout.iconImagesLoaded, 'предметы загружают локальные SVG-иконки');
+    check(inventoryLayout.iconImagesLoaded, 'предметы загружают локальные иконки');
     check(inventoryLayout.craftToggle === 'СОЗДАНИЕ' && inventoryLayout.craftToggleTitle === 'Открыть список рецептов'
       && inventoryLayout.inventoryHeading === 'ИНВЕНТАРЬ' && inventoryLayout.quickCraftHeading === 'БЫСТРОЕ СОЗДАНИЕ',
       'заголовки инвентаря/быстрого создания и MAIN/BELT-разделение отображаются корректно');
