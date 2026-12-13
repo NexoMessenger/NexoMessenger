@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { launch } from './helpers/browser.mjs';
 import { LOOT_DRACO_DECODER_URL, LOOT_MODEL_FILES, LOOT_MODEL_URLS } from '../src/loot-models.js';
+import { LOOT_MODEL_HEIGHT } from '../src/loot-renderer.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
@@ -35,15 +36,25 @@ test('loot prop GLBs are registered, self-contained and compatible with the loca
     toolbox: 'toolbox.glb',
   });
   assert.equal(LOOT_DRACO_DECODER_URL, './models/draco/');
+  assert.equal(LOOT_MODEL_HEIGHT.loot_crate, 1.2,
+    'the wooden strapped loot crate is intentionally enlarged to a noticeable 1.2 m height');
 
+  let totalBytes = 0;
   for (const [id, file] of Object.entries(LOOT_MODEL_FILES)) {
     const page = new URL('https://example.test/NexoMessenger/kust/');
     assert.equal(new URL(LOOT_MODEL_URLS[id], page).pathname, `/NexoMessenger/kust/models/loot/${file}`,
       `${id} resolves under the GitHub Pages subpath`);
     const glb = readGlbJson(file);
+    const byteLength = readFileSync(new URL(`../public/models/loot/${file}`, import.meta.url)).length;
+    totalBytes += byteLength;
+    assert.ok(byteLength < 400 * 1024, `${id} stays under the 400 KB download budget`);
     assert.equal(glb.asset?.version, '2.0');
     assert.ok(glb.meshes?.length > 0, `${id} has renderable geometry`);
     assert.ok(glb.materials?.length > 0, `${id} has a material`);
+    const positions = glb.meshes.flatMap(mesh => mesh.primitives || [])
+      .map(primitive => glb.accessors?.[primitive.attributes?.POSITION]?.count || 0);
+    assert.ok(positions.length > 0 && positions.every(count => count > 0 && count <= 40_000),
+      `${id} stays below 40,000 decoded vertices per primitive (${positions.join(', ')})`);
     assert.ok(glb.images?.length > 0, `${id} contains embedded textures`);
     assert.ok(glb.images.every(image => image.bufferView !== undefined || image.uri?.startsWith('data:')),
       `${id} does not make external texture requests`);
@@ -52,6 +63,7 @@ test('loot prop GLBs are registered, self-contained and compatible with the loca
     assert.ok(glb.meshes.flatMap(mesh => mesh.primitives || []).some(primitive =>
       Number.isInteger(primitive.attributes?.POSITION)), `${id} includes vertex positions`);
   }
+  assert.ok(totalBytes < 2 * 1024 * 1024, `all six roadside props stay under 2 MB (${totalBytes} bytes)`);
 });
 
 test('GLTFLoader decodes all loot props and their textures in a browser', { timeout: 90000 }, async () => {
