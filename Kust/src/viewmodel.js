@@ -2,7 +2,9 @@
 // руки в рукавах + инструмент/оружие + анимация замаха.
 
 import * as THREE from 'three';
-import { COMPONENT_IDS } from '../shared/items.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { COMPONENT_IDS, ITEMS } from '../shared/items.js';
 
 function makeGrainTexture() {
   if (typeof document === 'undefined') return null;
@@ -171,6 +173,9 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 function armTo(to, from = [0.5, -0.62, 0.42], sleeve = MAT.sleeve) {
   const g = new THREE.Group();
   g.userData.handArm = true;
+  g.userData.armFrom = from.slice();
+  g.userData.armTo = to.slice();
+  g.userData.armSleeve = sleeve;
   const a = V(...from), b = V(...to);
   const dir = b.clone().sub(a);
   const len = dir.length();
@@ -438,6 +443,35 @@ function bulletModel() {
   }
   g.add(armTo([0, -0.08, 0.02], [0.5, -0.6, 0.45]));
   return g;
+}
+
+function pistolModel() {
+  const g = new THREE.Group();
+  const slide = addBox(g, MAT.gun, [.12, .105, .29], [0, .04, -.08]);
+  slide.rotation.x = -.015;
+  addBox(g, MAT.gunDark, [.075, .16, .12], [0, -.085, .045], [.12, 0, 0]);
+  addBox(g, MAT.gunDark, [.08, .12, .08], [0, -.19, .09], [.16, 0, 0]);
+  const barrel = addCylinder(g, MAT.steelDark, .026, .026, .22, [0, .035, -.31], 9, [Math.PI / 2, 0, 0]);
+  const muzzle = addCylinder(g, MAT.steel, .031, .031, .025, [0, .035, -.425], 9, [Math.PI / 2, 0, 0]);
+  addBox(g, MAT.gunDark, [.07, .015, .12], [0, .102, -.075]);
+  addBox(g, MAT.gunDark, [.06, .045, .025], [0, .095, -.03]);
+  const trigger = new THREE.Mesh(new THREE.TorusGeometry(.035, .008, 5, 10), MAT.gunDark);
+  trigger.position.set(0, -.01, .04); trigger.rotation.x = Math.PI / 2; g.add(trigger);
+  g.add(armTo([.025, -.13, .08], [.5, -.62, .42], MAT.sleeve));
+  g.add(armTo([-.07, -.14, -.1], [-.5, -.64, .42], MAT.sleeveDark));
+  g.position.set(.01, -.02, -.08);
+  return g;
+}
+
+function bandageModel() {
+  const g = new THREE.Group();
+  const roll = new THREE.Mesh(new THREE.CylinderGeometry(.075, .075, .17, 10), MAT.sleeve);
+  roll.rotation.z = Math.PI / 2; roll.position.set(0, .02, -.02); g.add(roll);
+  const wrap = new THREE.Mesh(new THREE.BoxGeometry(.19, .115, .08), new THREE.MeshStandardMaterial({ color: 0xe7e0ce, roughness: .96 }));
+  wrap.position.set(0, .015, -.02); g.add(wrap);
+  addBox(g, MAT.berry, [.045, .012, .013], [0, .078, .027]);
+  addBox(g, MAT.berry, [.013, .012, .045], [0, .078, .027]);
+  return addHeldArm(g, [0, -.1, .02]);
 }
 
 function rockToolModel() {
@@ -1018,6 +1052,83 @@ function componentItemModel(id = 'scrap') {
   return addHeldArm(g, [0, -.12, .02]);
 }
 
+const WEAPON_ASSETS = Object.freeze({
+  lr300: { file: 'lr300.glb', axis: 'x', length: 1.04, yaw: 0.56, position: [0.015, -0.10, -0.23], screen: true },
+  ak47: { file: 'ak47.glb', axis: 'x', length: 1.08, yaw: 0.59, position: [0.01, -0.10, -0.23] },
+  thompson: { file: 'thompson.glb', axis: 'x', length: 1.02, yaw: 0.55, position: [0.015, -0.10, -0.22] },
+  double_barrel: { file: 'double-barrel.glb', axis: 'x', length: 0.98, yaw: 0.55, position: [0.015, -0.10, -0.22] },
+  bow: { file: 'hunting-bow.glb', axis: 'y', length: 0.94, yaw: 0.08, position: [-0.10, -0.03, -0.25], screen: false },
+});
+const MODEL_BASE_URL = import.meta.env?.BASE_URL || './';
+const weaponLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const weaponAssetPromises = new Map();
+
+function loadWeaponAsset(id) {
+  if (!weaponAssetPromises.has(id)) {
+    const url = `${MODEL_BASE_URL}models/${WEAPON_ASSETS[id].file}`;
+    weaponAssetPromises.set(id, new Promise((resolve, reject) => {
+      weaponLoader.load(url, (gltf) => resolve(gltf.scene), undefined, reject);
+    }));
+  }
+  return weaponAssetPromises.get(id);
+}
+
+function fallbackWeapon(id) {
+  const fallback = new THREE.Group();
+  if (id === 'bow') {
+    const stave = new THREE.Mesh(new THREE.TorusGeometry(.30, .027, 7, 28, Math.PI), MAT.wood);
+    stave.position.z = -.06; fallback.add(stave);
+    addBox(fallback, MAT.rope, [.012, .55, .012], [0, 0, .02]);
+  } else {
+    addBox(fallback, MAT.gunDark, [.10, .12, .52], [0, 0, 0]);
+    addBox(fallback, MAT.gun, [.055, .055, .48], [0, .06, -.20]);
+    addBox(fallback, MAT.woodDark, [.09, .18, .13], [0, -.13, .1]);
+  }
+  return fallback;
+}
+
+function weaponAssetViewModel(id) {
+  const model = new THREE.Group();
+  const anchor = new THREE.Group();
+  anchor.name = 'weaponAssetAnchor';
+  anchor.add(fallbackWeapon(id));
+  model.add(anchor);
+  model.userData.weaponAssetId = id;
+  model.userData.weaponAssetAnchor = anchor;
+  if (id === 'bow') {
+    model.add(armTo([-.10, -.06, -.02], [-.55, -.60, .42], MAT.sleeveDark));
+    model.add(armTo([.10, -.06, .02], [.52, -.58, .42], MAT.sleeve));
+  } else {
+    model.add(armTo([.10, -.12, .05], [.52, -.62, .42], MAT.sleeve));
+    model.add(armTo([-.11, -.12, -.22], [-.5, -.62, .42], MAT.sleeveDark));
+  }
+  return model;
+}
+
+function createUniversalHandRig(model) {
+  const arms = [];
+  model.traverse((object) => {
+    if (!object.userData.handArm || !object.parent) return;
+    arms.push({
+      from: object.userData.armFrom || [.5, -.62, .42],
+      to: object.userData.armTo || [0, -.08, .02],
+      sleeve: object.userData.armSleeve || MAT.sleeve,
+      parent: object.parent,
+      object,
+    });
+  });
+  if (!arms.length) return model;
+  const rig = new THREE.Group();
+  rig.name = 'universal-hand-rig';
+  rig.userData.universalHandRig = true;
+  for (const arm of arms) {
+    arm.parent.remove(arm.object);
+    rig.add(armTo(arm.to, arm.from, arm.sleeve));
+  }
+  model.add(rig);
+  return model;
+}
+
 const MODELS = {
   wood: woodResourceModel,
   stone: stoneResourceModel,
@@ -1027,8 +1138,17 @@ const MODELS = {
   hatchet,
   pickaxe,
   spear,
-  bow: bowModel,
+  bow: () => weaponAssetViewModel('bow'),
   arrow: arrowModel,
+  pistol: pistolModel,
+  lr300: () => weaponAssetViewModel('lr300'),
+  ak47: () => weaponAssetViewModel('ak47'),
+  thompson: () => weaponAssetViewModel('thompson'),
+  double_barrel: () => weaponAssetViewModel('double_barrel'),
+  ammo_9mm: bulletModel,
+  ammo_556: bulletModel,
+  shotgun_shell: bulletModel,
+  bandage: bandageModel,
   sledge: sledgeModel,
   build_plan: buildPlanModel,
   metal_fragments: metalFragmentsModel,
@@ -1077,7 +1197,91 @@ export const ITEM_MODEL_IDS = Object.freeze(Object.keys(MODELS));
 export function createItemModel(id) {
   const model = (MODELS[id] || fist)(id);
   model.userData.itemId = id || null;
-  return model;
+  return createUniversalHandRig(model);
+}
+
+function createAmmoScreen() {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 128;
+  const context = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  const housing = new THREE.Mesh(
+    new THREE.BoxGeometry(.155, .086, .018),
+    new THREE.MeshStandardMaterial({ color: 0x10191a, metalness: .72, roughness: .38 }),
+  );
+  housing.position.z = -.002;
+  const face = new THREE.Mesh(
+    new THREE.PlaneGeometry(.132, .061),
+    new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide, toneMapped: false }),
+  );
+  face.position.z = .009;
+  const group = new THREE.Group();
+  group.name = 'lr300-ammo-led';
+  group.add(housing, face);
+  const screen = {
+    group,
+    update(state) {
+      const loaded = Number.isInteger(state?.loaded) ? state.loaded : 0;
+      const reserve = Number.isInteger(state?.reserve) ? state.reserve : 0;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = '#04110b'; context.fillRect(0, 0, canvas.width, canvas.height);
+      context.strokeStyle = '#43ff9a'; context.lineWidth = 5; context.strokeRect(5, 5, 246, 118);
+      context.fillStyle = '#70ffb4'; context.font = 'bold 18px monospace';
+      context.textAlign = 'left'; context.fillText('LR-300  5.56', 16, 28);
+      context.textAlign = 'center'; context.font = 'bold 68px monospace';
+      context.shadowColor = '#2aff8d'; context.shadowBlur = 12;
+      context.fillText(String(loaded).padStart(2, '0'), 100, 99);
+      context.shadowBlur = 0;
+      context.textAlign = 'right'; context.font = 'bold 20px monospace';
+      context.fillText(`R ${reserve}`, 238, 98);
+      texture.needsUpdate = true;
+    },
+    dispose() {
+      texture.dispose();
+      housing.geometry.dispose(); housing.material.dispose();
+      face.geometry.dispose(); face.material.dispose();
+    },
+  };
+  screen.update(null);
+  return screen;
+}
+
+function createBowDrawRig(anchor) {
+  const start = new THREE.Vector3(0, .40, .105);
+  const middle = new THREE.Vector3(0, 0, .105);
+  const end = new THREE.Vector3(0, -.40, .105);
+  const geometry = new THREE.BufferGeometry().setFromPoints([start, middle, end]);
+  const material = new THREE.LineBasicMaterial({ color: 0xe4d7bd, transparent: true, opacity: .92 });
+  const string = new THREE.Line(geometry, material);
+  anchor.add(string);
+
+  const arrow = new THREE.Group();
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.007, .007, .42, 6), MAT.wood);
+  shaft.rotation.x = -Math.PI / 2;
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(.018, .075, 5), MAT.steelDark);
+  tip.rotation.x = -Math.PI / 2; tip.position.z = -.235;
+  arrow.add(shaft, tip);
+  arrow.position.set(0, .015, -.025);
+  anchor.add(arrow);
+  return {
+    geometry, material, string, arrow,
+    setProgress(progress) {
+      const pull = Math.max(0, Math.min(1, progress));
+      const positions = geometry.attributes.position;
+      positions.setXYZ(1, 0, 0, .105 + pull * .23);
+      positions.needsUpdate = true;
+      geometry.computeBoundingSphere();
+      arrow.position.z = -.025 + pull * .18;
+      arrow.visible = pull > .03;
+    },
+    dispose() {
+      geometry.dispose(); material.dispose();
+      arrow.traverse(object => { if (object.isMesh) object.geometry.dispose(); });
+    },
+  };
 }
 
 export class ViewModel {
@@ -1088,24 +1292,90 @@ export class ViewModel {
     camera.add(this.group);
     this.holder = new THREE.Group();
     this.group.add(this.holder);
-    this.swingT = 1; // >=1 — не качается
     this.curId = undefined;
+    this.heldToken = 0;
+    this.activeModel = null;
     this.appearance = 'survivor';
+    this.weaponState = null;
+    this.ammoScreen = null;
+    this.bowRig = null;
+    this.drawProgress = 0;
+    this.adsTarget = 0;
+    this.adsBlend = 0;
+    this.action = { type: 'idle', elapsed: 1, duration: 0 };
     this.setHeld(null);
   }
 
   setHeld(id) {
     if (id === this.curId) return;
-    this.curId = id;
+    this.heldToken++;
+    this.curId = id || null;
+    this.ammoScreen?.dispose(); this.ammoScreen = null;
+    this.bowRig?.dispose(); this.bowRig = null;
+    this.drawProgress = 0;
+    this.action = { type: 'idle', elapsed: 1, duration: 0 };
     this.holder.clear();
-    const model = createItemModel(id);
-    if (id === 'rock') {
+    const model = createItemModel(this.curId);
+    this.activeModel = model;
+    if (this.curId === 'rock') {
       // Компенсируем смещение правой руки: крупный камень остаётся по центру экрана.
       model.position.add(new THREE.Vector3(-0.25, 0.16, 0));
       model.scale.multiplyScalar(1.08);
     }
     this.holder.add(model);
     this._applyArmAppearance();
+
+    const assetId = model.userData.weaponAssetId;
+    if (assetId && WEAPON_ASSETS[assetId] && typeof window !== 'undefined' && typeof document !== 'undefined') {
+      const token = this.heldToken;
+      loadWeaponAsset(assetId).then((scene) => {
+        if (token !== this.heldToken || assetId !== this.curId) return;
+        const anchor = model.userData.weaponAssetAnchor;
+        if (!anchor) return;
+        anchor.clear();
+        const prepared = this._prepareWeaponAsset(assetId, scene);
+        anchor.add(prepared);
+        if (WEAPON_ASSETS[assetId].screen) {
+          this.ammoScreen = createAmmoScreen();
+          if (this.ammoScreen) {
+            this.ammoScreen.group.position.set(.02, .105, .065);
+            anchor.add(this.ammoScreen.group);
+            this._updateAmmoScreen();
+          }
+        }
+        if (assetId === 'bow') {
+          this.bowRig = createBowDrawRig(anchor);
+          this.bowRig.setProgress(this.drawProgress);
+        }
+      }).catch((error) => {
+        console.warn(`[Kust] failed to load weapon model ${assetId}`, error);
+      });
+    }
+  }
+
+  _prepareWeaponAsset(id, source) {
+    const config = WEAPON_ASSETS[id];
+    const visual = source.clone(true);
+    visual.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(visual);
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    if (!bounds.isEmpty()) visual.position.sub(center);
+    visual.traverse((object) => {
+      if (!object.isMesh) return;
+      object.castShadow = false;
+      object.receiveShadow = false;
+      object.frustumCulled = true;
+    });
+    const longAxis = config.axis === 'y' ? size.y : size.x;
+    const scale = config.length / Math.max(.01, longAxis);
+    visual.scale.setScalar(scale);
+    const mount = new THREE.Group();
+    mount.name = `${id}-viewmodel`;
+    mount.rotation.y = config.yaw;
+    mount.position.set(...config.position);
+    mount.add(visual);
+    return mount;
   }
 
   setAppearance(appearance = 'survivor') {
@@ -1125,27 +1395,63 @@ export class ViewModel {
     });
   }
 
-  swing() { this.swingT = 0; }
+  setWeaponState(state) {
+    const previous = this.weaponState;
+    const next = state && state.weaponId ? { ...state } : null;
+    const startedReload = next?.reloading && (
+      previous?.weaponId !== next.weaponId || !previous?.reloading
+    );
+    this.weaponState = next;
+    if (startedReload && next.weaponId === this.curId) this.reload(next.reloadMs);
+    this._updateAmmoScreen();
+  }
+
+  _updateAmmoScreen() {
+    if (this.ammoScreen && this.weaponState?.weaponId === 'lr300') this.ammoScreen.update(this.weaponState);
+  }
+
+  setADS(active) { this.adsTarget = active ? 1 : 0; }
+  setDrawProgress(progress) {
+    this.drawProgress = Math.max(0, Math.min(1, Number(progress) || 0));
+    this.bowRig?.setProgress(this.drawProgress);
+  }
+  swing() { this.action = { type: 'swing', elapsed: 0, duration: .34 }; }
+  shoot() { this.action = { type: 'recoil', elapsed: 0, duration: .24 }; }
+  reload(duration = null) {
+    const weaponDuration = Number(ITEMS[this.curId]?.weapon?.reloadMs) || 1600;
+    this.action = { type: 'reload', elapsed: 0, duration: Math.max(.5, (Number(duration) || weaponDuration) / 1000) };
+  }
 
   update(dt, time) {
-    if (this.swingT < 1) {
-      this.swingT = Math.min(1, this.swingT + dt / 0.26);
-      const t = this.swingT;
-      // резкий замах вперёд-вниз и возврат
-      const k = Math.sin(Math.min(1, t * 1.35) * Math.PI);
-      this.holder.rotation.x = -k * 1.15;
-      this.holder.position.z = k * 0.1;
-      this.holder.position.y = -k * 0.12;
-    } else {
-      this.holder.rotation.x = 0;
-      this.holder.position.set(0, 0, 0);
+    this.adsBlend += (this.adsTarget - this.adsBlend) * Math.min(1, dt * 12);
+    const bob = Math.sin(time * 1.6) * .006 * (1 - this.adsBlend * .78);
+    this.group.position.x = .18 - this.adsBlend * .10;
+    this.group.position.y = -.27 + bob - this.adsBlend * .025;
+    this.group.rotation.z = Math.sin(time * .9) * .012 * (1 - this.adsBlend * .8);
+
+    let x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0;
+    const action = this.action;
+    if (action.elapsed < action.duration) {
+      action.elapsed = Math.min(action.duration, action.elapsed + dt);
+      const progress = Math.min(1, action.elapsed / action.duration);
+      if (action.type === 'swing') {
+        const k = Math.sin(Math.min(1, progress * 1.35) * Math.PI);
+        rx = -k * 1.15; y = -k * .12; z = k * .1;
+      } else if (action.type === 'recoil') {
+        const k = (1 - progress) ** 2;
+        rx = .17 * k; y = .025 * k; z = .12 * k;
+      } else if (action.type === 'reload') {
+        const k = Math.sin(progress * Math.PI);
+        rx = .35 * k; ry = -.06 * k; rz = -.17 * k; y = -.13 * k; z = .05 * k;
+      }
+    } else if (action.type !== 'idle') {
+      this.action = { type: 'idle', elapsed: 1, duration: 0 };
     }
-    // лёгкое покачивание при ходьбе/простое
-    this.group.position.y = -0.27 + Math.sin(time * 1.6) * 0.006;
-    this.group.rotation.z = Math.sin(time * 0.9) * 0.012;
+    this.holder.rotation.set(rx, ry, rz);
+    this.holder.position.set(x, y, z);
+
     if (this.curId === 'torch') {
-      const model = this.holder.children[0];
-      const { torchLight, flameOuter, flameInner, flameLick } = model?.userData || {};
+      const { torchLight, flameOuter, flameInner, flameLick } = this.activeModel?.userData || {};
       const flicker = .88 + .08 * Math.sin(time * 17.3) + .045 * Math.sin(time * 31.7);
       if (torchLight) torchLight.intensity = 13 * flicker;
       if (flameOuter) {

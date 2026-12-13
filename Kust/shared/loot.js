@@ -278,7 +278,7 @@ export function generateCrateLoot(kind, seed = SEED, id = '', cycle = 0) {
     loot_crate: [
       ['scrap', 5, 25, 4], ['wood', 10, 60, 3], ['stone', 10, 45, 2],
       ['metal_fragments', 3, 18, 3], ['gears', 1, 3, 2], ['rope', 1, 4, 1],
-      ['tarp', 1, 3, 1], ['sewing_kit', 1, 2, 1],
+      ['tarp', 1, 3, 1], ['sewing_kit', 1, 2, 1], ['bandage', 1, 2, 1],
     ],
     toolbox: [
       ['hatchet', 1, 1, 2], ['pickaxe', 1, 1, 2], ['metal_blade', 1, 3, 3],
@@ -287,6 +287,9 @@ export function generateCrateLoot(kind, seed = SEED, id = '', cycle = 0) {
     ],
     military_crate: [
       ['rifle_body', 1, 1, 2], ['semi_body', 1, 1, 2], ['smg_body', 1, 1, 2],
+      ['lr300', 1, 1, 1], ['ak47', 1, 1, 1], ['thompson', 1, 1, 2],
+      ['double_barrel', 1, 1, 2], ['pistol', 1, 1, 1],
+      ['ammo_9mm', 8, 30, 2], ['ammo_556', 8, 30, 2], ['shotgun_shell', 4, 12, 2],
       ['hq_metal', 2, 8, 3], ['explosives', 1, 3, 2], ['bullet', 12, 48, 3],
       ['metal_spring', 1, 3, 1], ['tech_trash', 1, 3, 1],
     ],

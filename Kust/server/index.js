@@ -139,6 +139,7 @@ wss.on('connection', (ws) => {
         game.sendTo(pid, {
           t: 'welcome', pid, seed: game.seed, name: p.name, inv: p.inv, pos: p.pos, rot: p.rot, equipment: p.equipment || null,
           hp: Math.round(p.hp), food: Math.round(p.food), sleep: !!p.sleeping,
+          weaponState: game.weaponState(p),
           dead: !!p.dead, downed: !!p.downed, downedUntil: p.downedUntil || 0,
           nodes, builds: game.builds, boxes: [...game.boxes.keys()], loot: game.lootSnapshot(),
           recycler: game.publicRecycler(), players,

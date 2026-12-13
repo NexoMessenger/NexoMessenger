@@ -28,6 +28,22 @@
         <div id="players-pill" class="hidden">1 в сети</div>
       </div>
       <div id="crosshair"><span></span></div>
+      <div id="weapon-ammo" class="weapon-ammo hidden" aria-live="polite">
+        <span id="weapon-ammo-name">ОРУЖИЕ</span>
+        <strong id="weapon-ammo-loaded">—</strong>
+        <span id="weapon-ammo-reserve">—</span>
+        <div class="reload-meter"><span id="reload-meter-fill"></span></div>
+      </div>
+      <div id="combat-controls" class="combat-controls hidden" aria-label="Управление оружием">
+        <button id="btn-ads" class="combat-btn" type="button" aria-label="Прицелиться" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 1v5M12 18v5M1 12h5m12 0h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>ADS</span>
+        </button>
+        <button id="btn-reload" class="combat-btn reload-btn" type="button" aria-label="Перезарядить">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.7-3L4 10m0-5v5h5M4 13a8 8 0 0 0 14.7 3L20 14m0 5v-5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="reload-button-label">RELOAD</span>
+        </button>
+      </div>
       <div id="downed-hud" class="hidden"><strong>Вы ранены</strong><span id="downed-timer">Ползите к напарнику · 30</span></div>
       <div id="hint" class="hidden"></div>
       <div id="loot-healthbar" class="loot-healthbar hidden" aria-live="polite">

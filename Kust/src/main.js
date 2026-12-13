@@ -11,6 +11,7 @@ import { UI } from './ui.js';
 import { LocalDriver, NetDriver } from './drivers.js';
 import { Sounds } from './sounds.js';
 import { ViewModel } from './viewmodel.js';
+import { MobileCombatHUD } from './combat-hud.js';
 import { COMPONENT_IDS, ITEMS } from '../shared/items.js';
 import { addItem, countItem } from '../shared/inventory.js';
 import { deployableKindFor, deployableLabel } from '../shared/deployables.js';
@@ -58,7 +59,8 @@ renderer.toneMappingExposure = 1.05;
 renderer.localClippingEnabled = true;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(74, 1, 0.1, ISLAND_RADIUS * 2.6);
+const CAMERA_FOV = 74;
+const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.1, ISLAND_RADIUS * 2.6);
 scene.add(camera); // камера в сцене — чтобы в ней рендерились «руки»/инструмент
 
 const sounds = new Sounds();
@@ -316,6 +318,10 @@ const state = {
   playing: false,
   inv: [],
   equipment: null,
+  weaponState: null,
+  ads: false,
+  bowDrawStartedAt: 0,
+  bowDrawing: false,
   boxId: null,
   boxKind: 'large_box',
   recycler: null,
@@ -342,6 +348,11 @@ const state = {
   attackLast: 0,
   eatLast: 0,
 };
+
+const combatHud = new MobileCombatHUD({
+  onReload: () => { if (state.driver) state.driver.send({ t: 'reload' }); },
+  onADS: (active) => { state.ads = active; vm.setADS(active); },
+});
 
 let world = null;
 
@@ -452,6 +463,7 @@ const ui = new UI({
     state.driver.send({ t: 'select', slot: i });
     ui.setSel(i);
     vm.setHeld(s ? s.id : null);
+    refreshWeaponState();
     if (s?.id === 'build_plan') {
       buildsys?.beginPlan();
       ui.openBuildWheel();
@@ -742,6 +754,9 @@ function attachDriver(drv) {
 }
 
 function leaveToMenu() {
+  if ((state.bowDrawing || state.actionMode === 'bow-draw') && state.driver) {
+    try { state.driver.send({ t: 'bowDrawCancel' }); } catch {}
+  }
   if (state.driver) { try { state.driver.close(); } catch {} }
   state.driver = null;
   state.playing = false;
@@ -755,6 +770,25 @@ function leaveToMenu() {
   state.lastDownedAim = null;
   state.actionMode = null;
   state.sleeping = false;
+  state.actionHeldPrev = false;
+  state.actionDownAt = 0;
+  controls.actionHeld = false;
+  controls.actionCanceled = false;
+  controls.keys.clear();
+  controls.move.x = 0;
+  controls.move.y = 0;
+  controls.sprint = false;
+  controls.joystickSprint = false;
+  state.bowDrawing = false;
+  state.bowDrawStartedAt = 0;
+  state.weaponState = null;
+  state.ads = false;
+  camera.fov = CAMERA_FOV;
+  camera.updateProjectionMatrix();
+  combatHud.setWeaponState(null);
+  combatHud.setADS(false);
+  vm.setWeaponState(null);
+  vm.setDrawProgress(0);
   ui.hideSleep();
   ui.hideDowned();
   ui.boxId = null;
@@ -769,6 +803,32 @@ function leaveToMenu() {
 
 // ---------- сообщения от «сервера» (или локальной логики) ----------
 let prevTotals = { wood: 0, stone: 0 };
+
+function applyWeaponState(next) {
+  state.weaponState = next?.weaponId ? { ...next } : { weaponId: null };
+  combatHud.setWeaponState(state.weaponState);
+  vm.setWeaponState(state.weaponState);
+}
+
+function refreshWeaponState(authoritative = null) {
+  if (authoritative && ('weaponId' in authoritative)) {
+    applyWeaponState(authoritative);
+    return;
+  }
+  const slot = state.inv[ui.selSlot];
+  const weapon = slot && ITEMS[slot.id]?.weapon;
+  if (!weapon?.ammo) { applyWeaponState(null); return; }
+  const previous = state.weaponState?.weaponId === slot.id ? state.weaponState : null;
+  applyWeaponState({
+    weaponId: slot.id,
+    ammoId: weapon.ammo,
+    loaded: weapon.magSize ? Math.max(0, Number(slot.loaded) || 0) : null,
+    capacity: weapon.magSize || null,
+    reserve: countItem(state.inv, weapon.ammo),
+    reloading: !!previous?.reloading,
+    reloadMs: previous?.reloadMs || weapon.reloadMs || 0,
+  });
+}
 
 function route(msg) {
   if (!msg || !msg.t) return;
@@ -814,6 +874,12 @@ function route(msg) {
       ui.setStats(state.hp, state.food);
       ui.setSel(0);
       vm.setHeld(state.inv[0] ? state.inv[0].id : null);
+      refreshWeaponState(msg.weaponState || null);
+      combatHud.setADS(false);
+      state.ads = false;
+      camera.fov = CAMERA_FOV;
+      camera.updateProjectionMatrix();
+      vm.setADS(false);
       // Сервер показывает экран сна при каждом новом входе; первый тап будит.
       state.sleeping = !!msg.sleep && !state.dead && !state.downed;
       if (state.sleeping) ui.showSleep(); else ui.hideSleep();
@@ -834,6 +900,7 @@ function route(msg) {
       ui.setInv(msg.slots);
       // Dragging into or out of the selected hotbar slot must update the 3D hand too.
       vm.setHeld(state.inv[ui.selSlot]?.id || null);
+      refreshWeaponState();
       break;
     }
     case 'equipment':
@@ -914,7 +981,7 @@ function route(msg) {
       ui.toast(msg.msg, toastType(msg.msg));
       if (/^Создано/.test(msg.msg)) sounds.craft();
       else if (/^Установлено/.test(msg.msg)) sounds.place();
-      else if (/^Съедено/.test(msg.msg)) sounds.eat();
+      else if (/^(Съедено|Применено)/.test(msg.msg)) sounds.eat();
       break;
     case 'stats':
       state.hp = msg.hp;
@@ -922,8 +989,30 @@ function route(msg) {
       ui.setStats(msg.hp, msg.food);
       break;
     case 'sel':
+      if (msg.id !== 'bow' && state.bowDrawing) {
+        state.bowDrawing = false;
+        state.bowDrawStartedAt = 0;
+        if (state.actionMode === 'bow-draw') state.actionMode = null;
+        vm.setDrawProgress(0);
+      }
       ui.setSel(msg.slot);
       vm.setHeld(msg.id);
+      refreshWeaponState();
+      break;
+    case 'weaponState':
+      applyWeaponState(msg);
+      break;
+    case 'bowDrawStarted':
+      if (state.actionHeldPrev && state.actionMode === 'bow-draw') state.bowDrawing = true;
+      break;
+    case 'bowDrawCanceled':
+      state.bowDrawing = false;
+      state.bowDrawStartedAt = 0;
+      if (state.actionMode === 'bow-draw') state.actionMode = null;
+      vm.setDrawProgress(0);
+      break;
+    case 'reloadComplete':
+      if (msg.weaponId === 'lr300') sounds.ui();
       break;
     case 'hurt':
       ui.damageFlash();
@@ -948,6 +1037,13 @@ function route(msg) {
       state.reviveTarget = null;
       state.reviveCanceled = false;
       state.actionMode = null;
+      state.bowDrawing = false;
+      state.bowDrawStartedAt = 0;
+      vm.setDrawProgress(0);
+      combatHud.setWeaponState(null);
+      state.weaponState = null;
+      vm.setWeaponState(null);
+      combatHud.setADS(false);
       if (player) player.setDowned(true);
       ui.hideSleep();
       ui.hideDeath();
@@ -969,6 +1065,7 @@ function route(msg) {
         state.downedUntil = 0;
         state.hp = msg.hp || 25;
         if (player) player.setDowned(false);
+        refreshWeaponState();
         ui.hideDowned();
         ui.setStats(state.hp, state.food);
         ui.toast('Напарник поднял вас', 'good');
@@ -1004,6 +1101,11 @@ function route(msg) {
       state.reviveTarget = null;
       state.reviveCanceled = false;
       state.actionMode = null;
+      state.bowDrawing = false;
+      state.bowDrawStartedAt = 0;
+      vm.setDrawProgress(0);
+      applyWeaponState(null);
+      combatHud.setADS(false);
       if (player) player.setDowned(false);
       ui.hideDowned();
       if (ui.isInvOpen()) ui.closeInv();
@@ -1018,6 +1120,7 @@ function route(msg) {
       state.downedUntil = 0;
       state.hp = msg.hp;
       state.food = msg.food;
+      refreshWeaponState();
       state.equipment = msg.equipment || null;
       ui.setEquipment(state.equipment);
       syncEquippedAppearance(state.equipment);
@@ -1038,7 +1141,15 @@ function route(msg) {
       ui.floatGain(msg);
       break;
     case 'shot':
-      if (msg.from && msg.to) world.addTracer(msg.from, msg.to);
+      if (msg.from && msg.to) world.addTracer(msg.from, msg.to, {
+        projectile: msg.projectile,
+        trajectory: msg.trajectory,
+        duration: msg.duration,
+      });
+      if (msg.pid === state.pid) {
+        vm.shoot();
+        if (msg.projectile === 'arrow') sounds.bow(); else sounds.rifle();
+      }
       break;
     case 'badd':
       world.addBuild(msg.b, true);
@@ -1397,6 +1508,10 @@ window.addEventListener('keydown', (e) => {
   if (wakeFromSleep()) return;   // первая клавиша только будит
   if (e.code === 'KeyI' || e.code === 'Tab') { e.preventDefault(); ui.toggleInv(); }
   else if (e.code === 'KeyM') { e.preventDefault(); toggleMap(); }
+  else if (e.code === 'KeyR') {
+    e.preventDefault();
+    if (ITEMS[state.inv[ui.selSlot]?.id]?.weapon?.magSize) state.driver?.send({ t: 'reload' });
+  }
   else if (e.code === 'KeyB') { ui.api.toggleBuildMenu(); }
   else if (buildsys?.active && isFoundationType(ITEMS[buildsys.itemId]?.place)
     && (e.code === 'PageUp' || e.code === 'PageDown')) {
@@ -1412,6 +1527,20 @@ window.addEventListener('keydown', (e) => {
   else if (/^Digit[1-6]$/.test(e.code)) {
     ui.api.selectSlot(Number(e.code.slice(5)) - 1);
   }
+});
+
+window.addEventListener('pointerdown', (event) => {
+  if (event.pointerType !== 'mouse' || event.button !== 2 || !state.playing || state.sleeping || ui.isInvOpen()) return;
+  event.preventDefault();
+  combatHud.setADS(true);
+});
+window.addEventListener('pointerup', (event) => {
+  if (event.pointerType === 'mouse' && event.button === 2) combatHud.setADS(false);
+});
+window.addEventListener('pointercancel', () => combatHud.setADS(false));
+window.addEventListener('blur', () => combatHud.setADS(false));
+window.addEventListener('contextmenu', (event) => {
+  if (state.playing) event.preventDefault();
 });
 
 // ---------- пинг ----------
@@ -1595,14 +1724,32 @@ function loop() {
     const pvp = (state.dead || state.downed || asleep || wheelOpen) ? null : currentPVPTarget();
 
     // держимая кнопка действия: добыча / бой / помощь / еда / взаимодействие
-    const held = !state.dead && !state.downed && !asleep && !wheelOpen && (controls.actionHeld || controls.isActionKey()) && !ui.isInvOpen();
+    const sel = state.inv[ui.selSlot];
+    const actionInputHeld = controls.actionHeld || controls.isActionKey();
+    const canAct = !state.dead && !state.downed && !asleep && !wheelOpen && !ui.isInvOpen();
+    const held = canAct && actionInputHeld;
     if (held && !state.actionHeldPrev) {
       state.actionDownAt = performance.now();
       state.actionMode = null;
       state.reviveCanceled = false;
+      if (sel?.id === 'bow') {
+        state.bowDrawStartedAt = state.actionDownAt;
+        state.bowDrawing = true;
+        state.actionMode = 'bow-draw';
+        state.driver.send({ t: 'bowDrawStart' });
+      }
     }
     if (!held && state.actionHeldPrev) {
+      const actionCanceled = !!controls.actionCanceled;
       const wasReviving = state.actionMode === 'revive';
+      const wasDrawingBow = state.actionMode === 'bow-draw' || state.bowDrawing;
+      if (wasDrawingBow) {
+        // Настоящий отпуск выпускает стрелу; потеря управления/открытие UI отменяет натяжение.
+        state.driver.send({ t: actionInputHeld || actionCanceled ? 'bowDrawCancel' : 'bowRelease' });
+        state.bowDrawing = false;
+        state.bowDrawStartedAt = 0;
+        vm.setDrawProgress(0);
+      }
       if (state.reviveTarget) state.driver.send({ t: 'reviveCancel' });
       state.reviveTarget = null;
       state.reviveCanceled = false;
@@ -1611,15 +1758,16 @@ function loop() {
       const alwaysTapInteract = tapTarget?.kind === 'lootCrate'
         || tapTarget?.kind === 'recycler' || tapTarget?.kind === 'lootDrop';
       const tapWindow = 260;
-      if (!wasReviving && (alwaysTapInteract || performance.now() - state.actionDownAt < tapWindow)) {
+      if (!actionInputHeld && !actionCanceled && !wasReviving && !wasDrawingBow
+        && (alwaysTapInteract || performance.now() - state.actionDownAt < tapWindow)) {
         tryTapInteract(tapTarget);
       }
+      controls.actionCanceled = false;
       ui.setActionRing(0);
     }
     state.actionHeldPrev = held;
 
     const t = state.target;
-    const sel = state.inv[ui.selSlot];
     // лук бьёт на дальности, обычное оружие — вблизи.
     const wSel = sel && ITEMS[sel.id] && ITEMS[sel.id].weapon;
     const atkCd = wSel && wSel.ms ? wSel.ms : 600;
@@ -1649,8 +1797,9 @@ function loop() {
       ui.setActionRing(0);
     } else {
       label = targetLabel(t, pvpAtk);
-      if (!label && !t && !pvp && sel && ITEMS[sel.id] && ITEMS[sel.id].food && state.food < 100) {
-        label = 'Съесть';
+      if (!label && !t && !pvp && sel && ITEMS[sel.id]
+        && ((ITEMS[sel.id].food && state.food < 100) || (ITEMS[sel.id].medical && state.hp < 100))) {
+        label = ITEMS[sel.id].medical ? 'Перевязаться' : 'Съесть';
       }
       ui.setHint(label);
       const now = performance.now();
@@ -1664,7 +1813,13 @@ function loop() {
       const mineBaseMs = fast ? tool.ms + 60 : 850;
       const mineMs = Math.ceil(mineBaseMs / (hotspot ? MINE_HOTSPOT_MULTIPLIER : 1));
 
-      if (held && downedTarget) {
+      if (held && selId === 'bow' && state.bowDrawing) {
+        const chargeMs = Math.max(1, Number(wSel?.chargeMs) || 900);
+        const charge = Math.min(1, Math.max(0, (now - state.bowDrawStartedAt) / chargeMs));
+        vm.setDrawProgress(charge);
+        ui.setHint('Отпустите, чтобы выпустить стрелу');
+        ui.setActionRing(charge);
+      } else if (held && downedTarget) {
         if (state.actionMode !== 'revive' || state.reviveTarget !== pvpAtk) {
           if (state.reviveTarget) state.driver.send({ t: 'reviveCancel' });
           state.actionMode = 'revive';
@@ -1697,12 +1852,10 @@ function loop() {
         } else {
           ui.setActionRing((now - state.lastLootHitSend) / BARREL_HIT_COOLDOWN_MS);
         }
-      } else if (held && pvpAtk && now - state.attackLast >= atkCd) {
+      } else if (held && (pvpAtk || (wSel?.ammo && selId !== 'bow')) && now - state.attackLast >= atkCd) {
         state.attackLast = now;
         state.driver.send({ t: 'attack' });
-        vm.swing();
-        if (wSel && wSel.ammo) { if (selId === 'bow') sounds.bow(); else sounds.rifle(); }
-        else sounds.swing();
+        if (!wSel?.ammo) { vm.swing(); sounds.swing(); }
         ui.setActionRing(0);
       } else if (held && t && t.kind === 'node') {
         if (now - state.lastMineSend >= mineMs) {
@@ -1724,7 +1877,9 @@ function loop() {
       } else if (held && t && (t.kind === 'corpse' || t.kind === 'lootCrate' || t.kind === 'recycler' || t.kind === 'lootDrop'
         || (t.kind === 'build' && (t.build.type === 'box' || isDoorType(t.build.type))))) {
         ui.setActionRing(Math.min(1, (now - state.actionDownAt) / 260));
-      } else if (held && !t && !pvp && sel && ITEMS[sel.id] && ITEMS[sel.id].food && now - state.eatLast >= 900) {
+      } else if (held && !t && !pvp && sel && ITEMS[sel.id]
+        && ((ITEMS[sel.id].food && state.food < 100) || (ITEMS[sel.id].medical && state.hp < 100))
+        && now - state.eatLast >= (Number(ITEMS[sel.id].medical?.cooldownMs) || 1000)) {
         state.eatLast = now;
         state.driver.send({ t: 'eat' });
         vm.swing();
@@ -1738,10 +1893,18 @@ function loop() {
         : t?.kind === 'lootBarrel' ? 'Ударить' : null;
     ui.setActionLabel(buildsys.active ? '' : label
       ? (contextActionLabel || (t && t.kind === 'node' ? 'Добыть'
-        : (label === 'Ударить' || label === 'Съесть') ? label
+        : (label === 'Ударить' || label === 'Съесть' || label === 'Перевязаться') ? label
           : label.includes('поднять') ? 'Поднять' : 'Действие'))
       : '');
 
+    const adsFov = Math.max(38, Math.min(64, Number(ITEMS[state.weaponState?.weaponId]?.weapon?.aimFov) || 52));
+    const targetFov = state.ads ? adsFov : CAMERA_FOV;
+    const nextFov = camera.fov + (targetFov - camera.fov) * Math.min(1, dt * 10);
+    if (Math.abs(nextFov - camera.fov) > .01) {
+      camera.fov = nextFov;
+      camera.updateProjectionMatrix();
+    }
+    combatHud.update();
     world.update(dt, camera);
     remote.update(dt);
     if (buildsys.active) buildsys.update();

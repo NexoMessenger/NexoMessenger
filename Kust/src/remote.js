@@ -17,6 +17,18 @@ const numberOr = (value, fallback = 0) => {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
 };
+const REMOTE_TELEPORT_SNAP_DISTANCE = 5;
+
+function setRemoteTarget(player, pos) {
+  player.target.set(numberOr(pos[0]), numberOr(pos[1]), numberOr(pos[2]));
+  if (player.group.position.distanceToSquared(player.target) > REMOTE_TELEPORT_SNAP_DISTANCE ** 2) {
+    // Teleports, reconnects and a throttled tab can leave the visual model far
+    // behind its latest authoritative position. Catch up immediately instead
+    // of animating a stale location for several seconds.
+    player.group.position.copy(player.target);
+    player.moving = 0;
+  }
+}
 
 function outfitFor(id) {
   let hash = 2166136261;
@@ -464,7 +476,7 @@ export class RemotePlayers {
   move(pid, pos, rot = null) {
     const player = this.map.get(pid);
     if (!player || !Array.isArray(pos)) return;
-    player.target.set(numberOr(pos[0]), numberOr(pos[1]), numberOr(pos[2]));
+    setRemoteTarget(player, pos);
     if (Array.isArray(rot)) player.targetYaw = numberOr(rot[0], player.yaw);
   }
 
@@ -474,7 +486,7 @@ export class RemotePlayers {
     player.downed = !!value;
     if (player.label) player.label.visible = !player.downed;
     if (Array.isArray(rot)) player.yaw = numberOr(rot[0], player.yaw);
-    if (Array.isArray(pos)) player.target.set(numberOr(pos[0]), numberOr(pos[1]), numberOr(pos[2]));
+    if (Array.isArray(pos)) setRemoteTarget(player, pos);
     this._applyPose(player);
   }
 

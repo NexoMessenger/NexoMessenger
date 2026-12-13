@@ -196,7 +196,8 @@ test('offline loot transfers crate items on touch and renders matching ground ic
     });
     await page.waitForFunction(id => window.__KUST__.lootRecords().drops.some(drop => drop.id === id),
       { timeout: 5000 }, requestedDropId);
-    await page.waitForFunction(() => window.__KUST__?.state?.target?.kind === 'lootDrop', { timeout: 15000 });
+    await page.waitForFunction(() => window.__KUST__?.state?.target?.kind === 'lootDrop',
+      { timeout: 15000, polling: 100 });
     const dropId = await page.evaluate(() => window.__KUST__.state.target.id);
     await page.waitForFunction(id => {
       const record = window.__KUST__.world().lootRenderer.drops.get(id);

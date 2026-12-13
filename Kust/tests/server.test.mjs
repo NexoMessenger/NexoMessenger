@@ -1155,6 +1155,20 @@ test('помощь: удержание серверно поднимает на�
   assert.ok(sent.some(x => x.pid === 'p2' && x.msg.t === 'reviveCanceled'));
 });
 
+test('помощь завершается, если мобильный браузер временно пропустил heartbeat удержания', () => {
+  const { game, advance } = makeGame();
+  const patient = game.addPlayer('p1', 'Раненый');
+  game.addPlayer('p2', 'Помощник');
+  patient.hp = 5;
+  game.handle('p1', { t: 'land', vy: -30 });
+  assert.equal(patient.downed, true);
+
+  game.handle('p2', { t: 'reviveStart', pid: 'p1' });
+  advance(4000); // без heartbeat полный grace period покрывает саму длительность подъёма
+  assert.equal(patient.downed, false);
+  assert.equal(patient.hp, 25);
+});
+
 test('труп хранит инвентарь, его можно обыскать и лут исчезает через три минуты', () => {
   const { game, sent, broadcasts, advance } = makeGame();
   const victim = game.addPlayer('p1', 'Лут');
@@ -1299,7 +1313,7 @@ test('искры на камнях меняют место после каждо
   assert.ok(Math.hypot(second[0] - first[0], second[1] - first[1], second[2] - first[2]) > 0.16 * rock.s, 'искра переместилась');
 });
 
-test('лук: без стрел не стреляет, со стрелами тратит стрелу и наносит урон', () => {
+test('лук: выпускает стрелу только после серверно принятого отпускания тетивы', () => {
   const { game, tick, sent, broadcasts, invOf, lastToast } = makeGame();
   game.addPlayer('p1', 'Стрелок');
   game.addPlayer('p2', 'Мишень');
@@ -1307,29 +1321,122 @@ test('лук: без стрел не стреляет, со стрелами т�
   a.pos = [0, 3, 0];
   b.pos = [10, 3, 0];
   a.rot = [-Math.PI / 2, 0];   // forward = (-sin, -cos) = (1, 0) → смотрит на +x
-  addItem(invOf('p1'), 'bow', 1);   // добавляем лук в свободный слот
+  addItem(invOf('p1'), 'bow', 1);
   a.selSlot = invOf('p1').findIndex(s => s && s.id === 'bow');
 
-  // стрел нет — выстрела нет
+  // Обычный attack не может выстрелить из лука.
   game.handle('p1', { t: 'attack' });
-  assert.equal(lastToast('p1'), 'Нет стрел');
   assert.equal(b.hp, 100);
+  assert.equal(broadcasts.filter(event => event.msg.t === 'shot').length, 0);
 
-  // есть стрелы — выстрел, урон25, стрела потрачена, трассер broadcast
+  // Натяжение без стрел не расходует ничего и не создаёт выстрел.
+  game.handle('p1', { t: 'bowDrawStart' });
+  assert.ok(a.bowDrawAction);
+  tick(500);
+  game.handle('p1', { t: 'bowRelease' });
+  assert.equal(lastToast('p1'), 'Нет стрел');
+  assert.equal(a.bowDrawAction, null);
+  assert.equal(b.hp, 100);
+  assert.equal(broadcasts.filter(event => event.msg.t === 'shot').length, 0);
+
+  // Отпускание после полного натяжения выпускает одну стрелу и наносит урон.
   addItem(invOf('p1'), 'arrow', 3);
-  game.handle('p1', { t: 'attack' });
-  assert.equal(b.hp, 75, 'лук25 урона');
-  assert.equal(countItem(invOf('p1'), 'arrow'), 2, 'стрела потрачена');
-  assert.ok(broadcasts.some(x => x.msg.t === 'shot'), 'трассер выстрела');
+  game.handle('p1', { t: 'bowDrawStart' });
+  tick(900);
+  game.handle('p1', { t: 'bowRelease' });
+  assert.equal(b.hp, 72, 'полный натяг наносит 28 урона');
+  assert.equal(countItem(invOf('p1'), 'arrow'), 2, 'потрачена ровно одна стрела');
+  assert.equal(broadcasts.filter(event => event.msg.t === 'shot').length, 1);
+  assert.ok(sent.some(message => message.msg.t === 'inv'), 'инвентарь обновлён после выстрела');
 
-  // кулдаун лука950 мс — мгновенный второй выстрел не проходит
+  // Повторная команда release без нового draw не дублирует снаряд.
+  game.handle('p1', { t: 'bowRelease' });
+  assert.equal(countItem(invOf('p1'), 'arrow'), 2);
+  assert.equal(broadcasts.filter(event => event.msg.t === 'shot').length, 1);
+});
+
+test('магазинное оружие: сервер резервирует патроны, блокирует стрельбу и завершает reload', () => {
+  const { game, advance, sent, broadcasts, invOf, lastToast } = makeGame();
+  game.addPlayer('p1', 'Стрелок');
+  const player = game.players.get('p1');
+  player.inv[0] = { id: 'lr300', count: 1, loaded: 0 };
+  player.selSlot = 0;
+  addItem(invOf('p1'), 'ammo_556', 35);
+
+  assert.deepEqual(game.weaponState(player), {
+    weaponId: 'lr300', ammoId: 'ammo_556', loaded: 0, capacity: 30,
+    reserve: 35, reloading: false, reloadMs: 1900,
+  });
   game.handle('p1', { t: 'attack' });
-  assert.equal(b.hp, 75);
-  tick(1000);
+  assert.equal(lastToast('p1'), 'Магазин пуст — нажмите Reload');
+  assert.equal(countItem(invOf('p1'), 'ammo_556'), 35);
+  assert.equal(broadcasts.filter(event => event.msg.t === 'shot').length, 0);
+
+  game.handle('p1', { t: 'reload' });
+  assert.equal(player.inv[0].loaded, 30);
+  assert.equal(countItem(invOf('p1'), 'ammo_556'), 5);
+  assert.equal(game.weaponState(player).reloading, true);
+  assert.equal(game.weaponState(player).reloadMs, 1900);
+
   game.handle('p1', { t: 'attack' });
-  assert.equal(b.hp, 50);
-  assert.equal(countItem(invOf('p1'), 'arrow'), 1);
-  assert.ok(sent.some(s => s.msg.t === 'inv'), 'инвентарь после расхода стрел');
+  assert.equal(lastToast('p1'), 'Идёт перезарядка');
+  assert.equal(player.inv[0].loaded, 30, 'во время перезарядки патрон не расходуется');
+  assert.equal(broadcasts.filter(event => event.msg.t === 'shot').length, 0);
+
+  advance(1900);
+  assert.equal(game.weaponState(player).reloading, false);
+  assert.ok(sent.some(message => message.msg.t === 'reloadComplete'));
+  game.handle('p1', { t: 'attack' });
+  assert.equal(player.inv[0].loaded, 29);
+  assert.equal(countItem(invOf('p1'), 'ammo_556'), 5);
+  assert.equal(broadcasts.filter(event => event.msg.t === 'shot').length, 1);
+});
+
+test('медицинский бинт лечит выбранного игроком и расходуется с серверным cooldown', () => {
+  const { game, tick, invOf, lastToast } = makeGame();
+  game.addPlayer('p1', 'Медик');
+  const player = game.players.get('p1');
+  player.inv[0] = { id: 'bandage', count: 2 };
+  player.selSlot = 0;
+  player.hp = 50;
+
+  game.handle('p1', { t: 'eat' });
+  assert.equal(player.hp, 75);
+  assert.equal(countItem(invOf('p1'), 'bandage'), 1);
+  assert.equal(lastToast('p1'), 'Применено: Бинт (+25 здоровья)');
+
+  game.handle('p1', { t: 'eat' });
+  assert.equal(player.hp, 75, 'бинт нельзя применить повторно до cooldown');
+  assert.equal(countItem(invOf('p1'), 'bandage'), 1);
+
+  tick(1800);
+  game.handle('p1', { t: 'eat' });
+  assert.equal(player.hp, 100);
+  assert.equal(countItem(invOf('p1'), 'bandage'), 0);
+});
+
+test('миграция оружейных слотов нормализует магазин и сохраняет его при перезапуске', () => {
+  const { game } = makeGame();
+  const legacyInv = makeSlots(INV_SIZE);
+  legacyInv[0] = { id: 'lr300', count: 1, loaded: 17 };
+  legacyInv[1] = { id: 'pistol', count: 1 };
+  legacyInv[2] = { id: 'ak47', count: 1, loaded: 31 };
+  legacyInv[3] = { id: 'rock', count: 1, loaded: 2 };
+  assert.equal(game.load({
+    version: 1, seed: SEED,
+    players: { 'Старый сейв': { inv: legacyInv, starterKit: true } },
+  }), true);
+
+  const player = game.addPlayer('p1', 'Старый сейв');
+  assert.equal(player.inv[0].loaded, 17);
+  assert.equal(player.inv[1].loaded, 0, 'старое оружие без поля loaded получает пустой магазин');
+  assert.equal(player.inv[2].loaded, 0, 'значение выше ёмкости сбрасывается');
+  assert.equal('loaded' in player.inv[3], false, 'у неоружейного предмета поле магазина удаляется');
+
+  const restored = makeGame();
+  assert.equal(restored.game.load(JSON.parse(JSON.stringify(game.serialize()))), true);
+  const again = restored.game.addPlayer('p2', 'Старый сейв');
+  assert.equal(again.inv[0].loaded, 17, 'заряженный магазин проходит serialize → load');
 });
 
 test('сон: wake будит, любое действие будит, после возрождения снова «Вы спите»', () => {

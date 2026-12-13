@@ -22,6 +22,7 @@ const TRANSFER_FILL_MS = Number.isFinite(Number(window.__TRANSFER_FILL_MS)) && N
 const DRAG_THRESHOLD_PX = 12;
 const SWIPE_SAMPLE_PX = 8;
 const TRANSFER_FILL_R = 19;
+const TRANSFER_FILL_MIN_FRAMES = 3;
 const RING_C = 2 * Math.PI * 19; // длина окружности кольца действия
 
 function circularFillPath(progress) {
@@ -1581,7 +1582,7 @@ export class UI {
       sector.setAttribute('d', circularFillPath(0.001));
       const session = {
         ref, idx, itemId, fill, element, startedAt: performance.now(),
-        generation: this.transferGeneration, frame: 0, done: false, cancel: null,
+        generation: this.transferGeneration, frame: 0, frames: 0, done: false, cancel: null,
       };
       const finish = (completed) => {
         if (session.done) return;
@@ -1614,9 +1615,11 @@ export class UI {
           currentElement.appendChild(fill);
           session.element = currentElement;
         }
+        session.frames += 1;
         const progress = Math.min(1, (performance.now() - session.startedAt) / TRANSFER_FILL_MS);
-        sector.setAttribute('d', circularFillPath(progress));
-        if (progress >= 1) finish(true);
+        const visibleProgress = session.frames < TRANSFER_FILL_MIN_FRAMES ? Math.min(progress, 0.98) : progress;
+        sector.setAttribute('d', circularFillPath(visibleProgress));
+        if (progress >= 1 && session.frames >= TRANSFER_FILL_MIN_FRAMES) finish(true);
         else session.frame = requestAnimationFrame(animate);
       };
       session.frame = requestAnimationFrame(animate);
