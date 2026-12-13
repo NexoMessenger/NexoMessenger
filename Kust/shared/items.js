@@ -157,6 +157,22 @@ export const STARTER_KIT = [
   { id: 'torch', count: 1 },
 ];
 
+// Временный боевой набор: свежие и существующие персонажи могут проверять
+// оружие дальнего боя, не разыскивая редкий лут в военных ящиках.
+export const WEAPON_TEST_KIT = Object.freeze([
+  Object.freeze({ id: 'pistol', count: 1, loaded: 12 }),
+  Object.freeze({ id: 'lr300', count: 1, loaded: 30 }),
+  Object.freeze({ id: 'ak47', count: 1, loaded: 30 }),
+  Object.freeze({ id: 'thompson', count: 1, loaded: 30 }),
+  Object.freeze({ id: 'double_barrel', count: 1, loaded: 2 }),
+  Object.freeze({ id: 'bow', count: 1 }),
+  Object.freeze({ id: 'ammo_9mm', count: 120 }),
+  Object.freeze({ id: 'ammo_556', count: 120 }),
+  Object.freeze({ id: 'shotgun_shell', count: 24 }),
+  Object.freeze({ id: 'arrow', count: 30 }),
+  Object.freeze({ id: 'bandage', count: 4 }),
+]);
+
 export const RECIPES = [
   { id: 'r_hatchet',    out: { id: 'hatchet', count: 1 }, cost: [{ id: 'wood', count: 15 }, { id: 'stone', count: 10 }] },
   { id: 'r_pickaxe',    out: { id: 'pickaxe', count: 1 }, cost: [{ id: 'wood', count: 10 }, { id: 'stone', count: 15 }] },

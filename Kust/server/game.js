@@ -5,7 +5,7 @@
 // Сервер проверяет КАЖДОЕ действие: наличие предметов, место, дистанцию,
 // чтобы нельзя было потерять или продублировать предметы.
 
-import { ITEMS, RECIPES, STARTER_KIT, INV_SIZE, maxStack } from '../shared/items.js';
+import { ITEMS, RECIPES, STARTER_KIT, WEAPON_TEST_KIT, INV_SIZE, maxStack } from '../shared/items.js';
 import {
   MINE_HOTSPOT_MULTIPLIER, RESOURCE_NODE_HP, isMiningHotspotHit,
 } from '../shared/mining.js';
@@ -84,6 +84,21 @@ function validItemSlot(slot, allowedIds = null) {
       || slot.loaded < 0 || slot.loaded > capacity) return false;
   }
   return !allowedIds || allowedIds.has(slot.id);
+}
+
+function grantWeaponTestKit(inv) {
+  for (const item of WEAPON_TEST_KIT) {
+    const missing = Math.max(0, item.count - countItem(inv, item.id));
+    if (missing > 0) addItem(inv, item.id, missing);
+  }
+  for (const item of WEAPON_TEST_KIT) {
+    if (!Number.isInteger(item.loaded)) continue;
+    const slot = inv.find(entry => entry?.id === item.id);
+    const capacity = ITEMS[item.id]?.weapon?.magSize;
+    if (!slot || slot.count !== 1 || !capacity) continue;
+    slot.loaded = Math.max(0, Math.min(capacity, Math.max(Number(slot.loaded) || 0, item.loaded)));
+  }
+  return WEAPON_TEST_KIT.every(item => countItem(inv, item.id) >= item.count);
 }
 
 function normalizeRecyclerSlots(slots, allowedIds, expectedLength) {
@@ -801,6 +816,9 @@ export class Game {
       }
       starterKit = STARTER_KIT.every(item => countItem(inv, item.id) >= item.count);
     }
+    // Разовая миграция выдаёт временный набор и существующим сохранениям.
+    // Если инвентарь заполнен, недостающие предметы будут выданы при следующем входе.
+    const weaponTestKit = saved?.weaponTestKit === true ? true : grantWeaponTestKit(inv);
 
     const p = {
       name,
@@ -809,6 +827,7 @@ export class Game {
       inv,
       equipment: saved && ITEMS[saved.equipment]?.wearable ? saved.equipment : null,
       starterKit,
+      weaponTestKit,
       hp: saved && typeof saved.hp === 'number' ? saved.hp : 100,
       food: saved && typeof saved.food === 'number' ? saved.food : 100,
       selSlot: 0,
@@ -1009,7 +1028,7 @@ export class Game {
     if (!this.savedPlayers) this.savedPlayers = {};
     this.savedPlayers[p.name] = {
       inv: cloneSlots(p.inv), equipment: p.equipment || null, pos: p.pos.slice(), rot: p.rot.slice(),
-      hp: p.hp, food: p.food, starterKit: !!p.starterKit,
+      hp: p.hp, food: p.food, starterKit: !!p.starterKit, weaponTestKit: !!p.weaponTestKit,
       dead: !!p.dead, downed: !!p.downed, downedUntil: p.downedUntil || 0,
       downReason: p.downReason || null,
     };
@@ -2067,6 +2086,7 @@ export class Game {
     p.downedUntil = 0;
     p.downReason = null;
     p.equipment = null;
+    p.weaponTestKit = grantWeaponTestKit(p.inv);
     p.hp = 100;
     p.food = Math.max(p.food, 70);
     p.pos = [spawn.x, spawn.y + 1.2, spawn.z];
@@ -2118,7 +2138,7 @@ export class Game {
     for (const [, p] of this.players) {
       playersByName[p.name] = {
         inv: p.inv, equipment: p.equipment || null, pos: p.pos, rot: p.rot, hp: p.hp, food: p.food,
-        starterKit: !!p.starterKit,
+        starterKit: !!p.starterKit, weaponTestKit: !!p.weaponTestKit,
         dead: !!p.dead, downed: !!p.downed, downedUntil: p.downedUntil || 0,
         downReason: p.downReason || null,
       };
