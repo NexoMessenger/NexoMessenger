@@ -374,7 +374,7 @@ export class UI {
     this.$('recycler-close').addEventListener('pointerdown', (e) => {
       e.preventDefault(); e.stopPropagation(); this.closeRecycler();
     });
-    this.$('recycler-power').addEventListener('pointerdown', (e) => {
+    this.$('recycler-power').addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation();
       if (!e.currentTarget.disabled) this.api.recyclerPower(!this.recyclerActive);
     });
@@ -964,7 +964,9 @@ export class UI {
     label.textContent = this.recyclerActive ? 'В РАБОТЕ' : 'ВЫКЛЮЧЕН';
     button.textContent = this.recyclerActive ? 'ВЫКЛЮЧИТЬ' : 'ВКЛЮЧИТЬ';
     button.classList.toggle('is-active', this.recyclerActive);
-    button.disabled = !this.recyclerActive && !this.recyclerInputs.some(Boolean);
+    // Keep the control operable on touch screens even when empty; the server
+    // reports an empty tray through its status instead of silently disabling it.
+    button.disabled = false;
     if (this.recyclerActive && this.recyclerNextProcessAt !== null) {
       const seconds = Math.max(0, Math.ceil((this.recyclerNextProcessAt - Date.now()) / 1000));
       detail.textContent = `ЦИКЛ ЧЕРЕЗ · ${String(seconds).padStart(2, '0')} С`;

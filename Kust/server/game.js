@@ -421,7 +421,6 @@ export class Game {
       this.recycler.stopReason = 'empty';
       this.dirty();
       this._sendRecyclerUpdate();
-      this.toast(pid, 'Добавьте предметы во входные слоты');
       return;
     }
     if (!validItemSlot(input, RECYCLER_INPUT_SET)) {
