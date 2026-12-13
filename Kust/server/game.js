@@ -7,6 +7,9 @@
 
 import { ITEMS, RECIPES, STARTER_KIT, INV_SIZE, maxStack } from '../shared/items.js';
 import {
+  MINE_HOTSPOT_MULTIPLIER, RESOURCE_NODE_HP, isMiningHotspotHit,
+} from '../shared/mining.js';
+import {
   DEPLOYABLES, UPKEEP_ALLOWED_RESOURCE_IDS, UPKEEP_INTERVAL_MS, UPKEEP_RADIUS,
   UPKEEP_DECAY_FRACTION_PER_MINUTE, UPKEEP_RESOURCE_IDS, UPKEEP_RESOURCE_LABELS,
   deployableKindFor, deployableLabel, deployableSlotCount, upkeepCostsForBuilds,
@@ -41,12 +44,12 @@ import {
   wallPiecesOverlapAtEdge, wallStartStep, structuralHeightSteps,
 } from '../shared/build.js';
 
-const TREE_HP = 10;
-const ROCK_HP = 12;
-const BUSH_HP = 3;
+const TREE_HP = RESOURCE_NODE_HP.tree;
+const ROCK_HP = RESOURCE_NODE_HP.rock;
+const BUSH_HP = RESOURCE_NODE_HP.bush;
 const BOX_HP = 100; // прочность контейнеров хранится на постройке.
 const DEPLOYABLE_INTERACT_RANGE = 3;
-const MINE_DMG = 1;
+const MINE_DMG = 10;
 const WOOD_PER_HIT = 2;
 const STONE_PER_HIT = 2;
 const HQM_PER_HIT = 1;
@@ -62,7 +65,6 @@ const REVIVE_RANGE = 2.8;
 const CORPSE_MS = 180000;     // труп хранится три минуты
 const ATK_MS = 600;           // кулдаун атаки
 const ATK_RANGE = 3.6;
-const BONUS_R = 0.85;         // радиус попадания точно по метке (м)
 const WALL_SUPPORT_TYPES = BUILD_WALL_SUPPORT_TYPES;
 const RECYCLER_INPUT_SET = new Set(RECYCLER_INPUT_IDS);
 const RECYCLER_OUTPUT_SET = new Set(RECYCLER_OUTPUT_IDS);
@@ -116,8 +118,9 @@ function newMark(prop, kind, fromX, fromZ, previous = null) {
         +(prop.z + Math.sin(a) * r).toFixed(3),
       ];
     } else if (kind === 'rock') {
-      // Точка в среднем сечении камня; клиент привяжет декаль к граням меша.
-      const y = 0.25 + Math.random() * 0.34;
+      // Сервер хранит внутренний ориентир в средней части модели; клиент
+      // проецирует искру на ближайший реальный полигон GLB по этому азимуту.
+      const y = 0.44 + Math.random() * 0.28;
       const r = 0.72 * s;
       point = [
         +(prop.x + Math.cos(a) * r).toFixed(3),
@@ -991,7 +994,7 @@ export class Game {
     // инструмент в руке ускоряет и обогащает добычу (топор — дерево, кирка — камень)
     const held = this.heldId(p);
     const tool = held && ITEMS[held] && ITEMS[held].tool;
-    let ms = MINE_MS, dmg = MINE_DMG;
+    let baseMs = MINE_MS, dmg = MINE_DMG;
     let giveId, giveN;
     if (node.kind === 'tree') { giveId = 'wood'; giveN = WOOD_PER_HIT; }
     else if (node.kind === 'rock') {
@@ -1004,23 +1007,22 @@ export class Game {
     else { giveId = 'berries'; giveN = BERRY_PER_HIT; }
     const toolMatches = tool && (Array.isArray(tool.on) ? tool.on.includes(node.kind) : tool.on === node.kind);
     if (toolMatches) {
-      ms = tool.ms;
+      baseMs = tool.ms;
       dmg = tool.dmg;
       giveN = node.kind === 'rock' && prop.ore === 'hqm' ? HQM_PER_HIT : tool.yield;
     }
 
+    const baseGive = giveN;
+    const bonus = prop.ore !== 'hqm' && !!pt && !!node.mk && isMiningHotspotHit(pt, node.mk);
+    const ms = bonus ? Math.max(100, Math.round(baseMs / MINE_HOTSPOT_MULTIPLIER)) : baseMs;
     const t = this.now();
-    if (t - p.lastMineAt < ms) return; // слишком часто
+    if (t - p.lastMineAt < ms) return; // сервер ускоряет только подтверждённый удар по метке
     p.lastMineAt = t;
 
-    // Точный удар по метке удваивает урожай, кроме МВК с фиксированной добычей.
-    const baseGive = giveN;
-    let bonus = false;
-    if (prop.ore !== 'hqm' && pt && node.mk) {
-      bonus = Math.hypot(pt[0] - node.mk[0], pt[1] - node.mk[1], pt[2] - node.mk[2]) <= BONUS_R;
-    }
-    if (bonus) giveN = Math.ceil(giveN * 2);
-    // финальный удар по метке — дополнительный бонус (в духе «пшшш» в Rust)
+    // Искра/крест ускоряет добычу в 1.75 раза и увеличивает порцию примерно
+    // в той же пропорции. МВК сохраняет фиксированный дроп.
+    if (bonus) giveN = Math.max(baseGive, Math.round(baseGive * MINE_HOTSPOT_MULTIPLIER));
+    // Финальное попадание по метке выдаёт ещё одну обычную порцию ресурса.
     const totalGive = giveN + (bonus && node.hp - dmg <= 0 ? baseGive : 0);
 
     // сначала проверяем место в инвентаре на КОПИИ, потом применяем
@@ -1913,7 +1915,7 @@ export class Game {
     // объединяем с ранее сохранёнными (чтобы офлайн-игроки не терялись при перезапуске)
     const base = this.savedPlayers || {};
     return {
-      version: 1,
+      version: 2,
       seed: this.seed,
       nodes: Object.fromEntries(Object.entries(this.nodes).map(([k, v]) => [k, {
         hp: v.hp, gone: v.gone, mk: Array.isArray(v.mk) ? v.mk.slice() : null,
@@ -1938,15 +1940,27 @@ export class Game {
   }
 
   load(data) {
-    if (!data || data.version !== 1) return false;
+    if (!data || ![1, 2].includes(data.version)) return false;
     if (data.seed !== this.seed) return false; // другой мир — не загружаем
+    let migratedNodes = false;
     if (data.nodes) {
       for (const [id, v] of Object.entries(data.nodes)) {
-        if (this.nodes[id]) {
-          this.nodes[id].hp = v.hp;
-          this.nodes[id].gone = !!v.gone;
-          this.nodes[id].mk = Array.isArray(v.mk) && v.mk.length === 3 ? v.mk.map(Number) : null;
+        const node = this.nodes[id];
+        if (!node || !v || typeof v !== 'object') continue;
+        const savedHp = Number(v.hp);
+        if (Number.isFinite(savedHp)) {
+          if (data.version === 1 && (node.kind === 'tree' || node.kind === 'rock')) {
+            // Version 1 used 10 HP trees and 12 HP rocks. Preserve partial
+            // damage as a percentage instead of loading nodes almost empty.
+            const oldMax = node.kind === 'tree' ? 10 : 12;
+            node.hp = Math.round(node.max * Math.max(0, Math.min(1, savedHp / oldMax)));
+            migratedNodes = true;
+          } else {
+            node.hp = Math.max(0, Math.min(node.max, savedHp));
+          }
         }
+        node.gone = !!v.gone;
+        node.mk = Array.isArray(v.mk) && v.mk.length === 3 ? v.mk.map(Number) : null;
       }
     }
     let migratedBuilds = false;
@@ -2139,7 +2153,7 @@ export class Game {
     if (typeof data.nextBuildId === 'number') this.nextBuildId = data.nextBuildId;
     if (typeof data.nextCorpseId === 'number') this.nextCorpseId = data.nextCorpseId;
     this.savedPlayers = data.players || {};
-    if (migratedBuilds || migratedBoxes || migratedLoot || migratedRecycler) this.dirty();
+    if (migratedNodes || migratedBuilds || migratedBoxes || migratedLoot || migratedRecycler) this.dirty();
     // восстановить таймеры респавна для «исчезнувших» узлов
     for (const [id, n] of Object.entries(this.nodes)) {
       if (n.gone) {

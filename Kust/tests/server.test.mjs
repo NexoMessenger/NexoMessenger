@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../server/game.js';
+import { MINE_HOTSPOT_MULTIPLIER, RESOURCE_NODE_HP } from '../shared/mining.js';
 import { makeSlots, addItem, countItem, slotTransfer, transferAll } from '../shared/inventory.js';
 import { INV_SIZE, BOX_SIZE, SMALL_BOX_SIZE, TOOL_CUPBOARD_SIZE, RECIPES, ITEMS } from '../shared/items.js';
 import { DEPLOYABLES, upkeepCostsForBuilds } from '../shared/deployables.js';
@@ -198,6 +199,28 @@ test('без нормы шкафа или нужного материала по
   assert.equal(game.getUpkeepInfo(cupboard.id).status, 'decaying');
 });
 
+test('HP деревьев и жил соответствует ТЗ, старые сохранения переносят процент износа', () => {
+  const { game } = makeGame();
+  const tree = game.props.trees[0], rock = game.props.rocks[0];
+  assert.equal(game.nodes[tree.id].max, RESOURCE_NODE_HP.tree);
+  assert.equal(game.nodes[tree.id].max, 400, 'у дерева 400 HP');
+  assert.equal(game.nodes[rock.id].max, RESOURCE_NODE_HP.rock);
+  assert.equal(game.nodes[rock.id].max, 500, 'у рудной жилы 500 HP');
+
+  assert.equal(game.load({
+    version: 1,
+    seed: SEED,
+    nodes: {
+      [tree.id]: { hp: 5, gone: false, mk: null },
+      [rock.id]: { hp: 6, gone: false, mk: null },
+    },
+  }), true);
+  assert.equal(game.nodes[tree.id].hp, 200, 'старые 5/10 HP становятся теми же 50%');
+  assert.equal(game.nodes[rock.id].hp, 250, 'старые 6/12 HP становятся теми же 50%');
+  assert.equal(game.serialize().version, 2, 'новый формат помечен версией 2');
+  assert.equal(game.takeDirty(), true, 'миграция HP сохранится');
+});
+
 test('добыча: удары дают дерево, объект исчезает на нуле', () => {
   const { game, tick, lastToast, invOf, broadcasts } = makeGame();
   game.addPlayer('p1', 'Т');
@@ -207,16 +230,16 @@ test('добыча: удары дают дерево, объект исчеза�
 
   game.handle('p1', { t: 'mine', id: tree.id });
   assert.equal(countItem(invOf('p1'), 'wood'), 2);
-  assert.equal(game.nodes[tree.id].hp, 9);
+  assert.equal(game.nodes[tree.id].hp, 388);
 
   // слишком быстро — второй удар должен отсечься
   game.handle('p1', { t: 'mine', id: tree.id });
-  assert.equal(game.nodes[tree.id].hp, 9, 'слишком частые удары блокируются');
+  assert.equal(game.nodes[tree.id].hp, 388, 'слишком частые удары блокируются');
 
-  // добиваем дерево
-  for (let k = 0; k < 12; k++) { tick(750); game.handle('p1', { t: 'mine', id: tree.id }); }
+  // добиваем дерево: стартовый камень наносит 12 урона при 400 HP.
+  for (let k = 0; k < 40; k++) { tick(750); game.handle('p1', { t: 'mine', id: tree.id }); }
   assert.equal(game.nodes[tree.id].gone, true);
-  assert.equal(countItem(invOf('p1'), 'wood'), 20);
+  assert.equal(countItem(invOf('p1'), 'wood'), 68);
   assert.ok(
     broadcasts.some(b => b.msg.t === 'node' && b.msg.id === tree.id && b.msg.gone === true),
     'об исчезновении должно узнать всех'
@@ -232,7 +255,7 @@ test('добыча: слишком далеко — нет эффекта', () =
   p.pos = [tree.x + 30, tree.y, tree.z + 30];
   game.handle('p1', { t: 'mine', id: tree.id });
   assert.equal(countItem(invOf('p1'), 'wood'), 0);
-  assert.equal(game.nodes[tree.id].hp, 10);
+  assert.equal(game.nodes[tree.id].hp, 400);
 });
 
 test('инвентарь полон — предмет не теряется и удар не засчитывается', () => {
@@ -244,7 +267,7 @@ test('инвентарь полон — предмет не теряется и 
   // забиваем инвентарь камнем
   for (let i = 0; i < INV_SIZE; i++) p.inv[i] = { id: 'stone', count: 1000 };
   game.handle('p1', { t: 'mine', id: tree.id });
-  assert.equal(game.nodes[tree.id].hp, 10, 'при полном инвентаре удар не проходит');
+  assert.equal(game.nodes[tree.id].hp, 400, 'при полном инвентаре удар не проходит');
   assert.equal(lastToast('p1'), 'Инвентарь полон');
   assert.ok(invOf('p1').every(s => s && s.id === 'stone' && s.count === 1000), 'камень цел');
 });
@@ -1205,8 +1228,8 @@ test('метка добычки: первый удар ставит крести
   assert.ok(Math.abs(markR - barkR) < .012, 'центр метки лежит на радиусе коры, не перед стволом');
   assert.ok(localH > .65 && localH < 1.95, 'метка располагается только на стволе');
 
-  //2-й удар точно по метке — вдвое больше
-  tick(750);
+  // Удар по метке проходит с серверным кулдауном, сокращённым в 1.75 раза.
+  tick(Math.round(620 / MINE_HOTSPOT_MULTIPLIER));
   game.handle('p1', { t: 'mine', id: tree.id, pt: mk });
   assert.equal(countItem(invOf('p1'), 'wood'), 2 + 4, 'бонус x2 по метке');
   const g1 = sent.filter(s => s.msg.t === 'gain').pop();
@@ -1235,6 +1258,30 @@ test('метка добычки: первый удар ставит крести
   const restored = makeGame();
   assert.ok(restored.game.load(JSON.parse(JSON.stringify(game.serialize()))));
   assert.deepEqual(restored.game.nodes[tree.id].mk, savedMark, 'текущее место метки переживает перезапуск');
+});
+
+test('финальное попадание по искре добавляет отдельную порцию ресурса', () => {
+  const { game, tick, sent, broadcasts, invOf } = makeGame();
+  game.addPlayer('p1', 'Шахтёр');
+  const p = game.players.get('p1');
+  const rock = game.props.rocks.find(item => item.ore !== 'hqm');
+  assert.ok(rock, 'на карте есть обычная или рудная жила');
+  p.inv[0] = { id: 'pickaxe', count: 1 };
+  p.selSlot = 0;
+  p.pos = [rock.x + 2, rock.y + 1, rock.z + 2];
+
+  game.handle('p1', { t: 'mine', id: rock.id });
+  const mark = [...broadcasts].reverse().find(event => event.msg.t === 'node' && event.msg.id === rock.id)?.msg.mk;
+  assert.ok(Array.isArray(mark), 'после обычного удара появилась искра');
+  game.nodes[rock.id].hp = 25; // оставляем один удар киркой до уничтожения
+  tick(Math.round(560 / MINE_HOTSPOT_MULTIPLIER));
+  game.handle('p1', { t: 'mine', id: rock.id, pt: mark });
+
+  const gain = sent.filter(message => message.msg.t === 'gain').pop();
+  assert.equal(gain.msg.n, 8, 'бонусная порция 5 + отдельная финальная порция 3');
+  assert.equal(gain.msg.bonus, true);
+  assert.equal(game.nodes[rock.id].gone, true);
+  assert.ok(invOf('p1').some(slot => slot && slot.id === gain.msg.id));
 });
 
 test('искры на камнях меняют место после каждого удара', () => {

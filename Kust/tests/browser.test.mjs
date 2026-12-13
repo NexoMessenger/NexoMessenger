@@ -176,7 +176,7 @@ async function mineNodeUntil(page, id, predicate, arg, maxHits = 20) {
       return state.gone.includes(data.id) || wood > data.before;
     }, { id, before }, 2500, 60);
     if (await page.evaluate(predicate, arg).catch(() => false)) return true;
-    // Серверный антиспам-кулдаун добычи — 700 мс.
+    // Инструментальный серверный кулдаун — 500–700 мс; оставляем запас 750 мс.
     await sleep(750);
   }
   return await page.evaluate(predicate, arg).catch(() => false);
@@ -391,7 +391,7 @@ async function offlineSuite() {
       return { kind: rec.kind, visible: rec.mesh.visible, count: a.count, center: [x / a.count, y / a.count, z / a.count] };
     }, tree.id);
     check(!!markBefore && markBefore.kind === 'tree' && markBefore.visible, 'крестик нарисован декалью на стволе');
-    // Mine cooldown is 700 ms; allow it to expire before asking for a second mark.
+    // Wait beyond the active tool's 620 ms cooldown before asking for a second mark.
     await sleep(750);
     await page.evaluate(id => window.__KUST__.mine(id), tree.id);
     await sleep(150);
@@ -435,7 +435,7 @@ async function offlineSuite() {
       return { kind: rec.kind, visible: rec.mesh.visible, count: a.count, center: [x / a.count, y / a.count, z / a.count] };
     }, rock.id);
     check(!!rockMark && rockMark.kind === 'rock' && rockMark.visible, 'искра нанесена декалью на поверхность камня');
-    // Серверный кулдаун добычи — 700 мс; оставляем запас на задержку браузерного кадра.
+    // Кулдаун камня с инструментом — 620 мс; оставляем запас на кадр браузера.
     await sleep(900);
     await page.evaluate(id => window.__KUST__.mine(id), rock.id);
     await sleep(150);
@@ -1589,7 +1589,7 @@ async function onlineSuite() {
         .filter(t => Math.hypot(t.x - sp.x, t.z - sp.z) < 45)
         .sort((a, b) => Math.hypot(a.x - sp.x, a.z - sp.z) - Math.hypot(b.x - sp.x, b.z - sp.z))[0];
     });
-    // дерево 1: 10 ударов → 20 дерева
+    // Дерево имеет 400 HP; с камнем понадобится 34 успешных удара (по 12 урона).
     await pageA.evaluate((t) => {
       const K = window.__KUST__;
       K.teleport(t.x + 3, t.z + 3);
@@ -1602,7 +1602,7 @@ async function onlineSuite() {
     check(treeTargetReady, 'A навёлся на дерево перед началом добычи');
     // Повторяем сетевую команду с серверным кулдауном: тяжёлый WebGL-регрессор
     // не должен превращать проверку серверной синхронизации в FPS-тест.
-    await mineNodeUntil(pageA, tree.id, id => window.__KUST__.state.gone.includes(id), tree.id, 15);
+    await mineNodeUntil(pageA, tree.id, id => window.__KUST__.state.gone.includes(id), tree.id, 40);
     let stA = await pageA.evaluate(() => window.__KUST__.state);
     let woodA = invCount(stA, 'wood');
     console.log('  дерево после первой рубки:', woodA, 'hp gone:', stA.gone.includes(tree.id));

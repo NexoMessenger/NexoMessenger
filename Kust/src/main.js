@@ -17,6 +17,7 @@ import { deployableKindFor, deployableLabel } from '../shared/deployables.js';
 import { BARREL_HIT_COOLDOWN_MS, LOOT_CONTAINER_INFO, LOOT_CRATE_KINDS } from '../shared/loot.js';
 import { heightAt, landscapeAt, ISLAND_RADIUS, BIOMES, islandMaskAt } from '../shared/worldgen.js';
 import { isFoundationType, isDoorType } from '../shared/build.js';
+import { MINE_HOTSPOT_MULTIPLIER } from '../shared/mining.js';
 
 function reportStartupStage(stage) {
   const report = window.__KUST_SET_STARTUP_STAGE__;
@@ -1659,7 +1660,9 @@ function loop() {
       const tool = selId && ITEMS[selId] && ITEMS[selId].tool;
       const nk = t && t.kind === 'node' ? kindOf(t.id) : null;
       const fast = !!(tool && nk && (Array.isArray(tool.on) ? tool.on.includes(nk) : tool.on === nk));
-      const mineMs = fast ? tool.ms + 60 : 850;
+      const hotspot = !!(t?.kind === 'node' && t.point && world.isNodeHotspot(t.id, t.point));
+      const mineBaseMs = fast ? tool.ms + 60 : 850;
+      const mineMs = Math.ceil(mineBaseMs / (hotspot ? MINE_HOTSPOT_MULTIPLIER : 1));
 
       if (held && downedTarget) {
         if (state.actionMode !== 'revive' || state.reviveTarget !== pvpAtk) {

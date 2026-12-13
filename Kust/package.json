@@ -20,6 +20,7 @@
     "test:build-visuals": "node --test tests/build-visuals.test.mjs",
     "test:deployables": "node --test tests/deployable-models.test.mjs",
     "test:loot-models": "node --test tests/loot-models.test.mjs",
+    "test:ore-models": "node --test tests/ore-models.test.mjs",
     "test:loot": "node --test tests/loot.test.mjs",
     "test:loot-browser": "node --test tests/loot-browser.test.mjs",
     "test:doors": "node --test tests/door-models.test.mjs",

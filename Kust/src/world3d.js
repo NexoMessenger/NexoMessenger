@@ -12,6 +12,8 @@ import { createWaterMaterial } from './water.js';
 import { loadDeployableModel } from './deployable-models.js';
 import { loadDoorModel, createDoorPivots } from './door-models.js';
 import { loadRecyclerModel } from './recycler-models.js';
+import { loadOreModel, oreModelKindFor, ORE_MODEL_SCALE } from './ore-models.js';
+import { isMiningHotspotHit } from '../shared/mining.js';
 import {
   RECYCLER_COLLIDER, RECYCLER_INTERACT_RANGE, RECYCLER_MODEL_SCALE, recyclerPose,
 } from '../shared/recycler.js';
@@ -766,6 +768,10 @@ export class World {
     this.doorAnims = new Map();     // id -> {pivots, targets}
     this.shake = new Map();         // id -> time
     this.marks = new Map();         // id -> поверхностная декаль добычки (крестик/искра)
+    this.nodeMarkPoints = new Map(); // серверные точки hotspot для общей проверки с сервером
+    this.markSurfacePlacements = new Map(); // поверхность, нормаль и pose фактически созданной декали
+    this.oreModelledIds = new Set(); // ресурсы, заменённые локальными GLB-инстансами
+    this.oreModelMeshes = new Map();
     this.markGroup = new THREE.Group(); // метки + трассеры (не попадают под прицел)
     this.tracers = [];              // линии выстрелов лука
     this._t = 0;
@@ -1487,8 +1493,9 @@ export class World {
     this.imRock0 = mk(rockGeo0, rockMat, r0, rockColor);
     this.imRock1 = mk(rockGeo1, rockMat, r1, rockColor);
 
-    // вкрапления руды: блестящие крупинки на поверхности рудных камней
-    this.oreList = [...r0, ...r1].filter(it => it.ore);
+    // МВК остаётся с процедурными бирюзовыми вкраплениями; обычные и
+    // железные/серные жилы уже имеют собственную фактуру в GLB-моделях.
+    this.oreList = [...r0, ...r1].filter(it => it.ore === 'hqm');
     if (this.oreList.length) {
       const blobGeo = new THREE.DodecahedronGeometry(0.5, 0);
       const im = new THREE.InstancedMesh(blobGeo,
@@ -1532,6 +1539,85 @@ export class World {
     this._refreshAllStumps();
 
     this._scatterDetails();
+    this._loadOreModels();
+  }
+
+  _loadOreModels() {
+    for (const kind of ['stone', 'iron', 'sulfur']) {
+      if (!this.props.rocks.some(item => oreModelKindFor(item) === kind)) continue;
+      loadOreModel(kind)
+        .then(model => { if (model) this._installOreModel(kind, model); })
+        .catch(error => console.warn(`Не удалось загрузить GLB-жилу ${kind}, оставлен процедурный меш`, error));
+    }
+  }
+
+  _installOreModel(kind, scene) {
+    const items = this.props.rocks.filter(item => oreModelKindFor(item) === kind);
+    if (!items.length || !this.propGroup) return;
+
+    const meshes = [];
+    scene.traverse(object => { if (object.isMesh) meshes.push(object); });
+    if (meshes.length !== 1) throw new Error(`GLB ${kind} должен содержать один объединённый меш, получено: ${meshes.length}`);
+    const source = meshes[0];
+    scene.updateMatrixWorld(true);
+    source.updateWorldMatrix(true, false);
+    const geometry = source.geometry.clone().applyMatrix4(source.matrixWorld);
+    geometry.computeBoundingBox();
+    const bounds = geometry.boundingBox;
+    geometry.translate(
+      -(bounds.min.x + bounds.max.x) / 2,
+      -bounds.min.y,
+      -(bounds.min.z + bounds.max.z) / 2,
+    );
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+
+    const mesh = new THREE.InstancedMesh(geometry, source.material, items.length);
+    mesh.name = `ore-model-${kind}`;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData.nodeIds = items.map(item => item.id);
+    mesh.userData.isProp = true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.propGroup.add(mesh);
+    this.raycastables.push(mesh);
+    const factors = ORE_MODEL_SCALE[kind];
+    this.propMeshes.push({
+      mesh,
+      items,
+      compose: (dummy, item) => this._composeOreModel(dummy, item, factors),
+    });
+    this.oreModelMeshes.set(kind, mesh);
+
+    const dummy = new THREE.Object3D();
+    items.forEach((item, index) => {
+      this._composeOreModel(dummy, item, factors);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+      this.oreModelledIds.add(item.id);
+      this.nodeInstances.set(item.id, { mesh, index, item });
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    for (const item of items) {
+      this._refreshPropInstances(item.id);
+      const mark = this.nodeMarkPoints.get(item.id);
+      if (mark) this.setNodeMark(item.id, mark);
+    }
+  }
+
+  _composeOreModel(dummy, item, factors) {
+    const gone = this.nodesGone && this.nodesGone.has(item.id);
+    const shake = this.shake.get(item.id);
+    let jx = 0, jz = 0;
+    if (shake !== undefined) {
+      const k = Math.max(0, 1 - shake / 0.45);
+      jx = Math.sin(shake * 70) * 0.06 * k;
+      jz = Math.cos(shake * 63) * 0.05 * k;
+    }
+    const scale = gone ? 0.0001 : (item.s || 1);
+    dummy.position.set(item.x + jx, item.y, item.z + jz);
+    dummy.rotation.set(0, item.rot, 0);
+    dummy.scale.set(scale * factors[0], scale * factors[1], scale * factors[2]);
   }
 
   // ---------- мелочь: трава и камешки (статичные, без теней) ----------
@@ -1753,8 +1839,9 @@ export class World {
     dummy.position.set(it.x, it.y, it.z);
     dummy.rotation.set(0, it.rot, 0);
     const gone = this.nodesGone && this.nodesGone.has(it.id);
+    const replacedByOreModel = this.oreModelledIds && this.oreModelledIds.has(it.id);
     const sh = this.shake.get(it.id);
-    let s = gone ? 0.0001 : it.s;
+    let s = gone || replacedByOreModel ? 0.0001 : it.s;
     let jx = 0, jz = 0;
     if (sh !== undefined) {
       const k = Math.max(0, 1 - sh / 0.45);
@@ -1769,10 +1856,11 @@ export class World {
     const item = this.itemById.get(id);
     if (!item) return;
     const dummy = new THREE.Object3D();
-    for (const { mesh, items } of this.propMeshes) {
+    for (const { mesh, items, compose } of this.propMeshes) {
       const idx = items.findIndex(x => x.id === id);
       if (idx >= 0) {
-        this._composeProp(dummy, items[idx]);
+        if (compose) compose(dummy, items[idx]);
+        else this._composeProp(dummy, items[idx]);
         dummy.updateMatrix();
         mesh.setMatrixAt(idx, dummy.matrix);
         mesh.instanceMatrix.needsUpdate = true;
@@ -1909,48 +1997,74 @@ export class World {
     proxy.updateMatrixWorld(true);
 
     const s = item.s || 1;
-    const originY = kind === 'tree'
+    const desiredHeight = kind === 'tree'
       ? mk[1]
-      : item.y + THREE.MathUtils.clamp((mk[1] - item.y) / s, 0.2, 0.58) * s;
-    const center = new THREE.Vector3(item.x, originY, item.z);
-    const direction = new THREE.Vector3(mk[0] - item.x, 0, mk[2] - item.z);
-    if (direction.lengthSq() < 1e-6) direction.set(0, 0, 1);
-    direction.normalize();
-    // Стартуем снаружи и целимся внутрь: так луч проходит лицевую сторону
-    // меша и одинаково работает для открытого цилиндра и скалистых инстансов.
-    const rayOrigin = center.clone().addScaledVector(direction, 2.4 * s);
-    const ray = new THREE.Raycaster(rayOrigin, direction.clone().negate(), 0, 2.4 * s);
-    const hit = ray.intersectObject(proxy, false)[0];
-    proxy.material.dispose();
-    if (!hit || !hit.face) return null;
-
+      : item.y + THREE.MathUtils.clamp((mk[1] - item.y) / s, 0.2, 0.75) * s;
+    const targetAngle = Math.atan2(mk[2] - item.z, mk[0] - item.x);
+    const angleOffsets = kind === 'tree' ? [0] : [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6];
+    const heightOffsets = kind === 'tree' ? [0] : [0, 0.16, -0.16, 0.32, -0.32];
+    const candidates = [];
     const normalMatrix = new THREE.Matrix3().getNormalMatrix(worldMatrix);
-    const normal = hit.face.normal.clone().applyMatrix3(normalMatrix).normalize();
-    const position = hit.point.clone().addScaledVector(normal, 0.0025 * s);
-    const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
-    const orientation = new THREE.Euler().setFromQuaternion(quaternion, 'XYZ');
     const size = kind === 'tree'
       ? new THREE.Vector3(0.46 * s, 0.54 * s, 0.085 * s)
       : new THREE.Vector3(0.48 * s, 0.50 * s, 0.24 * s);
-    const geometry = new DecalGeometry(proxy, position, orientation, size);
-    if (!geometry.attributes.position || geometry.attributes.position.count < 3) {
-      geometry.dispose();
-      return null;
+
+    // Точная высота/азимут от сервера остаются приоритетными. На неровном
+    // GLB-скане луч иногда попадает в выемку; тогда пробуем близкие точки на
+    // том же видимом секторе и принимаем только поверхность в радиусе бонуса.
+    for (const angleOffset of angleOffsets) {
+      for (const heightOffset of heightOffsets) {
+        const originY = desiredHeight + heightOffset * s;
+        if (kind === 'rock' && (originY < item.y + 0.08 * s || originY > item.y + 1.28 * s)) continue;
+        const direction = new THREE.Vector3(Math.cos(targetAngle + angleOffset), 0, Math.sin(targetAngle + angleOffset));
+        const rayOrigin = new THREE.Vector3(item.x, originY, item.z).addScaledVector(direction, 2.4 * s);
+        const ray = new THREE.Raycaster(rayOrigin, direction.clone().negate(), 0, 2.4 * s);
+        const hit = ray.intersectObject(proxy, false)[0];
+        if (!hit?.face || !isMiningHotspotHit(hit.point, mk)) continue;
+        candidates.push({ hit, gap: hit.point.distanceTo(new THREE.Vector3(mk[0], mk[1], mk[2])) });
+      }
     }
-    return geometry;
+    candidates.sort((a, b) => a.gap - b.gap);
+
+    for (const { hit } of candidates) {
+      const normal = hit.face.normal.clone().applyMatrix3(normalMatrix).normalize();
+      const position = hit.point.clone().addScaledVector(normal, 0.015);
+      const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+      const orientation = new THREE.Euler().setFromQuaternion(quaternion, 'XYZ');
+      const geometry = new DecalGeometry(proxy, position, orientation, size);
+      if (!geometry.attributes.position || geometry.attributes.position.count < 3) {
+        geometry.dispose();
+        continue;
+      }
+      proxy.material.dispose();
+      this.markSurfacePlacements.set(id, {
+        surface: hit.point.clone(),
+        normal: normal.clone(),
+        position: position.clone(),
+        quaternion: quaternion.clone(),
+      });
+      return geometry;
+    }
+    proxy.material.dispose();
+    return null;
   }
 
   setNodeMark(id, mk) {
     const rec = this.marks.get(id);
     if (!mk) {
+      this.nodeMarkPoints.delete(id);
+      this.markSurfacePlacements.delete(id);
       if (rec) { rec.mesh.visible = false; rec.mesh.position.set(0, 0, 0); }
       return;
     }
     const kind = id[0] === 't' ? 'tree' : id[0] === 'r' ? 'rock' : null;
-    if (!kind) return;
+    if (!kind || !Array.isArray(mk) || mk.length !== 3 || !mk.every(Number.isFinite)) return;
+    const point = mk.map(Number);
+    this.nodeMarkPoints.set(id, point);
     const visualKind = kind === 'rock' && this.itemById?.get(id)?.ore === 'hqm' ? 'hqm' : kind;
-    const geometry = this._markSurface(id, mk, kind);
+    const geometry = this._markSurface(id, point, kind);
     if (!geometry) {
+      this.markSurfacePlacements.delete(id);
       if (rec) rec.mesh.visible = false;
       return;
     }
@@ -1974,6 +2088,11 @@ export class World {
       marker.mesh.position.set(0, 0, 0);
       marker.mesh.visible = true;
     }
+  }
+
+  isNodeHotspot(id, point) {
+    return !!this.marks.get(id)?.mesh.visible
+      && isMiningHotspotHit(point, this.nodeMarkPoints.get(id));
   }
 
   // трассер стрелы лука (shot от сервера)
