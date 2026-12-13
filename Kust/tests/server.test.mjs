@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Game } from '../server/game.js';
 import { MINE_HOTSPOT_MULTIPLIER, RESOURCE_NODE_HP } from '../shared/mining.js';
 import { makeSlots, addItem, countItem, slotTransfer, transferAll } from '../shared/inventory.js';
-import { INV_SIZE, BOX_SIZE, SMALL_BOX_SIZE, TOOL_CUPBOARD_SIZE, RECIPES, ITEMS } from '../shared/items.js';
+import { INV_SIZE, BOX_SIZE, SMALL_BOX_SIZE, TOOL_CUPBOARD_SIZE, RECIPES, ITEMS, WEAPON_TEST_KIT } from '../shared/items.js';
 import { DEPLOYABLES, upkeepCostsForBuilds } from '../shared/deployables.js';
 import { SEED, ISLAND_RADIUS, findSpawn, heightAt } from '../shared/worldgen.js';
 import {
@@ -45,18 +45,54 @@ function teleportToCell(game, pid, i, j) {
   return { i, j, x: c.x, z: c.z, y };
 }
 
-test('спавн: игрок получает камень, факел и позицию на острове', () => {
+test('спавн выдаёт камень, факел и заряженный боевой тест-комплект', () => {
   const { game } = makeGame();
   const p = game.addPlayer('p1', 'Тестер');
   assert.equal(p.inv.length, INV_SIZE);
   assert.equal(countItem(p.inv, 'rock'), 1);
   assert.equal(countItem(p.inv, 'torch'), 1);
   assert.deepEqual(p.inv.slice(0, 2), [{ id: 'rock', count: 1 }, { id: 'torch', count: 1 }]);
+  for (const item of WEAPON_TEST_KIT) {
+    assert.equal(countItem(p.inv, item.id), item.count, `test kit includes ${item.id}`);
+    if (Number.isInteger(item.loaded)) {
+      assert.equal(p.inv.find(slot => slot?.id === item.id)?.loaded, item.loaded, `${item.id} spawns loaded`);
+    }
+  }
   const spawn = findSpawn(SEED);
   assert.ok(Math.hypot(p.pos[0] - spawn.x, p.pos[2] - spawn.z) < 1);
   const beachMove = [spawn.x + 4, spawn.y + 1.2, spawn.z];
   game.handle('p1', { t: 'move', p: beachMove, r: [0, 0] });
   assert.deepEqual(p.pos, beachMove, `сервер принимает координаты у внешнего берега острова радиусом ${ISLAND_RADIUS} м`);
+});
+
+test('старый сейв получает боевой тест-комплект один раз, комплект возвращается при respawn', () => {
+  const legacyInv = makeSlots(INV_SIZE);
+  legacyInv[0] = { id: 'rock', count: 1 };
+  legacyInv[1] = { id: 'torch', count: 1 };
+  const first = makeGame();
+  assert.equal(first.game.load({
+    version: 2, seed: SEED,
+    players: { 'Старый игрок': { inv: legacyInv, starterKit: true } },
+  }), true);
+  const player = first.game.addPlayer('p1', 'Старый игрок');
+  assert.equal(player.weaponTestKit, true, 'existing saves get the temporary test kit on next join');
+  for (const item of WEAPON_TEST_KIT) assert.equal(countItem(player.inv, item.id), item.count);
+
+  // Reconnecting must not refill ammunition already consumed by the player.
+  player.inv.find(slot => slot?.id === 'pistol').loaded = 3;
+  player.inv.find(slot => slot?.id === 'ammo_9mm').count = 7;
+  const second = makeGame();
+  assert.equal(second.game.load(JSON.parse(JSON.stringify(first.game.serialize()))), true);
+  const returned = second.game.addPlayer('p2', 'Старый игрок');
+  assert.equal(countItem(returned.inv, 'ammo_9mm'), 7, 'reconnect does not reissue consumed reserve ammo');
+  assert.equal(returned.inv.find(slot => slot?.id === 'pistol').loaded, 3, 'reconnect preserves the used magazine');
+
+  second.game._die('p2', 'тест respawn');
+  second.game.handle('p2', { t: 'respawn' });
+  for (const item of WEAPON_TEST_KIT) assert.equal(countItem(returned.inv, item.id), item.count, `${item.id} is restored for testing after respawn`);
+  for (const item of WEAPON_TEST_KIT.filter(entry => Number.isInteger(entry.loaded))) {
+    assert.equal(returned.inv.find(slot => slot?.id === item.id)?.loaded, item.loaded);
+  }
 });
 
 test('стартовый набор сохраняется после выхода и не выдается повторно', () => {
@@ -1318,6 +1354,7 @@ test('лук: выпускает стрелу только после серве
   game.addPlayer('p1', 'Стрелок');
   game.addPlayer('p2', 'Мишень');
   const a = game.players.get('p1'), b = game.players.get('p2');
+  a.inv = makeSlots(INV_SIZE); // тестируем механику лука без выданного стартового боезапаса
   a.pos = [0, 3, 0];
   b.pos = [10, 3, 0];
   a.rot = [-Math.PI / 2, 0];   // forward = (-sin, -cos) = (1, 0) → смотрит на +x
@@ -1359,6 +1396,7 @@ test('магазинное оружие: сервер резервирует п�
   const { game, advance, sent, broadcasts, invOf, lastToast } = makeGame();
   game.addPlayer('p1', 'Стрелок');
   const player = game.players.get('p1');
+  player.inv = makeSlots(INV_SIZE); // тестируем серверный reload на чистом инвентаре
   player.inv[0] = { id: 'lr300', count: 1, loaded: 0 };
   player.selSlot = 0;
   addItem(invOf('p1'), 'ammo_556', 35);
@@ -1396,6 +1434,7 @@ test('медицинский бинт лечит выбранного игрок
   const { game, tick, invOf, lastToast } = makeGame();
   game.addPlayer('p1', 'Медик');
   const player = game.players.get('p1');
+  player.inv = makeSlots(INV_SIZE); // тестируем именно расход двух выданных вручную бинтов
   player.inv[0] = { id: 'bandage', count: 2 };
   player.selSlot = 0;
   player.hp = 50;
@@ -1424,7 +1463,7 @@ test('миграция оружейных слотов нормализует м
   legacyInv[3] = { id: 'rock', count: 1, loaded: 2 };
   assert.equal(game.load({
     version: 1, seed: SEED,
-    players: { 'Старый сейв': { inv: legacyInv, starterKit: true } },
+    players: { 'Старый сейв': { inv: legacyInv, starterKit: true, weaponTestKit: true } },
   }), true);
 
   const player = game.addPlayer('p1', 'Старый сейв');
