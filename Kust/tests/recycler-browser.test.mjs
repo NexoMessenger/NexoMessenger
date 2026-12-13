@@ -31,7 +31,21 @@ async function tapTouch(page, selector) {
   await page.touchscreen.tap(point.x, point.y);
 }
 
-test('offline Recycler raycast opens the shared panel; inventory transfers, five-second cycle and output collection work', { timeout: 60000 }, async () => {
+async function dragMouse(page, fromSelector, toSelector) {
+  const points = await page.evaluate(({ fromSelector, toSelector }) => {
+    const center = selector => {
+      const rect = document.querySelector(selector).getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    };
+    return { from: center(fromSelector), to: center(toSelector) };
+  }, { fromSelector, toSelector });
+  await page.mouse.move(points.from.x, points.from.y);
+  await page.mouse.down();
+  await page.mouse.move(points.to.x, points.to.y, { steps: 8 });
+  await page.mouse.up();
+}
+
+test('offline Recycler raycast opens the shared panel; inventory transfers, five-second cycle and output collection work', { timeout: 120000 }, async () => {
   const vite = await createServer({
     configFile: fileURLToPath(new URL('../vite.config.js', import.meta.url)),
     root: ROOT,
@@ -91,6 +105,11 @@ test('offline Recycler raycast opens the shared panel; inventory transfers, five
     const panelText = await page.$eval('#recycler-section', element => element.innerText);
     assert.doesNotMatch(panelText, /ОБЩИЙ ОБЪЕКТ|Одна единица|6 СЛОТОВ|12 ПРЕДМЕТОВ/,
       'the Recycler panel has no extra explanatory copy');
+    await page.evaluate(() => {
+      const game = window.__KUST__.game();
+      window.__RECYCLER_TEST_NOW__ = game.now();
+      game.now = () => window.__RECYCLER_TEST_NOW__;
+    });
     assert.equal(await page.$eval('#recycler-power', button => button.disabled), false,
       'power remains clickable with an empty input tray');
     await tapTouch(page, '#recycler-power');
@@ -108,7 +127,14 @@ test('offline Recycler raycast opens the shared panel; inventory transfers, five
       'server-authoritative transfer removes the source item');
 
     await tapTouch(page, '#recycler-power');
-    assert.ok(await waitFor(page, () => window.__KUST__?.state?.recycler?.active), 'a touch on power starts the shared Recycler');
+    const runningStatus = await waitFor(page, () => window.__KUST__?.state?.recycler?.active
+      && document.querySelector('#recycler-status-text')?.textContent === 'В РАБОТЕ');
+    assert.ok(runningStatus, 'a touch on power starts the shared Recycler and updates the visible status');
+    assert.equal(await page.$eval('#recycler-status-text', element => element.textContent), 'В РАБОТЕ');
+    assert.equal(await page.$eval('#recycler-power', button => button.textContent), 'ВЫКЛЮЧИТЬ');
+    assert.equal(await page.$eval('#recycler-power', button => button.getAttribute('aria-pressed')), 'true');
+    assert.ok(await page.$eval('#recycler-power', button => getComputedStyle(button).backgroundImage.includes('182, 56, 49')),
+      'the active power control is visibly red');
     await page.evaluate(() => {
       const game = window.__KUST__.game();
       window.__RECYCLER_TEST_NOW__ = game.recycler.nextProcessAt;
@@ -141,6 +167,47 @@ test('offline Recycler raycast opens the shared panel; inventory transfers, five
     assert.ok(await waitFor(page, () => (window.__KUST__?.state?.recycler?.outputs || [])
       .reduce((total, slot) => total + (slot?.id === 'scrap' ? slot.count : 0), 0) === 0),
       'collected output is removed from the shared output tray');
+
+    await page.evaluate(() => window.__KUST__.give('sheet_metal', 1));
+    const firstSheetIndex = await page.evaluate(() => window.__KUST__.state.inv.findIndex(slot => slot?.id === 'sheet_metal'));
+    assert.ok(firstSheetIndex >= 0, 'sheet metal appears in the player inventory');
+    await page.click(`#inv-grid .slot[data-idx="${firstSheetIndex}"]`);
+    assert.ok(await waitFor(page, () => (window.__KUST__?.state?.recycler?.inputs || [])
+      .reduce((total, slot) => total + (slot?.id === 'sheet_metal' ? slot.count : 0), 0) === 1),
+      'sheet metal transfers through the actual inventory click path into a Recycler input slot');
+
+    await page.evaluate(() => window.__KUST__.give('sheet_metal', 1));
+    const secondSheetIndex = await page.evaluate(() => window.__KUST__.state.inv.findIndex(slot => slot?.id === 'sheet_metal'));
+    await dragMouse(page, `#inv-grid .slot[data-idx="${secondSheetIndex}"]`, '#recycler-input-grid .slot[data-idx="0"]');
+    assert.ok(await waitFor(page, () => (window.__KUST__?.state?.recycler?.inputs || [])
+      .reduce((total, slot) => total + (slot?.id === 'sheet_metal' ? slot.count : 0), 0) === 2),
+      'sheet metal also merges through the actual inventory drag path');
+    assert.equal(itemCount(await page.evaluate(() => window.__KUST__.state.inv), 'sheet_metal'), 0,
+      'the server removes both deposited sheet-metal units from inventory');
+
+    await tapTouch(page, '#recycler-power');
+    assert.ok(await waitFor(page, () => window.__KUST__?.state?.recycler?.active), 'the Recycler starts with sheet metal loaded');
+    await page.evaluate(() => {
+      const game = window.__KUST__.game();
+      window.__RECYCLER_TEST_NOW__ = game.recycler.nextProcessAt;
+      game.tick();
+    });
+    const sheetProcessed = await waitFor(page, () => {
+      const recycler = window.__KUST__?.state?.recycler;
+      const scrap = (recycler?.outputs || []).reduce((total, slot) => total + (slot?.id === 'scrap' ? slot.count : 0), 0);
+      return recycler && scrap >= 8 ? recycler : null;
+    });
+    assert.ok(sheetProcessed, 'one sheet-metal unit is processed into its configured outputs');
+    assert.equal(itemCount(sheetProcessed.inputs, 'sheet_metal'), 1, 'one of two sheet-metal units remains for the next cycle');
+    assert.equal(itemCount(sheetProcessed.outputs, 'metal_fragments'), 200);
+    assert.equal(itemCount(sheetProcessed.outputs, 'hq_metal'), 1);
+    assert.equal(sheetProcessed.active, true, 'the machine stays on while another sheet-metal unit remains');
+
+    await tapTouch(page, '#recycler-power');
+    assert.ok(await waitFor(page, () => !window.__KUST__?.state?.recycler?.active), 'the red power control switches the Recycler off');
+    assert.equal(await page.$eval('#recycler-status-text', element => element.textContent), 'ВЫКЛЮЧЕН');
+    assert.equal(await page.$eval('#recycler-power', button => button.textContent), 'ВКЛЮЧИТЬ');
+    assert.equal(await page.$eval('#recycler-power', button => button.getAttribute('aria-pressed')), 'false');
 
     await page.click('#recycler-close');
     assert.ok(await waitFor(page, () => !window.__KUST__?.state?.recyclerOpen), 'closing the panel ends the local session');

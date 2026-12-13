@@ -72,6 +72,30 @@ test('Recycler table keeps all twelve requested recipes and every output is a re
   assert.equal(RECYCLER_CLOSE_RANGE, 4);
 });
 
+test('Recycler tick range-checks only open Recycler sessions and skips closed sessions', () => {
+  const ctx = createGame();
+  const { game } = ctx;
+  game.addPlayer('viewer', 'У переработчика');
+  ctx.enterRecycler('viewer');
+  for (let index = 0; index < 40; index++) game.addPlayer(`idle-${index}`, `Игрок ${index}`);
+
+  let rangeChecks = 0;
+  const distTo = game.distTo.bind(game);
+  game.distTo = (...args) => {
+    rangeChecks++;
+    return distTo(...args);
+  };
+  game.tick();
+  assert.equal(rangeChecks, 1, 'range validation scales with open Recycler sessions, not all connected players');
+  assert.deepEqual([...game.recyclerViewers], ['viewer']);
+
+  game.closeContainer('viewer');
+  assert.equal(game.recyclerViewers.size, 0);
+  rangeChecks = 0;
+  game.tick();
+  assert.equal(rangeChecks, 0, 'the per-second Recycler check is skipped when nobody has it open');
+});
+
 test('server transfers input stacks authoritatively and processes the first occupied slot once per five-second cycle', () => {
   const ctx = createGame();
   const { game, sent } = ctx;
