@@ -485,6 +485,7 @@ const ui = new UI({
     if (state.driver) state.driver.send({ t: 'recyclerPower', on: !!on });
   },
   recyclerClosed() {
+    sounds.setRecyclerActive(false);
     if (state.driver) state.driver.send({ t: 'containerClose' });
   },
   transferSlot(fromRef, toRef, fromSlot) {
@@ -847,18 +848,22 @@ function route(msg) {
       state.boxKind = msg.container === 'corpse' ? 'corpse'
         : LOOT_CRATE_KINDS.includes(msg.container) ? msg.container
           : deployableKindFor(msg.container) || 'large_box';
+      sounds.setRecyclerActive(false);
       ui.setBox(msg.id, msg.slots, state.boxKind,
         msg.title || LOOT_CONTAINER_INFO[state.boxKind]?.title, msg.durability, msg.upkeep);
       break;
     case 'recyclerOpen':
       state.recycler = msg.recycler || null;
       ui.openRecycler(state.recycler);
+      sounds.setRecyclerActive(!!state.recycler?.active);
       break;
     case 'recycler':
       state.recycler = msg.recycler || null;
       ui.setRecycler(state.recycler);
+      sounds.setRecyclerActive(!!state.recycler?.active && ui.recyclerOpen);
       break;
     case 'recyclerClosed':
+      sounds.setRecyclerActive(false);
       if (ui.recyclerOpen) {
         ui.closeRecycler(false);
         if (msg.reason === 'range') ui.toast('Окно Recycler закрыто: вы отошли дальше 4 м', 'bad');

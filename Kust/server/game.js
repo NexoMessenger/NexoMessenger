@@ -170,6 +170,7 @@ export class Game {
       stopReason: null,
     };
     this.players = new Map();   // pid -> { name, pos, rot, inv, lastMineAt, openBox }
+    this.recyclerViewers = new Set(); // только игроки, открывшие общий Recycler
     this.builds = [];           // постройки
     this.boxes = new Map();     // deployable buildId -> container slots
     this.lastUpkeepCheckAt = this.now();
@@ -186,6 +187,15 @@ export class Game {
 
   // ---------- помощники ----------
   playerByPid(pid) { return this.players.get(pid); }
+
+  _setOpenContainer(pid, container = null, boxId = null) {
+    const player = this.playerByPid(pid);
+    if (!player) return;
+    this.recyclerViewers.delete(pid);
+    player.openBox = boxId;
+    player.openContainer = container;
+    if (container === 'recycler') this.recyclerViewers.add(pid);
+  }
 
   _upkeepAssignments() {
     const cupboards = this.builds.filter(build => build.type === 'box'
@@ -363,16 +373,20 @@ export class Game {
 
   _sendRecyclerUpdate() {
     const recycler = this.publicRecycler();
-    for (const [pid, player] of this.players) {
-      if (player.openContainer === 'recycler') this.sendTo(pid, { t: 'recycler', recycler });
+    for (const pid of this.recyclerViewers) {
+      const player = this.playerByPid(pid);
+      if (!player || player.openContainer !== 'recycler') {
+        this.recyclerViewers.delete(pid);
+        continue;
+      }
+      this.sendTo(pid, { t: 'recycler', recycler });
     }
   }
 
   _closeRecyclerForPlayer(pid, reason = 'closed') {
     const player = this.playerByPid(pid);
     if (!player || player.openContainer !== 'recycler') return false;
-    player.openBox = null;
-    player.openContainer = null;
+    this._setOpenContainer(pid);
     this.sendTo(pid, { t: 'recyclerClosed', reason });
     return true;
   }
@@ -385,8 +399,7 @@ export class Game {
       this.toast(pid, 'Подойдите ближе к переработчику (до 3 м)');
       return;
     }
-    player.openBox = null;
-    player.openContainer = 'recycler';
+    this._setOpenContainer(pid, 'recycler');
     this.sendTo(pid, { t: 'recyclerOpen', recycler: this.publicRecycler() });
   }
 
@@ -452,14 +465,16 @@ export class Game {
   _tickRecycler(now = this.now()) {
     const position = this.recyclerPosition;
     if (!position) return;
-    for (const [pid, player] of this.players) {
-      if (player.openContainer === 'recycler'
-        && this.distTo(pid, position.x, position.groundY, position.z) > RECYCLER_CLOSE_RANGE) {
+    const recycler = this.recycler;
+    for (const pid of this.recyclerViewers) {
+      const player = this.playerByPid(pid);
+      if (!player || player.openContainer !== 'recycler') {
+        this.recyclerViewers.delete(pid);
+      } else if (this.distTo(pid, position.x, position.groundY, position.z) > RECYCLER_CLOSE_RANGE) {
         this._closeRecyclerForPlayer(pid, 'range');
       }
     }
 
-    const recycler = this.recycler;
     if (!recycler.active) return;
     if (!Number.isFinite(recycler.nextProcessAt)) recycler.nextProcessAt = now + RECYCLER_INTERVAL_MS;
     if (now < recycler.nextProcessAt) return;
@@ -660,8 +675,7 @@ export class Game {
       this.toast(pid, 'Подойдите ближе к ящику (до 3 м)');
       return;
     }
-    player.openBox = null;
-    player.openContainer = `loot:${crate.id}`;
+    this._setOpenContainer(pid, `loot:${crate.id}`);
     this._startLootCrateRespawn(crate);
     this.sendTo(pid, {
       t: 'box', id: crate.id, container: crate.kind,
@@ -839,7 +853,7 @@ export class Game {
       this.corpses.delete(id);
       for (const [pid, p] of this.players) {
         if (p.openContainer === `corpse:${id}`) {
-          p.openContainer = null;
+          this._setOpenContainer(pid);
           this.sendTo(pid, { t: 'containerGone', id, kind: 'corpse' });
         }
       }
@@ -886,8 +900,7 @@ export class Game {
     p.downed = false;
     p.downedUntil = 0;
     p.downReason = null;
-    p.openBox = null;
-    p.openContainer = null;
+    this._setOpenContainer(pid);
     const corpse = this._makeCorpse(p);
     p.inv = makeSlots(INV_SIZE);
     p.equipment = null;
@@ -936,6 +949,7 @@ export class Game {
       dead: !!p.dead, downed: !!p.downed, downedUntil: p.downedUntil || 0,
       downReason: p.downReason || null,
     };
+    this._setOpenContainer(pid);
     this.players.delete(pid);
   }
 
@@ -1662,8 +1676,7 @@ export class Game {
         this.boxes.delete(b.id);
         for (const [otherPid, opened] of this.players) {
           if (opened.openContainer === `box:${b.id}`) {
-            opened.openBox = null;
-            opened.openContainer = null;
+            this._setOpenContainer(otherPid);
             this.sendTo(otherPid, { t: 'containerGone', id: b.id, kind: deployableKindFor(b) || 'large_box' });
           }
         }
@@ -1698,8 +1711,7 @@ export class Game {
       this.toast(pid, 'Подойдите ближе к контейнеру (до 3 м)'); return;
     }
     const kind = deployableKindFor(b) || 'large_box';
-    p.openBox = b.id;
-    p.openContainer = `box:${b.id}`;
+    this._setOpenContainer(pid, `box:${b.id}`, b.id);
     const slots = this.boxes.get(b.id) || makeSlots(deployableSlotCount(b));
     this.boxes.set(b.id, slots);
     this.sendTo(pid, {
@@ -1716,14 +1728,12 @@ export class Game {
     if (this.distTo(pid, corpse.pos[0], corpse.pos[1], corpse.pos[2]) > INTERACT_RANGE + 1.0) {
       this.toast(pid, 'Слишком далеко от трупа'); return;
     }
-    p.openBox = null;
-    p.openContainer = `corpse:${corpse.id}`;
+    this._setOpenContainer(pid, `corpse:${corpse.id}`);
     this.sendTo(pid, { t: 'box', id: corpse.id, container: 'corpse', title: `${corpse.name} — труп`, slots: corpse.slots });
   }
 
   closeContainer(pid) {
-    const p = this.playerByPid(pid);
-    if (p) { p.openBox = null; p.openContainer = null; }
+    this._setOpenContainer(pid);
   }
 
   closeBox(pid) { this.closeContainer(pid); }

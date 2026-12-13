@@ -1,23 +1,29 @@
 // Процедурные звуки (WebAudio, без внешних ассетов — ничего чужого не используется).
-// Короткие синтезированные эффекты: удар топором, камень, крафт, установка,
-// еда, урон, смерть, замах, щелчок интерфейса.
+// Синтезированные эффекты без аудиофайлов: удары, крафт, интерфейс и шум работающего Recycler.
 
 export class Sounds {
   constructor() {
     this.ctx = null;
     this.master = null;
     this._noiseBuf = null;
-    const unlock = () => this._init();
-    window.addEventListener('pointerdown', unlock, { once: true });
-    window.addEventListener('keydown', unlock, { once: true });
+    this._recyclerLoop = null;
+    this.recyclerActive = false;
+    this._unlock = () => this._init();
+    window.addEventListener('pointerdown', this._unlock);
+    window.addEventListener('keydown', this._unlock);
   }
 
   _init() {
-    if (this.ctx) return;
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      if (this.recyclerActive) this._startRecyclerLoop();
+      return;
+    }
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       this.ctx = new AC();
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.5;
       this.master.connect(this.ctx.destination);
@@ -26,7 +32,10 @@ export class Sounds {
       this._noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = this._noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    } catch { /* без звука — не страшно */ }
+      window.removeEventListener('pointerdown', this._unlock);
+      window.removeEventListener('keydown', this._unlock);
+      if (this.recyclerActive) this._startRecyclerLoop();
+    } catch { /* без звука — не страшно; следующий жест повторит попытку */ }
   }
 
   _noise({ dur = 0.15, freq = 800, q = 1, gain = 0.5, type = 'bandpass', decay = true }) {
@@ -55,6 +64,115 @@ export class Sounds {
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g); g.connect(this.master);
     o.start(t); o.stop(t + dur + 0.02);
+  }
+
+  setRecyclerActive(active) {
+    this.recyclerActive = !!active;
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    if (this.recyclerActive) this._startRecyclerLoop();
+    else this._stopRecyclerLoop();
+  }
+
+  _startRecyclerLoop() {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || !this._noiseBuf || this._recyclerLoop) return;
+    const nodes = [];
+    const sources = [];
+    const makeGain = (value) => {
+      const node = ctx.createGain();
+      nodes.push(node);
+      node.gain.value = value;
+      return node;
+    };
+    try {
+      const output = makeGain(0);
+      output.gain.setValueAtTime(0, ctx.currentTime);
+      output.gain.linearRampToValueAtTime(0.36, ctx.currentTime + 0.18);
+      output.connect(this.master);
+
+      const motor = ctx.createOscillator();
+      nodes.push(motor);
+      sources.push(motor);
+      motor.type = 'triangle';
+      motor.frequency.value = 58;
+      const motorFilter = ctx.createBiquadFilter();
+      nodes.push(motorFilter);
+      motorFilter.type = 'lowpass';
+      motorFilter.frequency.value = 170;
+      motorFilter.Q.value = 0.8;
+      const motorGain = makeGain(0.12);
+      motor.connect(motorFilter);
+      motorFilter.connect(motorGain);
+      motorGain.connect(output);
+      motor.start();
+
+      const grind = ctx.createBufferSource();
+      nodes.push(grind);
+      sources.push(grind);
+      grind.buffer = this._noiseBuf;
+      grind.loop = true;
+      const grindFilter = ctx.createBiquadFilter();
+      nodes.push(grindFilter);
+      grindFilter.type = 'bandpass';
+      grindFilter.frequency.value = 620;
+      grindFilter.Q.value = 0.7;
+      const grindGain = makeGain(0.32);
+      grind.connect(grindFilter);
+      grindFilter.connect(grindGain);
+      grindGain.connect(output);
+      grind.start();
+
+      const wobble = ctx.createOscillator();
+      nodes.push(wobble);
+      sources.push(wobble);
+      wobble.frequency.value = 1.7;
+      const wobbleDepth = makeGain(125);
+      wobble.connect(wobbleDepth);
+      wobbleDepth.connect(grindFilter.frequency);
+      wobble.start();
+
+      this._recyclerLoop = { output, nodes, sources };
+    } catch {
+      for (const source of sources) {
+        try { source.stop(); } catch {}
+      }
+      for (const node of nodes) {
+        try { node.disconnect(); } catch {}
+      }
+    }
+  }
+
+  _stopRecyclerLoop() {
+    const loop = this._recyclerLoop;
+    if (!loop) return;
+    this._recyclerLoop = null;
+    const ctx = this.ctx;
+    const stopAt = (ctx?.currentTime || 0) + 0.14;
+    try {
+      loop.output.gain.cancelScheduledValues(ctx.currentTime);
+      loop.output.gain.setValueAtTime(loop.output.gain.value, ctx.currentTime);
+      loop.output.gain.linearRampToValueAtTime(0.0001, stopAt);
+    } catch {}
+
+    let remaining = loop.sources.length;
+    const disconnect = () => {
+      for (const node of loop.nodes) {
+        try { node.disconnect(); } catch {}
+      }
+    };
+    for (const source of loop.sources) {
+      source.onended = () => {
+        source.onended = null;
+        remaining--;
+        if (remaining <= 0) disconnect();
+      };
+      try { source.stop(stopAt); }
+      catch {
+        remaining--;
+      }
+    }
+    if (remaining <= 0) disconnect();
   }
 
   // удар в дерево — глухой «чок»

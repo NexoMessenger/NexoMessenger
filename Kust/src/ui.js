@@ -964,6 +964,7 @@ export class UI {
     label.textContent = this.recyclerActive ? 'В РАБОТЕ' : 'ВЫКЛЮЧЕН';
     button.textContent = this.recyclerActive ? 'ВЫКЛЮЧИТЬ' : 'ВКЛЮЧИТЬ';
     button.classList.toggle('is-active', this.recyclerActive);
+    button.setAttribute('aria-pressed', String(this.recyclerActive));
     // Keep the control operable on touch screens even when empty; the server
     // reports an empty tray through its status instead of silently disabling it.
     button.disabled = false;
