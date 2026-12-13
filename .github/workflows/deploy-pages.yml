@@ -57,6 +57,14 @@ jobs:
         working-directory: Kust
         run: npm ci
 
+      - name: Verify character item grip targets
+        working-directory: Kust
+        run: npm run test:avatar
+
+      - name: Verify FPS ViewModel weapons and ADS reticle
+        working-directory: Kust
+        run: npm run test:viewmodel-browser
+
       - name: Verify Recycler recipes, transfers, and persistence
         working-directory: Kust
         run: npm run test:recycler
