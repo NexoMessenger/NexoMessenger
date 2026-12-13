@@ -48,13 +48,13 @@ body.menu-open { touch-action: pan-y; }
   width: 22px; height: 22px;
 }
 #crosshair span, #crosshair::before, #crosshair::after {
-  content: ''; position: absolute; background: rgba(255,255,255,.85);
+  content: ''; position: absolute; background: #fff;
   box-shadow: 0 0 3px rgba(0,0,0,.8);
 }
 #crosshair span { left: 9px; top: 9px; width: 4px; height: 4px; border-radius: 50%; }
-#crosshair::before { left: 10px; top: 0; width: 2px; height: 6px; }
-#crosshair::after { left: 10px; bottom: 0; width: 2px; height: 6px; }
-#hud.aiming #crosshair { transform: translate(-50%,-50%) scale(.72); opacity: .72; }
+#crosshair::before { left: 10px; top: 2px; width: 2px; height: 18px; }
+#crosshair::after { left: 2px; top: 10px; width: 18px; height: 2px; }
+#hud.aiming #crosshair { display: none; }
 
 .weapon-ammo {
   position: absolute; left: calc(12px + env(safe-area-inset-left)); top: calc(54px + env(safe-area-inset-top));

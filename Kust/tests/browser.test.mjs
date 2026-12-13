@@ -269,6 +269,42 @@ async function offlineSuite() {
       && firstPerson.clipped && firstPerson.cutHeight < firstPerson.height
       && firstPerson.armTrianglesRemoved > 0,
       `Survivor обрезан по пояс, а полигоны рук удалены (${JSON.stringify(firstPerson)})`);
+    const riggedViewModelArms = await waitEval(page, () => {
+      const vm = window.__KUST__.viewModel();
+      const model = vm.armRigRoot;
+      if (!model?.userData.viewModelCharacterArms) return null;
+      let mesh = null;
+      model.traverse(object => {
+        if (!mesh && object.isSkinnedMesh && object.userData.viewModelCharacterArms) mesh = object;
+      });
+      if (!mesh) return null;
+      const held = vm.activeModel;
+      const gripErrors = ['right', 'left'].map(side => {
+        const target = held?.userData.handGripTargets?.[side];
+        const hand = vm.armRig?.arms?.[side]?.hand;
+        if (!target || !hand) return Infinity;
+        const targetMatrix = target.isObject3D ? target.matrixWorld.elements : held.matrixWorld.elements;
+        const point = target.isObject3D ? [targetMatrix[12], targetMatrix[13], targetMatrix[14]] : [
+          targetMatrix[0] * target[0] + targetMatrix[4] * target[1] + targetMatrix[8] * target[2] + targetMatrix[12],
+          targetMatrix[1] * target[0] + targetMatrix[5] * target[1] + targetMatrix[9] * target[2] + targetMatrix[13],
+          targetMatrix[2] * target[0] + targetMatrix[6] * target[1] + targetMatrix[10] * target[2] + targetMatrix[14],
+        ];
+        const handMatrix = hand.matrixWorld.elements;
+        return Math.hypot(handMatrix[12] - point[0], handMatrix[13] - point[1], handMatrix[14] - point[2]);
+      });
+      return {
+        appearance: model.userData.viewModelArmAppearance,
+        triangles: model.userData.viewModelArmTriangleCount,
+        skinned: mesh.isSkinnedMesh,
+        grips: Object.keys(held?.userData.handGripTargets || {}).sort(),
+        gripErrors,
+      };
+    }, null, 15000);
+    check(riggedViewModelArms?.appearance === 'survivor' && riggedViewModelArms.triangles > 0
+      && riggedViewModelArms.skinned && riggedViewModelArms.grips.join(',') === 'left,right'
+      && riggedViewModelArms.gripErrors.every(error => error < 0.06),
+      `скинированные руки персонажа охватывают обе точки захвата предмета (${JSON.stringify(riggedViewModelArms)})`);
+
     const hqmNodes = await page.evaluate(() => window.__KUST__.findOre('hqm'));
     check(hqmNodes.length >= 4, `на острове сгенерированы глыбы МВК (${hqmNodes.length})`);
     await page.evaluate(() => {
@@ -513,7 +549,48 @@ async function offlineSuite() {
       && window.__KUST__.viewModel().curId === 'torch');
     check(!!torchSelected, 'короткий тап по слоту хотбара выбирает предмет для Three.js');
 
-    const inventoryTestSlots = await page.evaluate((hotbarSize) => {
+    const inventoryFixture = await page.evaluate(() => {
+      const K = window.__KUST__;
+      const player = K.game().players.get('me');
+      const released = [
+        'scrap', 'metal_spring', 'gears', 'metal_pipe', 'sewing_kit', 'rope', 'tarp',
+        'metal_blade', 'propane_tank', 'semi_body', 'rifle_body', 'smg_body', 'sheet_metal',
+      ].map(id => {
+        const index = player.inv.findIndex(slot => slot?.id === id);
+        if (index >= 0) player.inv[index] = null;
+        return index;
+      });
+      K.give('wood', 0); // синхронизировать подготовленные тестовые слоты с интерфейсом
+      return released;
+    });
+    check(inventoryFixture.every(index => index >= HOTBAR_SIZE),
+      `подготовлены свободные слоты для drag-and-drop и экипировки (${JSON.stringify(inventoryFixture)})`);
+
+    let inventoryTestSlots = await page.evaluate((hotbarSize) => {
+      const state = window.__KUST__.state;
+      const inventory = state.inv;
+      return {
+        hotbar: inventory.findIndex((s, i) => i < hotbarSize && s?.id === 'wood'),
+        backpack: inventory.findIndex((s, i) => i >= hotbarSize && !s),
+        woodBackpack: inventory.findIndex((s, i) => i >= hotbarSize && s?.id === 'wood'),
+        movableHotbar: inventory.findIndex((s, i) => i < hotbarSize && i !== state.sel
+          && s && !['rock', 'torch'].includes(s.id)),
+      };
+    }, HOTBAR_SIZE);
+    // The belt is filled by the offline combat kit. Move one spare weapon into
+    // an open backpack slot, then move wood into the newly freed belt slot.
+    if (inventoryTestSlots.hotbar < 0 && inventoryTestSlots.backpack >= HOTBAR_SIZE
+      && inventoryTestSlots.woodBackpack >= HOTBAR_SIZE && inventoryTestSlots.movableHotbar >= 0) {
+      await dragMouse(page, `#inv-hotbar-grid .slot[data-idx="${inventoryTestSlots.movableHotbar}"]`,
+        `#main-grid .slot[data-idx="${inventoryTestSlots.backpack}"]`);
+      await waitEval(page, slots => !!window.__KUST__.state.inv[slots.backpack]
+        && !window.__KUST__.state.inv[slots.movableHotbar], inventoryTestSlots);
+      await dragMouse(page, `#main-grid .slot[data-idx="${inventoryTestSlots.woodBackpack}"]`,
+        `#inv-hotbar-grid .slot[data-idx="${inventoryTestSlots.movableHotbar}"]`);
+      await waitEval(page, slots => window.__KUST__.state.inv[slots.movableHotbar]?.id === 'wood'
+        && !window.__KUST__.state.inv[slots.woodBackpack], inventoryTestSlots);
+    }
+    inventoryTestSlots = await page.evaluate((hotbarSize) => {
       const inventory = window.__KUST__.state.inv;
       return {
         hotbar: inventory.findIndex((s, i) => i < hotbarSize && s?.id === 'wood'),
@@ -588,12 +665,12 @@ async function offlineSuite() {
     const hazmatDownView = await waitEval(page, () => {
       const K = window.__KUST__;
       const body = K.firstPersonState();
-      if (!body.visible) return null;
-      const armParts = [];
-      K.viewModel().holder.traverse(object => {
-        if (object.userData.viewModelArmPart) {
-          armParts.push({ part: object.userData.viewModelArmPart, appearance: object.userData.viewModelArmAppearance });
-        }
+      const vm = K.viewModel();
+      const armModel = vm.armRigRoot;
+      if (!body.visible || armModel?.userData.viewModelArmAppearance !== 'hazmat_suit') return null;
+      const armMeshes = [];
+      armModel.traverse(object => {
+        if (object.isSkinnedMesh && object.userData.viewModelCharacterArms) armMeshes.push(object);
       });
       return {
         visible: body.visible,
@@ -601,18 +678,19 @@ async function offlineSuite() {
         sleeping: K.state.sleeping,
         pitch: K.player().pitch,
         bodyAppearance: body.appearance,
-        viewModelAppearance: K.viewModel().appearance,
+        viewModelAppearance: vm.appearance,
         armTrianglesRemoved: body.armTrianglesRemoved,
-        armParts,
+        armAppearance: armModel.userData.viewModelArmAppearance,
+        armMeshCount: armMeshes.length,
       };
-    }, null, 8000);
+    }, null, 12000);
     check(!!hazmatDownView && hazmatDownView.visible && !hazmatDownView.inventoryOpen && !hazmatDownView.sleeping
       && hazmatDownView.bodyAppearance === 'hazmat_suit'
       && hazmatDownView.viewModelAppearance === 'hazmat_suit'
       && hazmatDownView.armTrianglesRemoved > 0
-      && hazmatDownView.armParts.length > 0
-      && hazmatDownView.armParts.every(part => part.appearance === 'hazmat_suit'),
-      `при взгляде вниз костюм не пропадает и лишние руки не накладываются (${JSON.stringify(hazmatDownView)})`);
+      && hazmatDownView.armAppearance === 'hazmat_suit'
+      && hazmatDownView.armMeshCount > 0,
+      `при взгляде вниз костюм и скинированные руки согласованы, лишние руки тела удалены (${JSON.stringify(hazmatDownView)})`);
     await page.keyboard.press('KeyI');
     await waitEval(page, () => window.__KUST__.state.invOpen);
 
@@ -644,24 +722,27 @@ async function offlineSuite() {
     const armorDownView = await waitEval(page, () => {
       const K = window.__KUST__;
       const body = K.firstPersonState();
-      if (!body.visible) return null;
-      const armAppearances = [];
-      K.viewModel().holder.traverse(object => {
-        if (object.userData.viewModelArmPart) armAppearances.push(object.userData.viewModelArmAppearance);
+      const vm = K.viewModel();
+      const armModel = vm.armRigRoot;
+      if (!body.visible || armModel?.userData.viewModelArmAppearance !== 'metal_armor') return null;
+      const armMeshes = [];
+      armModel.traverse(object => {
+        if (object.isSkinnedMesh && object.userData.viewModelCharacterArms) armMeshes.push(object);
       });
       return {
         bodyAppearance: body.appearance,
-        viewModelAppearance: K.viewModel().appearance,
+        viewModelAppearance: vm.appearance,
         armTrianglesRemoved: body.armTrianglesRemoved,
-        armAppearances,
+        armAppearance: armModel.userData.viewModelArmAppearance,
+        armMeshCount: armMeshes.length,
       };
-    }, null, 8000);
+    }, null, 12000);
     check(!!armorDownView && armorDownView.bodyAppearance === 'metal_armor'
       && armorDownView.viewModelAppearance === 'metal_armor'
       && armorDownView.armTrianglesRemoved > 0
-      && armorDownView.armAppearances.length > 0
-      && armorDownView.armAppearances.every(appearance => appearance === 'metal_armor'),
-      `при взгляде вниз броня и соответствующие руки совпадают (${JSON.stringify(armorDownView)})`);
+      && armorDownView.armAppearance === 'metal_armor'
+      && armorDownView.armMeshCount > 0,
+      `при взгляде вниз броня и скинированные руки совпадают (${JSON.stringify(armorDownView)})`);
     await page.keyboard.press('KeyI');
     await waitEval(page, () => window.__KUST__.state.invOpen);
     await tapTouch(page, '#inv-wear-button');

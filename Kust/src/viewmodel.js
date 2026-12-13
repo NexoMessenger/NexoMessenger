@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { COMPONENT_IDS, ITEMS } from '../shared/items.js';
+import { loadAnimatedCharacter } from './character-models.js';
 
 function makeGrainTexture() {
   if (typeof document === 'undefined') return null;
@@ -159,6 +160,7 @@ const MAT = {
   sulfur: new THREE.MeshStandardMaterial({ color: 0xd9b64a, roughness: 0.85, flatShading: true }),
   iron: new THREE.MeshStandardMaterial({ color: 0xb06a3a, roughness: 0.85, flatShading: true }),
   tarp: new THREE.MeshStandardMaterial({ color: 0x637f70, roughness: 0.95, flatShading: true }),
+  cloth: new THREE.MeshStandardMaterial({ color: 0xb6a88d, roughness: 0.98, flatShading: true }),
   circuitBoard: new THREE.MeshStandardMaterial({ color: 0x28775f, roughness: 0.78, metalness: 0.2, flatShading: true }),
   hazmat: new THREE.MeshStandardMaterial({ color: 0xd1ae34, roughness: 0.82, flatShading: true }),
   hazmatBlue: new THREE.MeshStandardMaterial({ color: 0x397a9a, roughness: 0.8, flatShading: true }),
@@ -930,6 +932,16 @@ function componentItemModel(id = 'scrap') {
   const g = new THREE.Group();
   const steel = MAT.steel, dark = MAT.steelDark, wood = MAT.woodDark;
   switch (id) {
+    case 'cloth':
+      addBox(g, MAT.cloth, [.25, .18, .045], [0, .02, 0], [0, 0, -.12]);
+      addBox(g, MAT.tarp, [.18, .12, .018], [0, .02, .032], [0, 0, .14]);
+      addBox(g, MAT.cloth, [.035, .13, .012], [.08, .08, .044], [0, 0, -.42]);
+      break;
+    case 'sheet_metal':
+      addBox(g, steel, [.28, .22, .025], [0, .02, 0], [0, 0, -.12]);
+      addBox(g, dark, [.055, .13, .03], [-.055, .03, .03], [0, 0, .16]);
+      addBox(g, MAT.brass, [.045, .045, .03], [.085, -.045, .029]);
+      break;
     case 'low_grade_fuel': {
       const can = new THREE.Mesh(new THREE.CapsuleGeometry(.075, .18, 4, 8), MAT.hazmat);
       can.scale.set(.88, 1, .62); can.rotation.z = -.08; can.position.y = .015; g.add(can);
@@ -1053,10 +1065,28 @@ function componentItemModel(id = 'scrap') {
 }
 
 const WEAPON_ASSETS = Object.freeze({
-  lr300: { file: 'lr300.glb', axis: 'x', length: 1.04, yaw: 0.56, position: [0.015, -0.10, -0.23], screen: true },
-  ak47: { file: 'ak47.glb', axis: 'x', length: 1.08, yaw: 0.59, position: [0.01, -0.10, -0.23] },
-  thompson: { file: 'thompson.glb', axis: 'x', length: 1.02, yaw: 0.55, position: [0.015, -0.10, -0.22] },
-  double_barrel: { file: 'double-barrel.glb', axis: 'x', length: 0.98, yaw: 0.55, position: [0.015, -0.10, -0.22] },
+  // Firearm GLBs have their barrel along local -X; rotating the mount by
+  // -90 degrees points every rifle down the camera's -Z axis.
+  lr300: {
+    file: 'lr300.glb', axis: 'x', length: 1.04, yaw: -Math.PI / 2,
+    position: [0.015, -0.10, -0.23], screen: true,
+    grips: { right: [0.18, -0.20, 0], left: [-0.32, -0.16, 0] },
+  },
+  ak47: {
+    file: 'ak47.glb', axis: 'x', length: 1.08, yaw: -Math.PI / 2,
+    position: [0.01, -0.10, -0.23],
+    grips: { right: [0.18, -0.20, 0], left: [-0.32, -0.16, 0] },
+  },
+  thompson: {
+    file: 'thompson.glb', axis: 'x', length: 1.02, yaw: -Math.PI / 2,
+    position: [0.015, -0.10, -0.22],
+    grips: { right: [0.16, -0.18, 0], left: [-0.28, -0.15, 0] },
+  },
+  double_barrel: {
+    file: 'double-barrel.glb', axis: 'x', length: 0.98, yaw: -Math.PI / 2,
+    position: [0.015, -0.10, -0.22],
+    grips: { right: [0.17, -0.19, 0], left: [-0.29, -0.15, 0] },
+  },
   bow: { file: 'hunting-bow.glb', axis: 'y', length: 0.94, yaw: 0.08, position: [-0.10, -0.03, -0.25], screen: false },
 });
 const MODEL_BASE_URL = import.meta.env?.BASE_URL || './';
@@ -1105,27 +1135,43 @@ function weaponAssetViewModel(id) {
   return model;
 }
 
-function createUniversalHandRig(model) {
+function configureItemHandGrips(model) {
   const arms = [];
   model.traverse((object) => {
     if (!object.userData.handArm || !object.parent) return;
     arms.push({
       from: object.userData.armFrom || [.5, -.62, .42],
       to: object.userData.armTo || [0, -.08, .02],
-      sleeve: object.userData.armSleeve || MAT.sleeve,
       parent: object.parent,
       object,
     });
   });
-  if (!arms.length) return model;
-  const rig = new THREE.Group();
-  rig.name = 'universal-hand-rig';
-  rig.userData.universalHandRig = true;
+
+  const grips = {};
   for (const arm of arms) {
+    const side = arm.from[0] < 0 ? 'left' : 'right';
+    grips[side] = arm.to.slice();
     arm.parent.remove(arm.object);
-    rig.add(armTo(arm.to, arm.from, arm.sleeve));
+    arm.object.traverse((object) => object.geometry?.dispose());
   }
-  model.add(rig);
+
+  if (!grips.right && grips.left) grips.right = grips.left.slice();
+  if (!grips.left && grips.right) {
+    model.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3());
+    const [x, y, z] = grips.right;
+    if (size.y >= size.x && size.y >= size.z) {
+      grips.left = [x - Math.min(.08, size.x * .14), y + THREE.MathUtils.clamp(size.y * .28, .1, .22), z];
+    } else if (size.z > size.x) {
+      grips.left = [x, y + .025, z - THREE.MathUtils.clamp(size.z * .28, .08, .2)];
+    } else {
+      grips.left = [x - THREE.MathUtils.clamp(size.x * .28, .09, .2), y + .025, z];
+    }
+  }
+
+  model.userData.handGripTargets = grips;
+  model.userData.characterHandRigRequired = true;
   return model;
 }
 
@@ -1197,56 +1243,245 @@ export const ITEM_MODEL_IDS = Object.freeze(Object.keys(MODELS));
 export function createItemModel(id) {
   const model = (MODELS[id] || fist)(id);
   model.userData.itemId = id || null;
-  return createUniversalHandRig(model);
+  return configureItemHandGrips(model);
 }
 
-function createAmmoScreen() {
+const LR300_SCREEN_RECTS = Object.freeze([
+  Object.freeze({ x: 2, y: 68, width: 33, height: 21, digits: 3 }),
+  Object.freeze({ x: 0, y: 458, width: 20, height: 21, digits: 2 }),
+]);
+
+function drawLR300Screen(context, state, { emissive = false } = {}) {
+  const loaded = Number.isFinite(Number(state?.loaded))
+    ? Math.max(0, Math.floor(Number(state.loaded))) : 0;
+  for (const rect of LR300_SCREEN_RECTS) {
+    context.fillStyle = '#030406';
+    context.fillRect(rect.x, rect.y, rect.width, rect.height);
+
+    const value = String(loaded).padStart(rect.digits, '0').slice(-rect.digits);
+    const scale = rect.digits === 3 ? 1 : .74;
+    context.save();
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.font = `bold ${Math.round(rect.height * scale)}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+    context.fillStyle = '#ff344f';
+    context.shadowColor = '#ff183f';
+    context.shadowBlur = emissive ? 2 : 5;
+    context.fillText(value, rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width - 2);
+    context.restore();
+  }
+}
+
+function createLR300AmmoDisplay(visual) {
   if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 256; canvas.height = 128;
-  const context = canvas.getContext('2d');
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  const housing = new THREE.Mesh(
-    new THREE.BoxGeometry(.155, .086, .018),
-    new THREE.MeshStandardMaterial({ color: 0x10191a, metalness: .72, roughness: .38 }),
-  );
-  housing.position.z = -.002;
-  const face = new THREE.Mesh(
-    new THREE.PlaneGeometry(.132, .061),
-    new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide, toneMapped: false }),
-  );
-  face.position.z = .009;
-  const group = new THREE.Group();
-  group.name = 'lr300-ammo-led';
-  group.add(housing, face);
-  const screen = {
-    group,
-    update(state) {
-      const loaded = Number.isInteger(state?.loaded) ? state.loaded : 0;
-      const reserve = Number.isInteger(state?.reserve) ? state.reserve : 0;
-      context.clearRect(0, 0, canvas.width, canvas.height);
-      context.fillStyle = '#04110b'; context.fillRect(0, 0, canvas.width, canvas.height);
-      context.strokeStyle = '#43ff9a'; context.lineWidth = 5; context.strokeRect(5, 5, 246, 118);
-      context.fillStyle = '#70ffb4'; context.font = 'bold 18px monospace';
-      context.textAlign = 'left'; context.fillText('LR-300  5.56', 16, 28);
-      context.textAlign = 'center'; context.font = 'bold 68px monospace';
-      context.shadowColor = '#2aff8d'; context.shadowBlur = 12;
-      context.fillText(String(loaded).padStart(2, '0'), 100, 99);
-      context.shadowBlur = 0;
-      context.textAlign = 'right'; context.font = 'bold 20px monospace';
-      context.fillText(`R ${reserve}`, 238, 98);
-      texture.needsUpdate = true;
-    },
-    dispose() {
-      texture.dispose();
-      housing.geometry.dispose(); housing.material.dispose();
-      face.geometry.dispose(); face.material.dispose();
-    },
-  };
-  screen.update(null);
-  return screen;
+  let display = null;
+  const materialClones = new Set();
+  const textureRecords = new Map();
+
+  visual.traverse((object) => {
+    if (!object.isMesh || !object.material) return;
+    const sourceMaterials = Array.isArray(object.material) ? object.material : [object.material];
+    let changed = false;
+    const materials = sourceMaterials.map((sourceMaterial) => {
+      const sourceMap = sourceMaterial?.map;
+      if (!sourceMap?.image || !sourceMaterial.emissive) return sourceMaterial;
+      let record = textureRecords.get(sourceMap);
+      if (!record) {
+        const image = sourceMap.image;
+        const width = image.width || image.videoWidth;
+        const height = image.height || image.videoHeight;
+        if (!width || !height) return sourceMaterial;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width; canvas.height = height;
+        const context = canvas.getContext('2d');
+        if (!context) return sourceMaterial;
+        context.drawImage(image, 0, 0, width, height);
+
+        const glowCanvas = document.createElement('canvas');
+        glowCanvas.width = width; glowCanvas.height = height;
+        const glowContext = glowCanvas.getContext('2d');
+        if (!glowContext) return sourceMaterial;
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.copy(sourceMap);
+        texture.image = canvas;
+        texture.needsUpdate = true;
+        const emissiveTexture = new THREE.CanvasTexture(glowCanvas);
+        emissiveTexture.copy(sourceMap);
+        emissiveTexture.image = glowCanvas;
+        emissiveTexture.colorSpace = THREE.SRGBColorSpace;
+        emissiveTexture.needsUpdate = true;
+        display = {
+          canvas, context, glowCanvas, glowContext,
+          texture,
+          emissiveTexture,
+          materialClones,
+          update(state) {
+            for (const target of [this.context, this.glowContext]) {
+              target.clearRect(0, 0, width, height);
+              if (target === this.context) target.drawImage(image, 0, 0, width, height);
+              drawLR300Screen(target, state, { emissive: target === this.glowContext });
+            }
+            this.texture.needsUpdate = true;
+            this.emissiveTexture.needsUpdate = true;
+          },
+          dispose() {
+            this.texture.dispose();
+            this.emissiveTexture.dispose();
+            for (const material of this.materialClones) material.dispose();
+            this.materialClones.clear();
+          },
+        };
+        record = { texture: display.texture, emissiveTexture: display.emissiveTexture };
+        textureRecords.set(sourceMap, record);
+      }
+
+      const material = sourceMaterial.clone();
+      material.map = record.texture;
+      material.emissiveMap = record.emissiveTexture;
+      material.emissive.set(0xffffff);
+      material.emissiveIntensity = Math.max(1.35, material.emissiveIntensity || 0);
+      material.needsUpdate = true;
+      materialClones.add(material);
+      changed = true;
+      return material;
+    });
+
+    if (changed) object.material = Array.isArray(object.material) ? materials : materials[0];
+  });
+
+  display?.update(null);
+  return display;
+}
+
+const VIEWMODEL_ARM_WEIGHT_THRESHOLD = 0.34;
+
+function normalizedBoneName(name) {
+  return String(name || '').replace(/^mixamorig:?/i, '');
+}
+
+function prepareCharacterArmRig(model, appearance) {
+  let mesh = null;
+  let ownedGeometry = null;
+  model.traverse((object) => {
+    if (!object.isSkinnedMesh) {
+      if (object.isMesh) object.visible = false;
+      return;
+    }
+    if (mesh) {
+      object.visible = false;
+      return;
+    }
+    mesh = object;
+    const source = object.geometry;
+    const positions = source.getAttribute('position');
+    const skinIndices = source.getAttribute('skinIndex');
+    const skinWeights = source.getAttribute('skinWeight');
+    if (!positions || !skinIndices || !skinWeights) return;
+
+    const armJoints = new Set();
+    object.skeleton?.bones.forEach((bone, index) => {
+      if (/^(?:Left|Right)(?:Shoulder|Arm|ForeArm|Hand)$/i.test(normalizedBoneName(bone.name))) {
+        armJoints.add(index);
+      }
+    });
+    const sourceIndex = source.getIndex();
+    const indexCount = sourceIndex ? sourceIndex.count : positions.count;
+    if (!armJoints.size || indexCount < 3 || indexCount % 3 !== 0) return;
+
+    const keptIndices = [];
+    for (let face = 0; face < indexCount; face += 3) {
+      let armWeight = 0;
+      const faceIndices = [];
+      for (let corner = 0; corner < 3; corner++) {
+        const vertexIndex = sourceIndex ? sourceIndex.getX(face + corner) : face + corner;
+        faceIndices.push(vertexIndex);
+        for (let influence = 0; influence < skinIndices.itemSize; influence++) {
+          if (armJoints.has(skinIndices.getComponent(vertexIndex, influence))) {
+            armWeight += skinWeights.getComponent(vertexIndex, influence) / 3;
+          }
+        }
+      }
+      if (armWeight > VIEWMODEL_ARM_WEIGHT_THRESHOLD) keptIndices.push(...faceIndices);
+    }
+    if (!keptIndices.length) return;
+
+    const geometry = source.clone();
+    geometry.setIndex(keptIndices);
+    geometry.clearGroups();
+    geometry.setDrawRange(0, keptIndices.length);
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    object.geometry = geometry;
+    object.frustumCulled = false;
+    object.castShadow = false;
+    object.receiveShadow = false;
+    object.userData.viewModelCharacterArms = true;
+    object.userData.viewModelArmAppearance = appearance;
+    ownedGeometry = geometry;
+  });
+
+  if (!mesh || !ownedGeometry) return null;
+  const bones = new Map();
+  for (const bone of mesh.skeleton.bones) bones.set(normalizedBoneName(bone.name), bone);
+  const arms = {};
+  for (const side of ['Left', 'Right']) {
+    const hand = bones.get(`${side}Hand`);
+    const chain = ['ForeArm', 'Arm', 'Shoulder']
+      .map((part) => bones.get(`${side}${part}`))
+      .filter(Boolean);
+    if (!hand || !chain.length) continue;
+    arms[side.toLowerCase()] = { hand, chain };
+  }
+  if (!arms.left || !arms.right) {
+    ownedGeometry.dispose();
+    return null;
+  }
+
+  const restQuaternions = new Map();
+  for (const arm of Object.values(arms)) {
+    for (const bone of [...arm.chain, arm.hand]) restQuaternions.set(bone, bone.quaternion.clone());
+  }
+  model.name = 'viewmodel-character-arms';
+  model.scale.set(1, .78, .78);
+  model.position.set(0, -1.1, -.25);
+  model.userData.viewModelCharacterArms = true;
+  model.userData.viewModelArmAppearance = appearance;
+  model.userData.viewModelArmTriangleCount = ownedGeometry.index?.count / 3 || 0;
+  model.updateMatrixWorld(true);
+  mesh.skeleton.update();
+  return { model, mesh, geometry: ownedGeometry, arms, restQuaternions, appearance };
+}
+
+function solveCharacterArm(rig, arm, target) {
+  const end = new THREE.Vector3();
+  const origin = new THREE.Vector3();
+  const from = new THREE.Vector3();
+  const to = new THREE.Vector3();
+  const worldDelta = new THREE.Quaternion();
+  const parentWorld = new THREE.Quaternion();
+  const parentPosition = new THREE.Vector3();
+  const parentScale = new THREE.Vector3();
+  const localDelta = new THREE.Quaternion();
+
+  for (let iteration = 0; iteration < 8; iteration++) {
+    for (const joint of arm.chain) {
+      // Update only the shoulder-to-hand branch; refreshing the full skinned
+      // mesh and skeleton for every CCD joint makes mobile rendering expensive.
+      arm.hand.updateWorldMatrix(true, false);
+      end.setFromMatrixPosition(arm.hand.matrixWorld);
+      origin.setFromMatrixPosition(joint.matrixWorld);
+      from.copy(end).sub(origin);
+      to.copy(target).sub(origin);
+      if (from.lengthSq() < 1e-8 || to.lengthSq() < 1e-8) continue;
+      if (end.distanceToSquared(target) < 0.000025) return;
+
+      worldDelta.setFromUnitVectors(from.normalize(), to.normalize());
+      joint.parent.matrixWorld.decompose(parentPosition, parentWorld, parentScale);
+      localDelta.copy(parentWorld).invert().multiply(worldDelta).multiply(parentWorld);
+      joint.quaternion.premultiply(localDelta);
+    }
+  }
 }
 
 function createBowDrawRig(anchor) {
@@ -1294,10 +1529,13 @@ export class ViewModel {
     this.group.add(this.holder);
     this.curId = undefined;
     this.heldToken = 0;
+    this.armLoadToken = 0;
     this.activeModel = null;
+    this.armRig = null;
+    this.armRigRoot = null;
     this.appearance = 'survivor';
     this.weaponState = null;
-    this.ammoScreen = null;
+    this.ammoDisplay = null;
     this.bowRig = null;
     this.drawProgress = 0;
     this.adsTarget = 0;
@@ -1310,20 +1548,22 @@ export class ViewModel {
     if (id === this.curId) return;
     this.heldToken++;
     this.curId = id || null;
-    this.ammoScreen?.dispose(); this.ammoScreen = null;
+    this.ammoDisplay?.dispose(); this.ammoDisplay = null;
     this.bowRig?.dispose(); this.bowRig = null;
+    this._releaseArmRig();
     this.drawProgress = 0;
     this.action = { type: 'idle', elapsed: 1, duration: 0 };
     this.holder.clear();
     const model = createItemModel(this.curId);
     this.activeModel = model;
     if (this.curId === 'rock') {
-      // Компенсируем смещение правой руки: крупный камень остаётся по центру экрана.
+      // Камень остаётся по центру, а настоящие кисти подстраиваются к новым точкам захвата.
       model.position.add(new THREE.Vector3(-0.25, 0.16, 0));
       model.scale.multiplyScalar(1.08);
     }
     this.holder.add(model);
     this._applyArmAppearance();
+    this._loadCharacterArms();
 
     const assetId = model.userData.weaponAssetId;
     if (assetId && WEAPON_ASSETS[assetId] && typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -1335,22 +1575,74 @@ export class ViewModel {
         anchor.clear();
         const prepared = this._prepareWeaponAsset(assetId, scene);
         anchor.add(prepared);
-        if (WEAPON_ASSETS[assetId].screen) {
-          this.ammoScreen = createAmmoScreen();
-          if (this.ammoScreen) {
-            this.ammoScreen.group.position.set(.02, .105, .065);
-            anchor.add(this.ammoScreen.group);
-            this._updateAmmoScreen();
-          }
+        if (prepared.userData.handGripTargets) {
+          model.userData.handGripTargets = prepared.userData.handGripTargets;
         }
         if (assetId === 'bow') {
           this.bowRig = createBowDrawRig(anchor);
           this.bowRig.setProgress(this.drawProgress);
         }
+        this._updateAmmoDisplay();
+        this._updateArmRigPose();
       }).catch((error) => {
         console.warn(`[Kust] failed to load weapon model ${assetId}`, error);
       });
     }
+  }
+
+  _releaseArmRig() {
+    if (this.armRigRoot) this.armRigRoot.removeFromParent();
+    this.armRig?.geometry?.dispose();
+    this.armRig = null;
+    this.armRigRoot = null;
+  }
+
+  _loadCharacterArms() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const request = ++this.armLoadToken;
+    const heldToken = this.heldToken;
+    const appearance = this.appearance;
+    loadAnimatedCharacter(appearance).then((asset) => {
+      if (request !== this.armLoadToken || heldToken !== this.heldToken || appearance !== this.appearance) return;
+      const rig = prepareCharacterArmRig(asset.model, appearance);
+      if (!rig) {
+        console.warn(`[Kust] character model ${appearance} has no usable first-person arm rig`);
+        return;
+      }
+      this._releaseArmRig();
+      this.armRig = rig;
+      this.armRigRoot = rig.model;
+      this.holder.add(rig.model);
+      this._applyArmAppearance();
+      this._updateArmRigPose();
+    }).catch((error) => {
+      if (request === this.armLoadToken) {
+        console.warn(`[Kust] failed to load first-person arms (${appearance})`, error);
+      }
+    });
+  }
+
+  _updateArmRigPose() {
+    const rig = this.armRig;
+    const gripTargets = this.activeModel?.userData.handGripTargets;
+    if (!rig || !gripTargets) return;
+
+    this.holder.updateWorldMatrix(true, true);
+    for (const [bone, quaternion] of rig.restQuaternions) bone.quaternion.copy(quaternion);
+
+    for (const side of ['right', 'left']) {
+      const targetRef = gripTargets[side];
+      if (!targetRef) continue;
+      const target = new THREE.Vector3();
+      if (targetRef.isObject3D) targetRef.getWorldPosition(target);
+      else if (Array.isArray(targetRef) && targetRef.length >= 3) {
+        target.fromArray(targetRef);
+        this.activeModel.localToWorld(target);
+      } else continue;
+      solveCharacterArm(rig, rig.arms[side], target);
+    }
+    rig.model.updateMatrixWorld(true);
+    rig.mesh.skeleton.update();
   }
 
   _prepareWeaponAsset(id, source) {
@@ -1370,29 +1662,44 @@ export class ViewModel {
     const longAxis = config.axis === 'y' ? size.y : size.x;
     const scale = config.length / Math.max(.01, longAxis);
     visual.scale.setScalar(scale);
+
+    if (id === 'lr300') {
+      this.ammoDisplay?.dispose();
+      this.ammoDisplay = createLR300AmmoDisplay(visual);
+    }
+
     const mount = new THREE.Group();
     mount.name = `${id}-viewmodel`;
     mount.rotation.y = config.yaw;
     mount.position.set(...config.position);
     mount.add(visual);
+    if (config.grips) {
+      const gripTargets = {};
+      for (const side of ['right', 'left']) {
+        const grip = new THREE.Object3D();
+        grip.name = `${side}-hand-grip`;
+        grip.position.set(...config.grips[side]);
+        mount.add(grip);
+        gripTargets[side] = grip;
+      }
+      mount.userData.handGripTargets = gripTargets;
+    }
     return mount;
   }
 
   setAppearance(appearance = 'survivor') {
-    this.appearance = ['hazmat_suit', 'metal_armor'].includes(appearance) ? appearance : 'survivor';
+    const next = ['hazmat_suit', 'metal_armor'].includes(appearance) ? appearance : 'survivor';
+    if (next === this.appearance) return;
+    this.appearance = next;
+    this._loadCharacterArms();
     this._applyArmAppearance();
   }
 
   _applyArmAppearance() {
-    const sleeve = this.appearance === 'hazmat_suit' ? MAT.hazmat
-      : this.appearance === 'metal_armor' ? MAT.armorPlate : null;
-    const glove = this.appearance === 'survivor' ? MAT.skin : MAT.gunDark;
-    this.holder.traverse((object) => {
-      const part = object.userData.viewModelArmPart;
-      if (part === 'sleeve') object.material = sleeve || object.userData.viewModelBaseMaterial;
-      else if (part === 'glove') object.material = glove;
-      if (part) object.userData.viewModelArmAppearance = this.appearance;
-    });
+    if (!this.armRig) return;
+    const appearance = this.armRig.appearance;
+    this.armRigRoot.userData.viewModelArmAppearance = appearance;
+    this.armRig.mesh.userData.viewModelArmAppearance = appearance;
   }
 
   setWeaponState(state) {
@@ -1403,11 +1710,13 @@ export class ViewModel {
     );
     this.weaponState = next;
     if (startedReload && next.weaponId === this.curId) this.reload(next.reloadMs);
-    this._updateAmmoScreen();
+    this._updateAmmoDisplay();
   }
 
-  _updateAmmoScreen() {
-    if (this.ammoScreen && this.weaponState?.weaponId === 'lr300') this.ammoScreen.update(this.weaponState);
+  _updateAmmoDisplay() {
+    if (this.ammoDisplay && this.weaponState?.weaponId === 'lr300') {
+      this.ammoDisplay.update(this.weaponState);
+    }
   }
 
   setADS(active) { this.adsTarget = active ? 1 : 0; }
@@ -1461,5 +1770,6 @@ export class ViewModel {
       if (flameInner) flameInner.scale.y = .95 + .08 * Math.sin(time * 23);
       if (flameLick) flameLick.rotation.z = .33 + .12 * Math.sin(time * 19);
     }
+    this._updateArmRigPose();
   }
 }

@@ -125,7 +125,7 @@ test('every inventory item has a polished interface icon and a shaped 3D hand mo
       model.traverse(object => { if (object.isMesh) meshes.push(object); });
       const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
       assert.equal(model.userData.itemId, id);
-      assert.ok(meshes.length >= 2, `${id} should have recognizable model parts`);
+      assert.ok(meshes.length >= 1, `${id} should have a visible model mesh`);
       assert.ok(size.x > .05 && size.y > .05 && size.z > .02, `${id} should occupy a visible volume`);
       for (const mesh of meshes) mesh.geometry.dispose();
     } catch (error) {
@@ -135,56 +135,44 @@ test('every inventory item has a polished interface icon and a shaped 3D hand mo
   }
 });
 
-test('starting stone is centered and visibly held with both hands', () => {
-  const camera = new THREE.PerspectiveCamera();
-  const viewModel = new ViewModel(camera);
+test('starting stone is centered and supplies separated grip targets for both hands', () => {
+  const viewModel = new ViewModel(new THREE.PerspectiveCamera());
   viewModel.setHeld('rock');
   viewModel.group.updateMatrixWorld(true);
-  const held = viewModel.holder.children[0];
-  const arms = [];
-  held.traverse(object => {
-    if (object.userData.handArm) arms.push(object);
-    object.geometry?.dispose();
-  });
+  const held = viewModel.activeModel;
+  const grips = held.userData.handGripTargets;
   assert.equal(held.userData.twoHanded, true);
-  assert.equal(arms.length, 2, 'the stone model has two visible hand-and-arm groups');
+  assert.deepEqual(Object.keys(grips).sort(), ['left', 'right']);
+  assert.ok(new THREE.Vector3(...grips.left).distanceTo(new THREE.Vector3(...grips.right)) > 0.2,
+    'the two real rig hands receive distinct grip points');
   const bounds = new THREE.Box3().setFromObject(held);
   assert.ok(Math.abs(bounds.getCenter(new THREE.Vector3()).x) < 0.12,
     'held stone is horizontally centered after compensating for the hand-side offset');
+  held.traverse(object => object.geometry?.dispose());
 });
 
-test('every held item renders hands that match Survivor, Hazmat, and Metal Armor', () => {
+test('every held item provides grip targets for the selected character arm rig', () => {
   const viewModel = new ViewModel(new THREE.PerspectiveCamera());
   const disposeHeld = held => held.traverse(object => object.geometry?.dispose());
-  disposeHeld(viewModel.holder.children[0]); // default unarmed model from the constructor
+  disposeHeld(viewModel.activeModel); // default unarmed model from the constructor
 
   for (const itemId of ITEM_MODEL_IDS) {
     viewModel.setHeld(itemId);
-    const held = viewModel.holder.children[0];
-    const sleeves = [];
-    const gloves = [];
-    held.traverse(object => {
-      if (object.userData.viewModelArmPart === 'sleeve') sleeves.push(object);
-      if (object.userData.viewModelArmPart === 'glove') gloves.push(object);
-    });
-    assert.ok(sleeves.length > 0 && gloves.length > 0, `${itemId} exposes both held-arm materials`);
+    const held = viewModel.activeModel;
+    const grips = held.userData.handGripTargets;
+    assert.ok(grips?.right && grips?.left, `${itemId} defines right-hand and left-hand grip targets`);
+    for (const [side, target] of Object.entries(grips)) {
+      assert.equal(target.length, 3, `${itemId}/${side} has a 3D grip position`);
+      assert.ok(target.every(Number.isFinite), `${itemId}/${side} grip target is finite`);
+    }
+    let proceduralArms = 0;
+    held.traverse(object => { if (object.userData.handArm) proceduralArms++; });
+    assert.equal(proceduralArms, 0, `${itemId} no longer renders primitive arm placeholders`);
 
-    viewModel.setAppearance('survivor');
-    assert.ok(sleeves.every(object => object.userData.viewModelArmAppearance === 'survivor'
-      && object.material === object.userData.viewModelBaseMaterial), `${itemId} restores Survivor sleeves`);
-    assert.ok(gloves.every(object => object.material === object.userData.viewModelBaseMaterial), `${itemId} restores Survivor hands`);
-
-    viewModel.setAppearance('hazmat_suit');
-    assert.ok(sleeves.every(object => object.userData.viewModelArmAppearance === 'hazmat_suit'
-      && object.material.color.getHex() === 0xd1ae34), `${itemId} uses yellow Hazmat sleeves`);
-    assert.ok(gloves.every(object => object.userData.viewModelArmAppearance === 'hazmat_suit'
-      && object.material.color.getHex() === 0x879094), `${itemId} uses covered Hazmat hands`);
-
-    viewModel.setAppearance('metal_armor');
-    assert.ok(sleeves.every(object => object.userData.viewModelArmAppearance === 'metal_armor'
-      && object.material.color.getHex() === 0x737e83), `${itemId} uses armored sleeves`);
-    assert.ok(gloves.every(object => object.userData.viewModelArmAppearance === 'metal_armor'
-      && object.material.color.getHex() === 0x879094), `${itemId} uses armored gloves`);
+    for (const appearance of ['survivor', 'hazmat_suit', 'metal_armor']) {
+      viewModel.setAppearance(appearance);
+      assert.equal(viewModel.appearance, appearance, `${itemId} accepts ${appearance} for its rigged hands`);
+    }
     disposeHeld(held);
   }
 });
