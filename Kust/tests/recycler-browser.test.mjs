@@ -23,6 +23,14 @@ function itemCount(slots, id) {
   return (slots || []).reduce((total, slot) => total + (slot?.id === id ? slot.count : 0), 0);
 }
 
+async function tapTouch(page, selector) {
+  const point = await page.$eval(selector, element => {
+    const rect = element.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  });
+  await page.touchscreen.tap(point.x, point.y);
+}
+
 test('offline Recycler raycast opens the shared panel; inventory transfers, five-second cycle and output collection work', { timeout: 60000 }, async () => {
   const vite = await createServer({
     configFile: fileURLToPath(new URL('../vite.config.js', import.meta.url)),
@@ -80,6 +88,14 @@ test('offline Recycler raycast opens the shared panel; inventory transfers, five
     assert.ok(await waitFor(page, () => window.__KUST__?.state?.recyclerOpen), 'the E action opens the Recycler panel');
     assert.equal(await page.$$eval('#recycler-input-grid .slot', slots => slots.length), 6);
     assert.equal(await page.$$eval('#recycler-output-grid .slot', slots => slots.length), 6);
+    const panelText = await page.$eval('#recycler-section', element => element.innerText);
+    assert.doesNotMatch(panelText, /ОБЩИЙ ОБЪЕКТ|Одна единица|6 СЛОТОВ|12 ПРЕДМЕТОВ/,
+      'the Recycler panel has no extra explanatory copy');
+    assert.equal(await page.$eval('#recycler-power', button => button.disabled), false,
+      'power remains clickable with an empty input tray');
+    await tapTouch(page, '#recycler-power');
+    assert.ok(await waitFor(page, () => window.__KUST__?.state?.recycler?.stopReason === 'empty'),
+      'a touch on power reports the empty state instead of acting like a dead button');
 
     await page.evaluate(() => window.__KUST__.give('gears', 1));
     assert.ok(await waitFor(page, () => window.__KUST__?.state?.inv?.some(slot => slot?.id === 'gears')),
@@ -91,8 +107,8 @@ test('offline Recycler raycast opens the shared panel; inventory transfers, five
     assert.equal(itemCount(await page.evaluate(() => window.__KUST__.state.inv), 'gears'), 0,
       'server-authoritative transfer removes the source item');
 
-    await page.click('#recycler-power');
-    assert.ok(await waitFor(page, () => window.__KUST__?.state?.recycler?.active), 'power starts the shared Recycler');
+    await tapTouch(page, '#recycler-power');
+    assert.ok(await waitFor(page, () => window.__KUST__?.state?.recycler?.active), 'a touch on power starts the shared Recycler');
     await page.evaluate(() => {
       const game = window.__KUST__.game();
       window.__RECYCLER_TEST_NOW__ = game.recycler.nextProcessAt;
