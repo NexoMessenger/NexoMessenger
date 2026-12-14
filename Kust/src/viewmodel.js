@@ -5,7 +5,6 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { COMPONENT_IDS, ITEMS } from '../shared/items.js';
-import { loadAnimatedCharacter } from './character-models.js';
 
 function makeGrainTexture() {
   if (typeof document === 'undefined') return null;
@@ -1070,24 +1069,50 @@ const WEAPON_ASSETS = Object.freeze({
   lr300: {
     file: 'lr300.glb', axis: 'x', length: 1.04, yaw: -Math.PI / 2,
     position: [0.015, -0.10, -0.23], screen: true,
-    grips: { right: [0.18, -0.20, 0], left: [-0.32, -0.16, 0] },
+    // The left hand supports the front handguard; the right wraps the pistol grip.
+    grips: { right: [0.18, -0.12, -0.11], left: [-0.276, 0.035, 0.017] },
+    gripFrames: {
+      right: { palmNormal: [0.55, 0, -0.84], fingerDirection: [0, 1, 0], handOffset: .1 },
+      left: { palmNormal: [0.55, -0.55, 0.63], fingerDirection: [0, 1, 0], handOffset: .025 },
+    },
   },
   ak47: {
     file: 'ak47.glb', axis: 'x', length: 1.08, yaw: -Math.PI / 2,
     position: [0.01, -0.10, -0.23],
-    grips: { right: [0.18, -0.20, 0], left: [-0.32, -0.16, 0] },
+    grips: { right: [0.14, -0.09, -0.08], left: [-0.193, -0.107, 0.019] },
+    gripFrames: {
+      right: { palmNormal: [0.55, -0.65, -0.55], fingerDirection: [0, 1, 0], handOffset: .1 },
+      left: { palmNormal: [0.6, -0.45, 0.66], fingerDirection: [0, 1, 0], handOffset: .025 },
+    },
   },
   thompson: {
     file: 'thompson.glb', axis: 'x', length: 1.02, yaw: -Math.PI / 2,
     position: [0.015, -0.10, -0.22],
-    grips: { right: [0.16, -0.18, 0], left: [-0.28, -0.15, 0] },
+    grips: { right: [0.14, -0.13, -0.06], left: [-0.29, 0.01, 0.035] },
+    gripFrames: {
+      right: { palmNormal: [0.55, 0, -0.83], fingerDirection: [0, 1, 0], handOffset: .1 },
+      left: { palmNormal: [0.55, -0.2, 0.81], fingerDirection: [0, 1, 0], handOffset: .025 },
+    },
   },
   double_barrel: {
     file: 'double-barrel.glb', axis: 'x', length: 0.98, yaw: -Math.PI / 2,
     position: [0.015, -0.10, -0.22],
-    grips: { right: [0.17, -0.19, 0], left: [-0.29, -0.15, 0] },
+    grips: { right: [0.21, -0.08, -0.12], left: [-0.28, 0.03, 0.08] },
+    gripFrames: {
+      right: { palmNormal: [0.5, -0.3, -0.81], fingerDirection: [0, 1, 0], handOffset: .1 },
+      left: { palmNormal: [0.55, -0.3, 0.78], fingerDirection: [0, 1, 0], handOffset: .025 },
+    },
   },
-  bow: { file: 'hunting-bow.glb', axis: 'y', length: 0.94, yaw: 0.08, position: [-0.10, -0.03, -0.25], screen: false },
+  bow: {
+    file: 'hunting-bow.glb', axis: 'y', length: 0.94, yaw: 0.08,
+    position: [-0.10, -0.03, -0.25], screen: false,
+    // Left palm closes around the bow grip; right palm tracks the string pull.
+    grips: { right: [0, 0, 0.105], left: [0, 0, 0] },
+    gripFrames: {
+      right: { palmNormal: [0, 0, 1], fingerDirection: [0, 1, 0], handOffset: .02 },
+      left: { palmNormal: [0, 0, 1], fingerDirection: [0, 1, 0], handOffset: .02 },
+    },
+  },
 });
 const MODEL_BASE_URL = import.meta.env?.BASE_URL || './';
 const weaponLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -1354,134 +1379,237 @@ function createLR300AmmoDisplay(visual) {
   return display;
 }
 
-const VIEWMODEL_ARM_WEIGHT_THRESHOLD = 0.34;
+const VIEWMODEL_ARM_TUBE_RINGS = 18;
+const VIEWMODEL_ARM_TUBE_SIDES = 12;
 
-function normalizedBoneName(name) {
-  return String(name || '').replace(/^mixamorig:?/i, '');
-}
-
-function prepareCharacterArmRig(model, appearance) {
-  let mesh = null;
-  let ownedGeometry = null;
-  model.traverse((object) => {
-    if (!object.isSkinnedMesh) {
-      if (object.isMesh) object.visible = false;
-      return;
-    }
-    if (mesh) {
-      object.visible = false;
-      return;
-    }
-    mesh = object;
-    const source = object.geometry;
-    const positions = source.getAttribute('position');
-    const skinIndices = source.getAttribute('skinIndex');
-    const skinWeights = source.getAttribute('skinWeight');
-    if (!positions || !skinIndices || !skinWeights) return;
-
-    const armJoints = new Set();
-    object.skeleton?.bones.forEach((bone, index) => {
-      if (/^(?:Left|Right)(?:Shoulder|Arm|ForeArm|Hand)$/i.test(normalizedBoneName(bone.name))) {
-        armJoints.add(index);
-      }
-    });
-    const sourceIndex = source.getIndex();
-    const indexCount = sourceIndex ? sourceIndex.count : positions.count;
-    if (!armJoints.size || indexCount < 3 || indexCount % 3 !== 0) return;
-
-    const keptIndices = [];
-    for (let face = 0; face < indexCount; face += 3) {
-      let armWeight = 0;
-      const faceIndices = [];
-      for (let corner = 0; corner < 3; corner++) {
-        const vertexIndex = sourceIndex ? sourceIndex.getX(face + corner) : face + corner;
-        faceIndices.push(vertexIndex);
-        for (let influence = 0; influence < skinIndices.itemSize; influence++) {
-          if (armJoints.has(skinIndices.getComponent(vertexIndex, influence))) {
-            armWeight += skinWeights.getComponent(vertexIndex, influence) / 3;
-          }
-        }
-      }
-      if (armWeight > VIEWMODEL_ARM_WEIGHT_THRESHOLD) keptIndices.push(...faceIndices);
-    }
-    if (!keptIndices.length) return;
-
-    const geometry = source.clone();
-    geometry.setIndex(keptIndices);
-    geometry.clearGroups();
-    geometry.setDrawRange(0, keptIndices.length);
-    geometry.computeBoundingBox();
-    geometry.computeBoundingSphere();
-    object.geometry = geometry;
-    object.frustumCulled = false;
-    object.castShadow = false;
-    object.receiveShadow = false;
-    object.userData.viewModelCharacterArms = true;
-    object.userData.viewModelArmAppearance = appearance;
-    ownedGeometry = geometry;
+function makeViewModelArmMaterials(appearance) {
+  const palettes = {
+    survivor: { arm: 0xa66f5a, hand: 0xb77d64 },
+    hazmat_suit: { arm: 0xc9a126, hand: 0x555d62, cuff: 0x343a3d },
+    metal_armor: { arm: 0x655c55, hand: 0x3e4346, cuff: 0x747d80 },
+  };
+  const palette = palettes[appearance] || palettes.survivor;
+  const makeMaterial = (color, roughness = .86, metalness = 0) => new THREE.MeshStandardMaterial({
+    color, roughness, metalness, flatShading: false,
   });
-
-  if (!mesh || !ownedGeometry) return null;
-  const bones = new Map();
-  for (const bone of mesh.skeleton.bones) bones.set(normalizedBoneName(bone.name), bone);
-  const arms = {};
-  for (const side of ['Left', 'Right']) {
-    const hand = bones.get(`${side}Hand`);
-    const chain = ['ForeArm', 'Arm', 'Shoulder']
-      .map((part) => bones.get(`${side}${part}`))
-      .filter(Boolean);
-    if (!hand || !chain.length) continue;
-    arms[side.toLowerCase()] = { hand, chain };
-  }
-  if (!arms.left || !arms.right) {
-    ownedGeometry.dispose();
-    return null;
-  }
-
-  const restQuaternions = new Map();
-  for (const arm of Object.values(arms)) {
-    for (const bone of [...arm.chain, arm.hand]) restQuaternions.set(bone, bone.quaternion.clone());
-  }
-  model.name = 'viewmodel-character-arms';
-  model.scale.set(1, .78, .78);
-  model.position.set(0, -1.1, -.25);
-  model.userData.viewModelCharacterArms = true;
-  model.userData.viewModelArmAppearance = appearance;
-  model.userData.viewModelArmTriangleCount = ownedGeometry.index?.count / 3 || 0;
-  model.updateMatrixWorld(true);
-  mesh.skeleton.update();
-  return { model, mesh, geometry: ownedGeometry, arms, restQuaternions, appearance };
+  return {
+    arm: makeMaterial(palette.arm),
+    hand: makeMaterial(palette.hand),
+    cuff: palette.cuff ? makeMaterial(palette.cuff, .72, appearance === 'metal_armor' ? .18 : 0) : null,
+  };
 }
 
-function solveCharacterArm(rig, arm, target) {
-  const end = new THREE.Vector3();
-  const origin = new THREE.Vector3();
-  const from = new THREE.Vector3();
-  const to = new THREE.Vector3();
-  const worldDelta = new THREE.Quaternion();
-  const parentWorld = new THREE.Quaternion();
-  const parentPosition = new THREE.Vector3();
-  const parentScale = new THREE.Vector3();
-  const localDelta = new THREE.Quaternion();
-
-  for (let iteration = 0; iteration < 8; iteration++) {
-    for (const joint of arm.chain) {
-      // Update only the shoulder-to-hand branch; refreshing the full skinned
-      // mesh and skeleton for every CCD joint makes mobile rendering expensive.
-      arm.hand.updateWorldMatrix(true, false);
-      end.setFromMatrixPosition(arm.hand.matrixWorld);
-      origin.setFromMatrixPosition(joint.matrixWorld);
-      from.copy(end).sub(origin);
-      to.copy(target).sub(origin);
-      if (from.lengthSq() < 1e-8 || to.lengthSq() < 1e-8) continue;
-      if (end.distanceToSquared(target) < 0.000025) return;
-
-      worldDelta.setFromUnitVectors(from.normalize(), to.normalize());
-      joint.parent.matrixWorld.decompose(parentPosition, parentWorld, parentScale);
-      localDelta.copy(parentWorld).invert().multiply(worldDelta).multiply(parentWorld);
-      joint.quaternion.premultiply(localDelta);
+function makeDynamicArmTube() {
+  const rings = VIEWMODEL_ARM_TUBE_RINGS;
+  const sides = VIEWMODEL_ARM_TUBE_SIDES;
+  const positions = new Float32Array((rings + 1) * (sides + 1) * 3);
+  const indices = [];
+  for (let ring = 0; ring < rings; ring++) {
+    for (let side = 0; side < sides; side++) {
+      const a = ring * (sides + 1) + side;
+      const b = a + sides + 1;
+      // Keep the winding outward; reversed faces leave only the far side visible
+      // and make the whole forearm read as a paper-thin strip.
+      indices.push(a, a + 1, b, b, a + 1, b + 1);
     }
   }
+  const geometry = new THREE.BufferGeometry();
+  const position = new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('position', position);
+  geometry.setIndex(indices);
+  return { geometry, rings, sides };
+}
+
+function updateDynamicArmTube(tube, start, elbow, wrist) {
+  const { geometry, rings, sides } = tube;
+  const curve = new THREE.CatmullRomCurve3([start, elbow, wrist], false, 'centripetal');
+  const position = geometry.getAttribute('position');
+  const center = new THREE.Vector3();
+  const tangent = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const binormal = new THREE.Vector3();
+  const reference = new THREE.Vector3(0, 0, 1);
+  const around = new THREE.Vector3();
+
+  for (let ring = 0; ring <= rings; ring++) {
+    const t = ring / rings;
+    curve.getPoint(t, center);
+    curve.getTangent(t, tangent).normalize();
+    normal.crossVectors(reference, tangent);
+    if (normal.lengthSq() < 1e-6) normal.set(1, 0, 0).cross(tangent);
+    normal.normalize();
+    binormal.crossVectors(tangent, normal).normalize();
+    const radius = .074 + .026 * Math.sin(Math.PI * t) - .034 * t;
+
+    for (let side = 0; side <= sides; side++) {
+      const angle = side / sides * Math.PI * 2;
+      around.copy(normal).multiplyScalar(Math.cos(angle) * radius)
+        .addScaledVector(binormal, Math.sin(angle) * radius * .86);
+      position.setXYZ(ring * (sides + 1) + side,
+        center.x + around.x, center.y + around.y, center.z + around.z);
+    }
+  }
+  position.needsUpdate = true;
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return curve;
+}
+
+function makeTaperedDigitGeometry(points, radius) {
+  const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+  const rings = 12;
+  const sides = 8;
+  const positions = new Float32Array((rings + 1) * (sides + 1) * 3);
+  const indices = [];
+  const center = new THREE.Vector3();
+  const tangent = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const binormal = new THREE.Vector3();
+  for (let ring = 0; ring <= rings; ring++) {
+    const t = ring / rings;
+    curve.getPoint(t, center);
+    curve.getTangent(t, tangent).normalize();
+    normal.crossVectors(new THREE.Vector3(0, 0, 1), tangent);
+    if (normal.lengthSq() < 1e-6) normal.set(1, 0, 0).cross(tangent);
+    normal.normalize();
+    binormal.crossVectors(tangent, normal).normalize();
+    const taper = .9 - .77 * t;
+    for (let side = 0; side <= sides; side++) {
+      const angle = side / sides * Math.PI * 2;
+      const offset = normal.clone().multiplyScalar(Math.cos(angle) * radius * taper)
+        .addScaledVector(binormal, Math.sin(angle) * radius * taper);
+      const index = ring * (sides + 1) + side;
+      positions[index * 3] = center.x + offset.x;
+      positions[index * 3 + 1] = center.y + offset.y;
+      positions[index * 3 + 2] = center.z + offset.z;
+      if (ring < rings && side < sides) {
+        const next = index + sides + 1;
+        indices.push(index, index + 1, next, next, index + 1, next + 1);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function addHandDigit(parent, material, points, radius, name) {
+  const mesh = new THREE.Mesh(makeTaperedDigitGeometry(points, radius), material);
+  mesh.name = name;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  parent.add(mesh);
+  return mesh;
+}
+
+function createGripHand(side, style, materials) {
+  const hand = new THREE.Group();
+  hand.name = `${side}-viewmodel-hand`;
+  hand.userData.viewModelGripStyle = style;
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), materials.hand);
+  palm.name = 'palm';
+  palm.scale.set(.063, .08, .041);
+  palm.position.set(0, -.004, .01);
+  palm.castShadow = false;
+  hand.add(palm);
+
+  // Four individually curved fingers curl around the far side of the grip.
+  // The trigger finger stays slightly straighter on firearm right hands.
+  const fingerX = [-.039, -.013, .013, .039];
+  const curlDepth = style === 'trigger' ? .085 : style === 'support' ? .055 : .04;
+  for (let index = 0; index < fingerX.length; index++) {
+    const x = fingerX[index];
+    const isTriggerFinger = style === 'trigger' && index === 0;
+    const points = isTriggerFinger
+      ? [[x, .035, .024], [x, .067, .037], [x * .92, .087, .018], [x * .82, .059, -.025]]
+      : [[x, .035, .025], [x * .96, .063, .03], [x * .88, .033, -curlDepth * .52], [x * .78, -.008, -curlDepth]];
+    addHandDigit(hand, materials.hand, points, index === 3 ? .010 : .012, `finger-${index + 1}`);
+  }
+
+  const thumbSide = side === 'right' ? -1 : 1;
+  addHandDigit(hand, materials.hand, [
+    [thumbSide * .044, .012, .024],
+    [thumbSide * .069, .031, .035],
+    [thumbSide * .066, .006, -curlDepth * .42],
+    [thumbSide * .024, -.018, -curlDepth * .88],
+  ], .0125, 'thumb');
+  hand.userData.viewModelFingerCount = 5;
+  return hand;
+}
+
+function createViewModelArmRig(appearance, heldId) {
+  const root = new THREE.Group();
+  root.name = 'viewmodel-procedural-arms';
+  root.userData.viewModelProceduralArms = true;
+  root.userData.viewModelArmAppearance = appearance;
+  root.userData.viewModelArmCount = 2;
+  const materials = makeViewModelArmMaterials(appearance);
+  const arms = {};
+  const geometries = [];
+  const ownedMaterials = Object.values(materials).filter(Boolean);
+  const firearm = ['pistol', 'lr300', 'ak47', 'thompson', 'double_barrel'].includes(heldId);
+  const bow = heldId === 'bow';
+
+  for (const side of ['right', 'left']) {
+    const sideSign = side === 'right' ? 1 : -1;
+    const tube = makeDynamicArmTube();
+    geometries.push(tube.geometry);
+    const sleeve = new THREE.Mesh(tube.geometry, materials.arm);
+    sleeve.name = `${side}-forearm`;
+    sleeve.frustumCulled = false;
+    root.add(sleeve);
+
+    let cuff = null;
+    if (materials.cuff) {
+      cuff = new THREE.Mesh(new THREE.CylinderGeometry(.058, .066, .042, 12), materials.cuff);
+      cuff.name = `${side}-wrist-cuff`;
+      cuff.castShadow = false;
+      cuff.receiveShadow = false;
+      root.add(cuff);
+      geometries.push(cuff.geometry);
+    }
+
+    const style = bow && side === 'right' ? 'draw'
+      : firearm && side === 'right' ? 'trigger'
+        : side === 'left' ? 'support' : 'grip';
+    const hand = createGripHand(side, style, materials);
+    hand.traverse((object) => { if (object.isMesh) geometries.push(object.geometry); });
+    root.add(hand);
+    arms[side] = { hand, sleeve, cuff, tube, sideSign, style };
+  }
+
+  return {
+    model: root,
+    arms,
+    appearance,
+    handPalmOffsets: { right: new THREE.Vector3(), left: new THREE.Vector3() },
+    dispose() {
+      for (const geometry of geometries) geometry.dispose();
+      for (const material of ownedMaterials) material.dispose();
+    },
+  };
+}
+
+function getGripHandQuaternion(targetRef, holder) {
+  const holderWorldQuaternion = holder.getWorldQuaternion(new THREE.Quaternion());
+  const gripFrame = targetRef?.isObject3D && targetRef.parent
+    ? targetRef.parent.getWorldQuaternion(new THREE.Quaternion())
+    : holderWorldQuaternion;
+  const relativeGrip = holderWorldQuaternion.clone().invert().multiply(gripFrame);
+  const fingerDirection = targetRef?.userData?.fingerDirection || new THREE.Vector3(0, 1, 0);
+  const palmDirection = targetRef?.userData?.palmNormal || new THREE.Vector3(0, 0, 1);
+  const fingerAxis = fingerDirection.clone().applyQuaternion(relativeGrip).normalize();
+  const palmNormal = palmDirection.clone().applyQuaternion(relativeGrip);
+  palmNormal.addScaledVector(fingerAxis, -palmNormal.dot(fingerAxis));
+  if (palmNormal.lengthSq() < 1e-6) palmNormal.set(0, 0, 1);
+  palmNormal.normalize();
+  const thumbAxis = new THREE.Vector3().crossVectors(fingerAxis, palmNormal).normalize();
+  palmNormal.crossVectors(thumbAxis, fingerAxis).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(
+    new THREE.Matrix4().makeBasis(thumbAxis, fingerAxis, palmNormal),
+  );
 }
 
 function createBowDrawRig(anchor) {
@@ -1529,7 +1657,6 @@ export class ViewModel {
     this.group.add(this.holder);
     this.curId = undefined;
     this.heldToken = 0;
-    this.armLoadToken = 0;
     this.activeModel = null;
     this.armRig = null;
     this.armRigRoot = null;
@@ -1557,13 +1684,12 @@ export class ViewModel {
     const model = createItemModel(this.curId);
     this.activeModel = model;
     if (this.curId === 'rock') {
-      // Камень остаётся по центру, а настоящие кисти подстраиваются к новым точкам захвата.
+      // Keep the stone centered while the viewmodel hands use its grip markers.
       model.position.add(new THREE.Vector3(-0.25, 0.16, 0));
       model.scale.multiplyScalar(1.08);
     }
     this.holder.add(model);
-    this._applyArmAppearance();
-    this._loadCharacterArms();
+    this._createViewModelArms();
 
     const assetId = model.userData.weaponAssetId;
     if (assetId && WEAPON_ASSETS[assetId] && typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -1592,34 +1718,22 @@ export class ViewModel {
 
   _releaseArmRig() {
     if (this.armRigRoot) this.armRigRoot.removeFromParent();
-    this.armRig?.geometry?.dispose();
+    this.armRig?.dispose?.();
     this.armRig = null;
     this.armRigRoot = null;
   }
 
-  _loadCharacterArms() {
-    if (typeof window === 'undefined' || typeof document === 'undefined') return;
-    const request = ++this.armLoadToken;
-    const heldToken = this.heldToken;
-    const appearance = this.appearance;
-    loadAnimatedCharacter(appearance).then((asset) => {
-      if (request !== this.armLoadToken || heldToken !== this.heldToken || appearance !== this.appearance) return;
-      const rig = prepareCharacterArmRig(asset.model, appearance);
-      if (!rig) {
-        console.warn(`[Kust] character model ${appearance} has no usable first-person arm rig`);
-        return;
-      }
-      this._releaseArmRig();
-      this.armRig = rig;
-      this.armRigRoot = rig.model;
-      this.holder.add(rig.model);
-      this._applyArmAppearance();
-      this._updateArmRigPose();
-    }).catch((error) => {
-      if (request === this.armLoadToken) {
-        console.warn(`[Kust] failed to load first-person arms (${appearance})`, error);
-      }
-    });
+  _createViewModelArms() {
+    this._releaseArmRig();
+    // The character GLBs have open, un-rigged fingers and cannot make contact
+    // with a weapon. Build a small first-person arm rig with closed, posed hands
+    // instead of cropping torso triangles into floating, disconnected scraps.
+    const rig = createViewModelArmRig(this.appearance, this.curId);
+    this.armRig = rig;
+    this.armRigRoot = rig.model;
+    this.holder.add(rig.model);
+    this._applyArmAppearance();
+    this._updateArmRigPose();
   }
 
   _updateArmRigPose() {
@@ -1628,21 +1742,57 @@ export class ViewModel {
     if (!rig || !gripTargets) return;
 
     this.holder.updateWorldMatrix(true, true);
-    for (const [bone, quaternion] of rig.restQuaternions) bone.quaternion.copy(quaternion);
+    this.activeModel.updateWorldMatrix(true, true);
+
+    if (this.curId === 'bow' && this.bowRig?.string && gripTargets.right?.isObject3D) {
+      // Place the draw-hand marker on the string's animated midpoint, accounting
+      // for the bow mount's offset and rotation instead of guessing local Z.
+      const stringPoint = this.bowRig.string.localToWorld(new THREE.Vector3()
+        .fromBufferAttribute(this.bowRig.geometry.attributes.position, 1));
+      gripTargets.right.position.copy(gripTargets.right.parent.worldToLocal(stringPoint));
+    }
 
     for (const side of ['right', 'left']) {
       const targetRef = gripTargets[side];
       if (!targetRef) continue;
-      const target = new THREE.Vector3();
-      if (targetRef.isObject3D) targetRef.getWorldPosition(target);
+      const targetWorld = new THREE.Vector3();
+      if (targetRef.isObject3D) targetRef.getWorldPosition(targetWorld);
       else if (Array.isArray(targetRef) && targetRef.length >= 3) {
-        target.fromArray(targetRef);
-        this.activeModel.localToWorld(target);
+        targetWorld.fromArray(targetRef);
+        this.activeModel.localToWorld(targetWorld);
       } else continue;
-      solveCharacterArm(rig, rig.arms[side], target);
+
+      const target = this.holder.worldToLocal(targetWorld);
+      const arm = rig.arms[side];
+      const handQuaternion = getGripHandQuaternion(targetRef, this.holder);
+      const palmNormal = new THREE.Vector3(0, 0, 1).applyQuaternion(handQuaternion).normalize();
+      const handOffset = Number(targetRef.userData?.handOffset) || .025;
+      target.addScaledVector(palmNormal, handOffset);
+      rig.handPalmOffsets[side].set(0, 0, -handOffset);
+      const wristDirection = new THREE.Vector3(0, 1, 0).applyQuaternion(handQuaternion).normalize();
+      arm.hand.position.copy(target);
+      arm.hand.quaternion.copy(handQuaternion);
+
+      // Start beyond the lower screen corners and curve through a relaxed elbow
+      // into the wrist, so neither sleeve ends abruptly beside the weapon.
+      const start = new THREE.Vector3(arm.sideSign * .86, -.95, .20);
+      const wrist = target.clone().addScaledVector(wristDirection, -.09);
+      const elbow = new THREE.Vector3(
+        arm.sideSign * Math.max(1.0, Math.abs(wrist.x) * .86),
+        Math.min(-.48, wrist.y + .04),
+        (start.z + wrist.z) * .5 + .14,
+      );
+      const curve = updateDynamicArmTube(arm.tube, start, elbow, wrist);
+
+      if (arm.cuff) {
+        const cuffT = .88;
+        arm.cuff.position.copy(curve.getPoint(cuffT));
+        arm.cuff.quaternion.setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0), curve.getTangent(cuffT).normalize(),
+        );
+      }
     }
     rig.model.updateMatrixWorld(true);
-    rig.mesh.skeleton.update();
   }
 
   _prepareWeaponAsset(id, source) {
@@ -1679,6 +1829,19 @@ export class ViewModel {
         const grip = new THREE.Object3D();
         grip.name = `${side}-hand-grip`;
         grip.position.set(...config.grips[side]);
+        if (id === 'bow') {
+          // The bow grip markers live in the same anchor space as the string;
+          // convert them into mount-local coordinates before parenting them.
+          const anchorPoint = new THREE.Vector3(0, 0, side === 'right' ? .105 : 0);
+          mount.updateMatrixWorld(true);
+          grip.position.copy(mount.worldToLocal(anchorPoint));
+        }
+        const frame = config.gripFrames?.[side];
+        if (frame) {
+          grip.userData.palmNormal = new THREE.Vector3(...frame.palmNormal);
+          grip.userData.fingerDirection = new THREE.Vector3(...frame.fingerDirection);
+          grip.userData.handOffset = frame.handOffset;
+        }
         mount.add(grip);
         gripTargets[side] = grip;
       }
@@ -1691,15 +1854,17 @@ export class ViewModel {
     const next = ['hazmat_suit', 'metal_armor'].includes(appearance) ? appearance : 'survivor';
     if (next === this.appearance) return;
     this.appearance = next;
-    this._loadCharacterArms();
-    this._applyArmAppearance();
+    this._createViewModelArms();
   }
 
   _applyArmAppearance() {
     if (!this.armRig) return;
     const appearance = this.armRig.appearance;
     this.armRigRoot.userData.viewModelArmAppearance = appearance;
-    this.armRig.mesh.userData.viewModelArmAppearance = appearance;
+    this.armRigRoot.userData.viewModelArmCount = 2;
+    this.armRigRoot.traverse((object) => {
+      if (object.isMesh) object.userData.viewModelArmAppearance = appearance;
+    });
   }
 
   setWeaponState(state) {
