@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -110,6 +111,27 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+
+      - name: Wait for Pages artifact registration
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const deadline = Date.now() + 60_000;
+            while (Date.now() < deadline) {
+              const { data } = await github.rest.actions.listWorkflowRunArtifacts({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                run_id: context.runId,
+              });
+              const artifact = data.artifacts.find(item => item.name === 'github-pages' && !item.expired);
+              if (artifact) {
+                core.info(`Pages artifact is ready (${artifact.size_in_bytes} bytes).`);
+                return;
+              }
+              core.info('Pages artifact is not visible yet; retrying in five seconds.');
+              await new Promise(resolve => setTimeout(resolve, 5000));
+            }
+            core.setFailed('The github-pages artifact was not registered within 60 seconds.');
 
       - name: Deploy to GitHub Pages
         id: deployment
