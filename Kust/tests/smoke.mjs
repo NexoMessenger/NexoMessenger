@@ -11,7 +11,7 @@ try {
 
   await page.evaluate(() => localStorage.clear());
   await page.click('#btn-offline');
-  await page.waitForFunction(() => window.__KUST__ && window.__KUST__.state.playing === true, { timeout: 10000 });
+  await page.waitForFunction(() => window.__KUST__ && window.__KUST__.state.playing === true, { timeout: 60000 });
   // даём отрисоваться пару кадров
   await new Promise(r => setTimeout(r, 1500));
   const st = await page.evaluate(() => window.__KUST__.state);

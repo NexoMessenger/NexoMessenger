@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BIOMES, ISLAND_RADIUS, TREE_COUNT, BUSH_COUNT, biomeAt, distanceToPaths, findSpawn,
-  generateMapFeatures, generateProps, heightAt, resamplePath,
+  BIOMES, CARGO_PORT, ISLAND_RADIUS, TREE_COUNT, BUSH_COUNT, SEED, biomeAt, distanceToPaths, findSpawn,
+  generateMapFeatures, generateProps, heightAt, inCargoPortClearance, resamplePath,
 } from '../shared/worldgen.js';
+import { cargoPortWorldToLocal } from '../shared/cargo-event.js';
+import { generateLootSpawns } from '../shared/loot.js';
 
 const QUADRANT_SAMPLES = [
   [-250, -250, BIOMES.PLAINS],
@@ -78,4 +80,46 @@ test('генератор создаёт все типы деревьев, уве
   assert.equal(props.groves.length, 4, 'густые рощи ограничены несколькими отдельными участками');
   assert.ok(props.trees.some(tree => !tree.groveId), 'вне рощ остаются разрежённые деревья и свободная местность');
   assert.deepEqual(props.spawn, findSpawn(), 'генератор ресурсов использует ту же береговую точку спавна');
+
+  assert.ok(inCargoPortClearance(CARGO_PORT.x, CARGO_PORT.z), 'центр порта исключён из появления ресурсов');
+  const footprints = [
+    { name: 'двор', x0: -30, x1: 30, z0: -39.5, z1: 23 },
+    { name: 'кран и мачты', x0: -11, x1: 11, z0: 24, z1: 53 },
+    { name: 'пандус причала', x0: -3.7, x1: 3.7, z0: 17, z1: 76 },
+    { name: 'оголовок причала', x0: -18.5, x1: 18.5, z0: 76, z1: 82 },
+    { name: 'трап', x0: -1.75, x1: 1.75, z0: 79.8, z1: 84.1 },
+  ];
+  const natural = [
+    ...props.trees.map(item => ({ ...item, kind: 'tree', radius: 0.34 * item.s + 0.12 })),
+    ...props.rocks.map(item => ({ ...item, kind: 'rock', radius: 0.6 * item.s + 0.1 })),
+    ...props.bushes.map(item => ({ ...item, kind: 'bush', radius: 0.5 * item.s })),
+  ].map(item => ({ ...item, ...cargoPortWorldToLocal(item.x, item.z) }));
+  for (const footprint of footprints) {
+    const overlaps = natural.filter(item => item.x >= footprint.x0 - item.radius && item.x <= footprint.x1 + item.radius
+      && item.z >= footprint.z0 - item.radius && item.z <= footprint.z1 + item.radius);
+    assert.equal(overlaps.length, 0, `в зоне «${footprint.name}» не спавнятся деревья, камни или кусты`);
+  }
+  const loot = generateLootSpawns(SEED, props);
+  const lootFootprints = [
+    { name: 'портовый двор и ворота', x0: -30, x1: 30, z0: -39.5, z1: 22 },
+    { name: 'въездная дорога', x0: -0.5, x1: 7.4, z0: -22.5, z1: 23.5 },
+    { name: 'кран', x0: -11.5, x1: 11.5, z0: 26.7, z1: 37 },
+    { name: 'пандус причала', x0: -3.7, x1: 3.7, z0: 17, z1: 76 },
+    { name: 'оголовок причала', x0: -18.5, x1: 18.5, z0: 76, z1: 82 },
+    { name: 'трап к судну', x0: -1.75, x1: 1.75, z0: 79.8, z1: 84.1 },
+  ];
+  const roadsideLoot = [...loot.barrels, ...loot.crates].map(item => ({
+    ...item,
+    ...cargoPortWorldToLocal(item.x, item.z),
+    radius: item.kind.startsWith('barrel_') ? 0.5 : item.kind === 'military_crate' ? 1 : 0.6,
+  }));
+  for (const footprint of lootFootprints) {
+    const overlaps = roadsideLoot.filter(item => item.x >= footprint.x0 - item.radius && item.x <= footprint.x1 + item.radius
+      && item.z >= footprint.z0 - item.radius && item.z <= footprint.z1 + item.radius);
+    assert.equal(overlaps.length, 0, `в зоне «${footprint.name}» не спавнятся придорожные бочки или ящики`);
+  }
+  assert.ok(distanceToPaths(CARGO_PORT.x, CARGO_PORT.z, props.roads) < 8,
+    'въездная полоса порта подключена к близкой петле южной дороги');
+  assert.ok(Math.hypot(props.gasStation.x - CARGO_PORT.x, props.gasStation.z - CARGO_PORT.z) > 100,
+    'грузовой порт не пересекается с существующей заправкой-монументом');
 });
