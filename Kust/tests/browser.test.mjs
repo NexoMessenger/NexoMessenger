@@ -272,13 +272,17 @@ async function offlineSuite() {
     const riggedViewModelArms = await waitEval(page, () => {
       const vm = window.__KUST__.viewModel();
       const model = vm.armRigRoot;
-      if (!model?.userData.viewModelCharacterArms) return null;
-      let mesh = null;
+      if (!model?.userData.viewModelProceduralArms) return null;
+      let triangles = 0;
+      let meshes = 0;
       model.traverse(object => {
-        if (!mesh && object.isSkinnedMesh && object.userData.viewModelCharacterArms) mesh = object;
+        if (!object.isMesh) return;
+        meshes++;
+        triangles += (object.geometry.getIndex()?.count || object.geometry.getAttribute('position')?.count || 0) / 3;
       });
-      if (!mesh) return null;
       const held = vm.activeModel;
+      vm.holder.updateWorldMatrix(true, true);
+      held?.updateWorldMatrix(true, true);
       const gripErrors = ['right', 'left'].map(side => {
         const target = held?.userData.handGripTargets?.[side];
         const hand = vm.armRig?.arms?.[side]?.hand;
@@ -294,16 +298,21 @@ async function offlineSuite() {
       });
       return {
         appearance: model.userData.viewModelArmAppearance,
-        triangles: model.userData.viewModelArmTriangleCount,
-        skinned: mesh.isSkinnedMesh,
+        triangles,
+        armCount: model.userData.viewModelArmCount,
+        procedural: model.userData.viewModelProceduralArms,
+        meshes,
+        fingers: ['right', 'left'].map(side => vm.armRig.arms[side].hand.userData.viewModelFingerCount),
         grips: Object.keys(held?.userData.handGripTargets || {}).sort(),
         gripErrors,
       };
     }, null, 15000);
     check(riggedViewModelArms?.appearance === 'survivor' && riggedViewModelArms.triangles > 0
-      && riggedViewModelArms.skinned && riggedViewModelArms.grips.join(',') === 'left,right'
+      && riggedViewModelArms.armCount === 2 && riggedViewModelArms.procedural && riggedViewModelArms.meshes > 0
+      && riggedViewModelArms.fingers.every(count => count === 5)
+      && riggedViewModelArms.grips.join(',') === 'left,right'
       && riggedViewModelArms.gripErrors.every(error => error < 0.06),
-      `скинированные руки персонажа охватывают обе точки захвата предмета (${JSON.stringify(riggedViewModelArms)})`);
+      `процедурные руки охватывают обе точки захвата предмета (${JSON.stringify(riggedViewModelArms)})`);
 
     const hqmNodes = await page.evaluate(() => window.__KUST__.findOre('hqm'));
     check(hqmNodes.length >= 4, `на острове сгенерированы глыбы МВК (${hqmNodes.length})`);
@@ -670,7 +679,7 @@ async function offlineSuite() {
       if (!body.visible || armModel?.userData.viewModelArmAppearance !== 'hazmat_suit') return null;
       const armMeshes = [];
       armModel.traverse(object => {
-        if (object.isSkinnedMesh && object.userData.viewModelCharacterArms) armMeshes.push(object);
+        if (object.isMesh && object.userData.viewModelArmAppearance) armMeshes.push(object);
       });
       return {
         visible: body.visible,
@@ -681,6 +690,8 @@ async function offlineSuite() {
         viewModelAppearance: vm.appearance,
         armTrianglesRemoved: body.armTrianglesRemoved,
         armAppearance: armModel.userData.viewModelArmAppearance,
+        armCount: armModel.userData.viewModelArmCount,
+        fingerCounts: ['right', 'left'].map(side => vm.armRig.arms[side].hand.userData.viewModelFingerCount),
         armMeshCount: armMeshes.length,
       };
     }, null, 12000);
@@ -689,8 +700,9 @@ async function offlineSuite() {
       && hazmatDownView.viewModelAppearance === 'hazmat_suit'
       && hazmatDownView.armTrianglesRemoved > 0
       && hazmatDownView.armAppearance === 'hazmat_suit'
+      && hazmatDownView.armCount === 2 && hazmatDownView.fingerCounts.every(count => count === 5)
       && hazmatDownView.armMeshCount > 0,
-      `при взгляде вниз костюм и скинированные руки согласованы, лишние руки тела удалены (${JSON.stringify(hazmatDownView)})`);
+      `при взгляде вниз Hazmat согласован с процедурными руками, лишние руки тела удалены (${JSON.stringify(hazmatDownView)})`);
     await page.keyboard.press('KeyI');
     await waitEval(page, () => window.__KUST__.state.invOpen);
 
@@ -727,13 +739,15 @@ async function offlineSuite() {
       if (!body.visible || armModel?.userData.viewModelArmAppearance !== 'metal_armor') return null;
       const armMeshes = [];
       armModel.traverse(object => {
-        if (object.isSkinnedMesh && object.userData.viewModelCharacterArms) armMeshes.push(object);
+        if (object.isMesh && object.userData.viewModelArmAppearance) armMeshes.push(object);
       });
       return {
         bodyAppearance: body.appearance,
         viewModelAppearance: vm.appearance,
         armTrianglesRemoved: body.armTrianglesRemoved,
         armAppearance: armModel.userData.viewModelArmAppearance,
+        armCount: armModel.userData.viewModelArmCount,
+        fingerCounts: ['right', 'left'].map(side => vm.armRig.arms[side].hand.userData.viewModelFingerCount),
         armMeshCount: armMeshes.length,
       };
     }, null, 12000);
@@ -741,8 +755,9 @@ async function offlineSuite() {
       && armorDownView.viewModelAppearance === 'metal_armor'
       && armorDownView.armTrianglesRemoved > 0
       && armorDownView.armAppearance === 'metal_armor'
+      && armorDownView.armCount === 2 && armorDownView.fingerCounts.every(count => count === 5)
       && armorDownView.armMeshCount > 0,
-      `при взгляде вниз броня и скинированные руки совпадают (${JSON.stringify(armorDownView)})`);
+      `при взгляде вниз Metal Armor согласован с процедурными руками (${JSON.stringify(armorDownView)})`);
     await page.keyboard.press('KeyI');
     await waitEval(page, () => window.__KUST__.state.invOpen);
     await tapTouch(page, '#inv-wear-button');

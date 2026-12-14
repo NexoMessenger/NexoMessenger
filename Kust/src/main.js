@@ -10,7 +10,7 @@ import { loadAnimatedCharacter, normalizeAppearance } from './character-models.j
 import { UI } from './ui.js';
 import { LocalDriver, NetDriver } from './drivers.js';
 import { Sounds } from './sounds.js';
-import { ViewModel } from './viewmodel.js';
+import { FPSWeaponRig } from './viewmodel.js';
 import { MobileCombatHUD } from './combat-hud.js';
 import { COMPONENT_IDS, ITEMS } from '../shared/items.js';
 import { addItem, countItem } from '../shared/inventory.js';
@@ -54,8 +54,9 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 // PCF вместо PCFSoft — на мобильных и слабых GPU заметно дешевле, вид почти тот же
 renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.15;
 renderer.localClippingEnabled = true;
 
 const scene = new THREE.Scene();
@@ -64,7 +65,7 @@ const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.1, ISLAND_RADIUS * 2
 scene.add(camera); // камера в сцене — чтобы в ней рендерились «руки»/инструмент
 
 const sounds = new Sounds();
-const vm = new ViewModel(camera);
+const vm = new FPSWeaponRig(scene, camera, renderer);
 
 // Локальная модель использует тот же rigged-вариант и комплект одежды, что и
 // сетевые персонажи. Верх тела обрезан по пояс, а части рук удалены по весам
