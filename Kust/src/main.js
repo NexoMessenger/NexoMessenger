@@ -16,7 +16,8 @@ import { COMPONENT_IDS, ITEMS } from '../shared/items.js';
 import { addItem, countItem } from '../shared/inventory.js';
 import { deployableKindFor, deployableLabel } from '../shared/deployables.js';
 import { BARREL_HIT_COOLDOWN_MS, LOOT_CONTAINER_INFO, LOOT_CRATE_KINDS } from '../shared/loot.js';
-import { heightAt, landscapeAt, ISLAND_RADIUS, BIOMES, islandMaskAt } from '../shared/worldgen.js';
+import { heightAt, landscapeAt, ISLAND_RADIUS, BIOMES, islandMaskAt, CARGO_PORT } from '../shared/worldgen.js';
+import { cargoShipPose } from '../shared/cargo-event.js';
 import { isFoundationType, isDoorType } from '../shared/build.js';
 import { MINE_HOTSPOT_MULTIPLIER } from '../shared/mining.js';
 
@@ -837,6 +838,7 @@ function route(msg) {
     case 'welcome': {
       world.syncBuilds(msg.builds || []);
       world.setLootState(msg.loot || {});
+      world.setCargoEvent(msg.cargoEvent || null);
       state.recycler = msg.recycler || null;
       ui.setRecycler(state.recycler);
       for (const [id, n] of Object.entries(msg.nodes || {})) {
@@ -957,6 +959,23 @@ function route(msg) {
     case 'lootDropRemoved':
       world.removeGroundLootDrop(msg.id);
       break;
+    case 'cargoEvent': {
+      const previous = world.cargoEvent;
+      const event = msg.event || msg.cargoEvent;
+      if (!event) break;
+      world.setCargoEvent(event);
+      if (event.phase === 'inbound' && previous?.phase === 'scheduled') {
+        ui.toast('На радаре грузовое судно — оно идёт к порту Куста', 'good');
+      } else if (event.phase === 'docked' && previous?.phase !== 'docked') {
+        ui.toast('Грузовое судно пришвартовалось. Ящики на борту доступны пять минут.', 'good');
+      } else if (event.phase === 'horn' && previous?.phase === 'docked') {
+        sounds.shipHorn();
+        ui.toast('Гудок по всему острову: судно скоро отходит!', 'bad');
+      } else if (event.phase === 'departing' && previous?.phase === 'horn') {
+        ui.toast('Судно отошло от причала — на очереди три круга вокруг острова.', 'good');
+      }
+      break;
+    }
     case 'lootCrateState':
       if (msg.crate) world.updateLootCrate(msg.crate);
       break;
@@ -1470,12 +1489,59 @@ function drawPlayerMarker(g) {
   g.restore();
 }
 
+function drawCargoMapMarkers(g) {
+  const px = mapToPx(CARGO_PORT.x), py = mapToPx(CARGO_PORT.z);
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,.85)';
+  g.shadowBlur = 7;
+  g.fillStyle = '#152825';
+  g.beginPath(); g.arc(px, py, 8.5, 0, Math.PI * 2); g.fill();
+  g.shadowBlur = 0;
+  g.strokeStyle = '#e2b75c';
+  g.lineWidth = 2.2;
+  g.beginPath(); g.arc(px, py, 6.2, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.moveTo(px - 4.5, py); g.lineTo(px + 4.5, py); g.moveTo(px, py - 4.5); g.lineTo(px, py + 4.5); g.stroke();
+  g.fillStyle = '#f4e7c3';
+  g.font = '800 10px system-ui, sans-serif';
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.fillText('ПОРТ · КУСТ', px + 11, py - 1);
+  g.restore();
+
+  const pose = cargoShipPose(world?.cargoEvent, Date.now());
+  if (!pose.visible) return;
+  const sx = mapToPx(pose.x), sy = mapToPx(pose.z);
+  if (sx < -15 || sy < -15 || sx > MAP_SIZE + 15 || sy > MAP_SIZE + 15) return;
+  g.save();
+  g.translate(sx, sy);
+  g.rotate(-pose.yaw);
+  g.shadowColor = 'rgba(0,0,0,.92)';
+  g.shadowBlur = 9;
+  g.fillStyle = pose.phase === 'docked' || pose.phase === 'horn' ? '#f2c76b' : '#d9eee2';
+  g.strokeStyle = '#18302d';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(0, 10); g.lineTo(6, -6); g.lineTo(3, -4); g.lineTo(3, -10);
+  g.lineTo(-3, -10); g.lineTo(-3, -4); g.lineTo(-6, -6); g.closePath();
+  g.fill(); g.stroke();
+  g.shadowBlur = 0;
+  if (pose.phase === 'docked' || pose.phase === 'horn') {
+    g.fillStyle = '#fff2cf';
+    g.font = '700 9px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'top';
+    g.fillText('КАРГО', 0, 12);
+  }
+  g.restore();
+}
+
 function drawMap() {
   const cv = document.getElementById('map-canvas');
   if (!cv) return;
   const g = cv.getContext('2d');
   g.clearRect(0, 0, MAP_SIZE, MAP_SIZE);
   g.drawImage(mapBaseCanvas(), 0, 0, MAP_SIZE, MAP_SIZE);
+  drawCargoMapMarkers(g);
   drawPlayerMarker(g);
 }
 
@@ -1620,7 +1686,15 @@ function targetLabel(t, pvp) {
     const name = ITEMS[t.itemId]?.name || t.itemId;
     return `[E] Подобрать · ${name}${t.count > 1 ? ` ×${t.count}` : ''}`;
   }
-  if (t.kind === 'lootCrate') return `[E] Открыть · ${t.title || LOOT_CONTAINER_INFO[t.crateKind]?.title || 'Ящик'}`;
+  if (t.kind === 'lootCrate') {
+    if (t.hackable && !t.unlocked) {
+      if (t.hackUntil && t.hackUntil > Date.now()) {
+        return `Взлом грузового ящика · ещё ${Math.max(1, Math.ceil((t.hackUntil - Date.now()) / 1000))} с — не отходите`;
+      }
+      return '[E] Начать взлом военного ящика';
+    }
+    return `[E] Открыть · ${t.title || LOOT_CONTAINER_INFO[t.crateKind]?.title || 'Ящик'}`;
+  }
   if (t.kind === 'recycler') return 'E — Открыть переработчик (Recycler)';
   if (t.kind === 'lootBarrel') return `Удерживай — разбить бочку (${Math.max(0, t.hp || 0)} / ${t.maxHp || 50})`;
   if (t.kind === 'corpse') return 'Обыскать труп';

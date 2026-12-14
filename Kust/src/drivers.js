@@ -52,7 +52,7 @@ export class LocalDriver {
         weaponState: this.game.weaponState(this.player),
         dead: !!this.player.dead, downed: !!this.player.downed, downedUntil: this.player.downedUntil || 0,
         nodes, builds: this.game.builds, boxes: [...this.game.boxes.keys()], loot: this.game.lootSnapshot(),
-        recycler: this.game.publicRecycler(), players: [],
+        recycler: this.game.publicRecycler(), cargoEvent: this.game.cargoEvent, players: [],
         corpses: [...this.game.corpses.values()].map(c => ({ id: c.id, name: c.name, pos: c.pos, appearance: c.appearance || 'survivor', expiresAt: c.expiresAt })),
       });
     }

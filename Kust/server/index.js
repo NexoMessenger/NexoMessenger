@@ -142,7 +142,7 @@ wss.on('connection', (ws) => {
           weaponState: game.weaponState(p),
           dead: !!p.dead, downed: !!p.downed, downedUntil: p.downedUntil || 0,
           nodes, builds: game.builds, boxes: [...game.boxes.keys()], loot: game.lootSnapshot(),
-          recycler: game.publicRecycler(), players,
+          recycler: game.publicRecycler(), cargoEvent: game.cargoEvent, players,
           corpses: [...game.corpses.values()].map(c => ({ id: c.id, name: c.name, pos: c.pos, appearance: c.appearance || 'survivor', expiresAt: c.expiresAt })),
         });
         if (!p.dead) game.broadcast({ t: 'pjoin', pid, name: p.name, pos: p.pos, rot: p.rot, downed: !!p.downed, downedUntil: p.downedUntil || 0, equipment: p.equipment || null }, pid);

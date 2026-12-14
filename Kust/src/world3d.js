@@ -13,6 +13,7 @@ import { loadDeployableModel } from './deployable-models.js';
 import { loadDoorModel, createDoorPivots } from './door-models.js';
 import { loadRecyclerModel } from './recycler-models.js';
 import { loadOreModel, oreModelKindFor, ORE_MODEL_SCALE } from './ore-models.js';
+import { CargoScene } from './cargo-scene.js';
 import { isMiningHotspotHit } from '../shared/mining.js';
 import {
   RECYCLER_COLLIDER, RECYCLER_INTERACT_RANGE, RECYCLER_MODEL_SCALE, recyclerPose,
@@ -794,6 +795,8 @@ export class World {
     this._props();
     this._gasStation();
     this._recycler();
+    this.cargoEvent = null;
+    this.cargoScene = new CargoScene(scene, seed);
 
     scene.add(this.buildGroup, this.propGroup, this.lootRenderer.group, this.markGroup,
       this.featureGroup, this.riverGroup, this.stationGroup, this.recyclerGroup);
@@ -2732,6 +2735,11 @@ export class World {
   }
 
   setLootState(state) { this.lootRenderer.setState(state); this._circleCache = null; }
+  setCargoEvent(event) {
+    this.cargoEvent = event && typeof event === 'object' ? { ...event } : null;
+    this.cargoScene?.setEvent(this.cargoEvent);
+    this._circleCache = null;
+  }
   updateLootBarrel(record) { this.lootRenderer.updateBarrel(record); this._circleCache = null; }
   updateLootCrate(record) { this.lootRenderer.updateCrate(record); this._circleCache = null; }
   addGroundLootDrops(records) { this.lootRenderer.addDrops(records); }
@@ -2775,7 +2783,9 @@ export class World {
         if (LOOT_CRATE_KINDS.includes(record.kind)) {
           const info = LOOT_CONTAINER_INFO[record.kind];
           return { kind: 'lootCrate', id: record.id, crateKind: record.kind,
-            title: info?.title || 'Ящик', dist: h.distance, point: h.point };
+            title: record.title || info?.title || 'Ящик', hackable: !!record.hackable,
+            unlocked: !!record.unlocked, hackUntil: Number(record.hackUntil) || null,
+            dist: h.distance, point: h.point };
         }
       }
       let recyclerRoot = o;
@@ -2827,6 +2837,7 @@ export class World {
     const foundations = this.builds.filter(b => isFoundationType(b.type));
     for (const b of this.builds) out.push(...buildAABBs(b, this.fYOf(b), foundations));
     if (this.recyclerCollider) out.push(this.recyclerCollider);
+    out.push(...(this.cargoScene?.getAABBs() || []));
     return out;
   }
 
@@ -2844,12 +2855,14 @@ export class World {
         if (Number.isFinite(top)) out.push({ top, kind: a.kind });
       }
     }
+    out.push(...(this.cargoScene?.groundStructures(x, z) || []));
     return out;
   }
 
   // ---------- анимации ----------
   update(dt, camera = null) {
     this.lootRenderer.update(dt, camera);
+    this.cargoScene?.update(dt, this.cargoEvent, Date.now(), camera?.position || null);
     // Медленный общий подъём моря плюс нормали и мелкая рябь из водного шейдера.
     this._t += dt;
     const t = this._t;

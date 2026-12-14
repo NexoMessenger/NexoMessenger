@@ -25,6 +25,9 @@ import {
   RECYCLER_OUTPUT_IDS, RECYCLER_OUTPUT_SLOTS, RECYCLER_RECIPES, recyclerPose, recyclerYieldCanFit,
 } from '../shared/recycler.js';
 import {
+  CARGO_EVENT_TIMING, advanceCargoEvent, cargoCrateSpawns, createCargoEvent,
+} from '../shared/cargo-event.js';
+import {
   BARREL_HIT_COOLDOWN_MS, BARREL_HP, LOOT_CRATE_KINDS, LOOT_CONTAINER_INFO,
   LOOT_CRATE_RESPAWN_MAX_MS, LOOT_CRATE_RESPAWN_MIN_MS, LOOT_INTERACT_RANGE,
   LOOT_PICKUP_RANGE, createGroundDrops, generateCrateLoot, generateLootSpawns,
@@ -72,6 +75,33 @@ const WALL_SUPPORT_TYPES = BUILD_WALL_SUPPORT_TYPES;
 const RECYCLER_INPUT_SET = new Set(RECYCLER_INPUT_IDS);
 const RECYCLER_OUTPUT_SET = new Set(RECYCLER_OUTPUT_IDS);
 const RECYCLER_STOP_REASONS = new Set(['empty', 'output-full', 'invalid-input']);
+const CARGO_EVENT_PHASES = new Set(['scheduled', 'inbound', 'docked', 'horn', 'departing', 'circling', 'outbound']);
+
+function restoreCargoEvent(saved, now) {
+  const fallback = () => ({ event: createCargoEvent(now), migrated: true });
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)
+    || !CARGO_EVENT_PHASES.has(saved.phase)
+    || !Number.isSafeInteger(saved.cycle) || saved.cycle < 0
+    || !Number.isFinite(saved.phaseAt)
+    || (saved.phase !== 'scheduled' && saved.cycle < 1)) return fallback();
+
+  const phase = saved.phase;
+  const cycle = saved.cycle;
+  const phaseAt = saved.phaseAt;
+  const event = {
+    id: cycle > 0 ? `cargo-${cycle}` : null,
+    cycle,
+    phase,
+    phaseAt,
+    startedAt: phase === 'scheduled' ? null : Number.isFinite(saved.startedAt) ? saved.startedAt : phaseAt,
+    dockedAt: Number.isFinite(saved.dockedAt) ? saved.dockedAt : null,
+    nextAt: Number.isFinite(saved.nextAt)
+      ? saved.nextAt
+      : phase === 'scheduled' ? now + CARGO_EVENT_TIMING.firstDelayMs : null,
+  };
+  const advanced = advanceCargoEvent(event, now).event;
+  return { event: advanced, migrated: JSON.stringify(advanced) !== JSON.stringify(saved) };
+}
 
 function validItemSlot(slot, allowedIds = null) {
   if (slot === null) return true;
@@ -182,6 +212,8 @@ export class Game {
     const lootWorld = generateLootSpawns(seed, this.props);
     this.lootBarrels = new Map(lootWorld.barrels.map(barrel => [barrel.id, barrel]));
     this.lootCrates = new Map(lootWorld.crates.map(crate => [crate.id, crate]));
+    this.cargoEvent = createCargoEvent(this.now());
+    this.cargoCrateIds = new Set();
     this.groundLoot = new Map();
     this.nodes = {};
     for (const t of this.props.trees) this.nodes[t.id] = { hp: TREE_HP, max: TREE_HP, gone: false, kind: 'tree' };
@@ -569,6 +601,10 @@ export class Game {
       id: crate.id, kind: crate.kind, x: crate.x, y: crate.y, z: crate.z,
       yaw: crate.yaw, zone: crate.zone, active: crate.active !== false,
       respawnAt: crate.respawnAt || null,
+      hackable: !!crate.hackable,
+      unlocked: crate.hackable ? !!crate.unlocked : undefined,
+      hackUntil: crate.hackable ? (crate.hackUntil || null) : undefined,
+      title: crate.hackable ? (crate.unlocked ? 'Взломанный военный ящик' : 'Защищённый грузовой ящик') : undefined,
     };
   }
 
@@ -580,7 +616,66 @@ export class Game {
     };
   }
 
+  _addCargoCrates(announce = false) {
+    const eventId = this.cargoEvent?.id || `cargo-${this.cargoEvent?.cycle || 1}`;
+    for (const record of cargoCrateSpawns(eventId)) {
+      const crate = {
+        ...record,
+        slots: generateCrateLoot('military_crate', this.seed, record.id, this.cargoEvent?.cycle || 0),
+        cycle: 0,
+        respawnAt: null,
+      };
+      this.lootCrates.set(crate.id, crate);
+      this.cargoCrateIds.add(crate.id);
+      if (announce) this.broadcast({ t: 'lootCrateState', crate: this._publicCrate(crate) });
+    }
+  }
+
+  _activateCargoCrates() {
+    this._removeCargoCrates();
+    this._addCargoCrates(true);
+    this.dirty();
+  }
+
+  _removeCargoCrates() {
+    let removed = false;
+    for (const id of this.cargoCrateIds) {
+      const crate = this.lootCrates.get(id);
+      if (!crate) continue;
+      const snapshot = { ...this._publicCrate(crate), active: false, hackUntil: null };
+      this.broadcast({ t: 'lootCrateState', crate: snapshot });
+      if (crate.hackBy) this.toast(crate.hackBy, 'Взлом прерван — грузовое судно покинуло причал');
+      for (const [pid, player] of this.players) {
+        if (player.openContainer !== `loot:${id}`) continue;
+        this._setOpenContainer(pid);
+        this.sendTo(pid, { t: 'containerGone', id, kind: crate.kind });
+      }
+      this.lootCrates.delete(id);
+      removed = true;
+    }
+    this.cargoCrateIds.clear();
+    if (removed) this.dirty();
+  }
+
+  _tickCargoEvent() {
+    const { event, transitions } = advanceCargoEvent(this.cargoEvent, this.now());
+    if (!transitions.length) return;
+    for (const transition of transitions) {
+      this.cargoEvent = transition;
+      if (transition.phase === 'docked') this._activateCargoCrates();
+      if (transition.phase === 'departing' || transition.phase === 'scheduled') this._removeCargoCrates();
+      this.broadcast({ t: 'cargoEvent', event: transition });
+    }
+    this.cargoEvent = event;
+    this.dirty();
+  }
+
   _lootCrateTitle(crate) {
+    if (crate?.hackable) {
+      if (crate.unlocked) return 'Взломанный военный ящик';
+      const seconds = crate.hackUntil ? Math.max(1, Math.ceil((crate.hackUntil - this.now()) / 1000)) : null;
+      return seconds ? `Защищённый грузовой ящик · ${seconds} с` : 'Защищённый грузовой ящик';
+    }
     const title = LOOT_CONTAINER_INFO[crate.kind]?.title || 'Лутбокс';
     if (!crate.respawnAt || crate.slots.some(Boolean)) return title;
     const minutes = Math.max(1, Math.ceil((crate.respawnAt - this.now()) / 60_000));
@@ -601,6 +696,29 @@ export class Game {
   _tickLoot() {
     const now = this.now();
     let changed = false;
+    for (const crate of this.lootCrates.values()) {
+      if (!crate.hackable || !crate.hackUntil) continue;
+      const hacker = this.playerByPid(crate.hackBy);
+      const stillAtShip = this.cargoEvent?.phase === 'docked' || this.cargoEvent?.phase === 'horn';
+      if (!stillAtShip || !hacker || hacker.dead || hacker.downed
+        || this.distTo(crate.hackBy, crate.x, crate.y, crate.z) > 3.5) {
+        const hackerPid = crate.hackBy;
+        crate.hackUntil = null;
+        crate.hackBy = null;
+        this.broadcast({ t: 'lootCrateState', crate: this._publicCrate(crate) });
+        if (hackerPid) this.toast(hackerPid, 'Взлом прерван — подойдите к ящику и начните заново');
+        continue;
+      }
+      if (crate.hackUntil <= now) {
+        const hackerPid = crate.hackBy;
+        crate.unlocked = true;
+        crate.hackUntil = null;
+        crate.hackBy = null;
+        this.broadcast({ t: 'lootCrateState', crate: this._publicCrate(crate) });
+        if (hackerPid) this.toast(hackerPid, 'Грузовой ящик вскрыт');
+        changed = true;
+      }
+    }
     for (const crate of this.lootCrates.values()) {
       if (!crate.respawnAt || crate.respawnAt > now) continue;
       crate.cycle = (Number(crate.cycle) || 0) + 1;
@@ -697,8 +815,25 @@ export class Game {
       this.toast(pid, 'Ящик не найден');
       return;
     }
+    if (crate.active === false || (crate.zone === 'cargo'
+      && !['docked', 'horn'].includes(this.cargoEvent?.phase))) {
+      this.toast(pid, 'Грузовое судно уже покинуло причал');
+      return;
+    }
     if (this.distTo(pid, crate.x, crate.y, crate.z) > DEPLOYABLE_INTERACT_RANGE) {
       this.toast(pid, 'Подойдите ближе к ящику (до 3 м)');
+      return;
+    }
+    if (crate.hackable && !crate.unlocked) {
+      if (!crate.hackUntil || crate.hackUntil <= this.now()) {
+        crate.hackUntil = this.now() + CARGO_EVENT_TIMING.hackMs;
+        crate.hackBy = pid;
+        this.broadcast({ t: 'lootCrateState', crate: this._publicCrate(crate) });
+        this.toast(pid, 'Начат взлом грузового ящика — удерживайте позицию рядом с ним 60 секунд');
+      } else {
+        const seconds = Math.max(1, Math.ceil((crate.hackUntil - this.now()) / 1000));
+        this.toast(pid, `Идёт взлом грузового ящика: ещё ${seconds} с`);
+      }
       return;
     }
     this._setOpenContainer(pid, `loot:${crate.id}`);
@@ -894,6 +1029,7 @@ export class Game {
 
   // тик выживания: голод тратится, голодание режет здоровье, сытость лечит
   tick() {
+    this._tickCargoEvent();
     this._tickUpkeep();
     this._tickLoot();
     this._tickRecycler();
@@ -2148,6 +2284,7 @@ export class Game {
     return {
       version: 2,
       seed: this.seed,
+      cargoEvent: this.cargoEvent ? { ...this.cargoEvent } : null,
       nodes: Object.fromEntries(Object.entries(this.nodes).map(([k, v]) => [k, {
         hp: v.hp, gone: v.gone, mk: Array.isArray(v.mk) ? v.mk.slice() : null,
       }])),
@@ -2160,6 +2297,7 @@ export class Game {
         }])),
         crates: Object.fromEntries([...this.lootCrates.entries()].map(([id, crate]) => [id, {
           slots: cloneSlots(crate.slots), cycle: crate.cycle || 0, respawnAt: crate.respawnAt || null,
+          unlocked: crate.hackable ? !!crate.unlocked : undefined,
         }])),
         drops: [...this.groundLoot.values()].map(drop => ({ ...drop, kick: null })),
       },
@@ -2173,6 +2311,12 @@ export class Game {
   load(data) {
     if (!data || ![1, 2].includes(data.version)) return false;
     if (data.seed !== this.seed) return false; // другой мир — не загружаем
+    const restoredCargo = restoreCargoEvent(data.cargoEvent, this.now());
+    this.cargoEvent = restoredCargo.event;
+    for (const id of this.cargoCrateIds) this.lootCrates.delete(id);
+    this.cargoCrateIds.clear();
+    if (['docked', 'horn'].includes(this.cargoEvent.phase)) this._addCargoCrates();
+    let migratedCargo = restoredCargo.migrated;
     let migratedNodes = false;
     if (data.nodes) {
       for (const [id, v] of Object.entries(data.nodes)) {
@@ -2342,6 +2486,9 @@ export class Game {
       migratedBoxes = true;
     }
     let migratedLoot = false;
+    for (const id of this.cargoCrateIds) {
+      if (!Object.hasOwn(data.loot?.crates || {}, id)) migratedCargo = true;
+    }
     if (data.loot && typeof data.loot === 'object') {
       for (const [id, savedBarrel] of Object.entries(data.loot.barrels || {})) {
         const barrel = this.lootBarrels.get(id);
@@ -2365,6 +2512,12 @@ export class Game {
         else migratedLoot = true;
         crate.cycle = Number.isInteger(savedCrate.cycle) && savedCrate.cycle >= 0 ? savedCrate.cycle : 0;
         crate.respawnAt = Number.isFinite(savedCrate.respawnAt) ? savedCrate.respawnAt : null;
+        if (crate.hackable) {
+          crate.unlocked = savedCrate.unlocked === true;
+          crate.hackUntil = null;
+          crate.hackBy = null;
+          if (savedCrate.unlocked !== crate.unlocked) migratedCargo = true;
+        }
         if (crate.slots.some(Boolean)) crate.respawnAt = null;
       }
       this.groundLoot.clear();
@@ -2384,7 +2537,7 @@ export class Game {
     if (typeof data.nextBuildId === 'number') this.nextBuildId = data.nextBuildId;
     if (typeof data.nextCorpseId === 'number') this.nextCorpseId = data.nextCorpseId;
     this.savedPlayers = data.players || {};
-    if (migratedNodes || migratedBuilds || migratedBoxes || migratedLoot || migratedRecycler) this.dirty();
+    if (migratedCargo || migratedNodes || migratedBuilds || migratedBoxes || migratedLoot || migratedRecycler) this.dirty();
     // восстановить таймеры респавна для «исчезнувших» узлов
     for (const [id, n] of Object.entries(this.nodes)) {
       if (n.gone) {

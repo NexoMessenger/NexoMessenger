@@ -246,6 +246,14 @@ export class Sounds {
     this._tone({ f0: 220, f1: 60, dur: 0.22, gain: 0.24, type: 'square' });
   }
 
+  shipHorn() {
+    // Низкий многоголосый туманный гудок: одинаково слышен по всему острову.
+    this._tone({ f0: 110, f1: 96, dur: 2.8, gain: 0.28, type: 'sawtooth' });
+    this._tone({ f0: 146.8, f1: 130, dur: 2.8, gain: 0.2, type: 'triangle', delay: 0.06 });
+    this._tone({ f0: 73.4, f1: 68, dur: 2.6, gain: 0.16, type: 'sine', delay: 0.03 });
+    this._tone({ f0: 220, f1: 180, dur: 1.55, gain: 0.055, type: 'triangle', delay: 0.12 });
+  }
+
   ui() {
     this._tone({ f0: 660, f1: 520, dur: 0.05, gain: 0.14, type: 'square' });
   }

@@ -10,6 +10,14 @@ export const ROCK_COUNT = 280;
 export const BUSH_COUNT = 600;
 export const SPAWN_CLEAR_R = 36;
 
+// Скальный мыс над юго-восточной бухтой: существующая грунтовая петля подходит
+// к берегу, а мелководная полка позволяет провести длинный причал к рейду.
+export const CARGO_PORT = Object.freeze({
+  x: 493,
+  z: 460,
+  angle: 43 * Math.PI / 180,
+});
+
 export const BIOMES = Object.freeze({
   PLAINS: 'plains',
   SNOW: 'snow',
@@ -289,6 +297,19 @@ export function distanceToPaths(x, z, paths, maxDistance = Infinity) {
   return nearestPathAt(x, z, paths, maxDistance).distance;
 }
 
+// Освобождаем участок под портовый двор, полосу причала и широкий Т-образный
+// оголовок. Локальная система координат: +Z смотрит в море.
+export function inCargoPortClearance(x, z) {
+  const yaw = Math.PI / 2 - CARGO_PORT.angle;
+  const dx = x - CARGO_PORT.x, dz = z - CARGO_PORT.z;
+  const localX = Math.cos(yaw) * dx - Math.sin(yaw) * dz;
+  const localZ = Math.sin(yaw) * dx + Math.cos(yaw) * dz;
+  const yard = Math.abs(localX) <= 39 && localZ >= -48 && localZ <= 25;
+  const pierRamp = Math.abs(localX) <= 11 && localZ > 20 && localZ <= 79;
+  const pierHead = Math.abs(localX) <= 20 && localZ > 76 && localZ <= 84;
+  return yard || pierRamp || pierHead;
+}
+
 function gaussian(x, z, cx, cz, sx, sz = sx) {
   const dx = (x - cx) / sx, dz = (z - cz) / sz;
   return Math.exp(-0.5 * (dx * dx + dz * dz));
@@ -486,6 +507,7 @@ export function generateProps(seed = SEED) {
     if (h < minHeight || h > maxHeight) return null;
     if (slopeAt(x, z, seed) > maxSlope) return null;
     if (Math.hypot(x - spawn.x, z - spawn.z) < SPAWN_CLEAR_R) return null;
+    if (inCargoPortClearance(x, z)) return null;
     if (Math.hypot(x - gasStation.x, z - gasStation.z) < 34) return null;
     if (distanceToPaths(x, z, treeRivers) < 24) return null;
     if (distanceToPaths(x, z, treeRoads) < 11) return null;
@@ -577,5 +599,6 @@ export function generateProps(seed = SEED) {
     bush.biome = spot.biome;
   }
 
-  return { trees, rocks, bushes, spawn, gasStation, roads: features.roads, rivers: features.rivers, groves: features.groves };
+  const cargoPort = { ...CARGO_PORT, y: heightAt(CARGO_PORT.x, CARGO_PORT.z, seed) };
+  return { trees, rocks, bushes, spawn, gasStation, cargoPort, roads: features.roads, rivers: features.rivers, groves: features.groves };
 }
