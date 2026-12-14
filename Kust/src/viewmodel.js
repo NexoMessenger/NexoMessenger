@@ -1297,6 +1297,28 @@ function drawLR300Screen(context, state, { emissive = false } = {}) {
   }
 }
 
+function prepareFPSWeaponMaterials(visual, ownedMaterials) {
+  visual.traverse((object) => {
+    if (!object.isMesh || !object.material) return;
+    const prepare = (source) => {
+      if (!source?.isMaterial) return source;
+      const material = source.clone();
+      if (material.map) {
+        material.map.colorSpace = THREE.SRGBColorSpace;
+        material.map.needsUpdate = true;
+      }
+      if (material.metalness !== undefined) material.metalness = .15;
+      if (material.roughness !== undefined) material.roughness = .65;
+      material.needsUpdate = true;
+      ownedMaterials.add(material);
+      return material;
+    };
+    object.material = Array.isArray(object.material)
+      ? object.material.map(prepare)
+      : prepare(object.material);
+  });
+}
+
 function createLR300AmmoDisplay(visual) {
   if (typeof document === 'undefined') return null;
   let display = null;
@@ -1647,21 +1669,55 @@ function createBowDrawRig(anchor) {
   };
 }
 
-export class ViewModel {
-  constructor(camera) {
+export class FPSWeaponRig {
+  constructor(sceneOrCamera, cameraOrRenderer = null, renderer = null) {
+    const cameraFirst = sceneOrCamera?.isCamera === true;
+    const camera = cameraFirst ? sceneOrCamera : cameraOrRenderer;
+    const activeRenderer = cameraFirst ? cameraOrRenderer : renderer;
+    if (!camera?.isCamera) throw new TypeError('FPSWeaponRig requires a THREE.Camera');
+
+    this.scene = cameraFirst ? camera.parent : sceneOrCamera;
+    this.camera = camera;
+    this.renderer = activeRenderer;
+    if (camera.near !== .05) {
+      camera.near = .05;
+      camera.updateProjectionMatrix();
+    }
+    if (activeRenderer) {
+      activeRenderer.outputColorSpace = THREE.SRGBColorSpace;
+      activeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+      activeRenderer.toneMappingExposure = 1.15;
+    }
+
+    this.hipPos = new THREE.Vector3(.18, -.27, -.75);
+    this.adsPos = new THREE.Vector3(.08, -.295, -.75);
+    this.targetPos = this.hipPos.clone();
+    this.isADS = false;
     this.group = new THREE.Group();
-    this.group.position.set(0.18, -0.05, -0.75);
-    this.group.scale.setScalar(0.72);
+    this.group.name = 'fps-weapon-rig';
+    this.group.position.copy(this.hipPos);
+    this.group.scale.setScalar(.72);
     camera.add(this.group);
+    this.fpsRig = this.group;
+
+    // A short-range fill follows the viewmodel instead of washing out the world.
+    this.fpsLight = new THREE.PointLight(0xffffff, 1.2, 1.8, 2);
+    this.fpsLight.position.set(.05, .1, .15);
+    this.group.add(this.fpsLight);
+
     this.holder = new THREE.Group();
     this.group.add(this.holder);
     this.curId = undefined;
     this.heldToken = 0;
     this.activeModel = null;
+    this.currentWeapon = null;
     this.armRig = null;
     this.armRigRoot = null;
+    this.leftArm = null;
+    this.rightArm = null;
     this.appearance = 'survivor';
     this.weaponState = null;
+    this.weaponMaterialClones = new Set();
     this.ammoDisplay = null;
     this.bowRig = null;
     this.drawProgress = 0;
@@ -1677,6 +1733,8 @@ export class ViewModel {
     this.curId = id || null;
     this.ammoDisplay?.dispose(); this.ammoDisplay = null;
     this.bowRig?.dispose(); this.bowRig = null;
+    this._releaseWeaponMaterialClones();
+    this.currentWeapon = null;
     this._releaseArmRig();
     this.drawProgress = 0;
     this.action = { type: 'idle', elapsed: 1, duration: 0 };
@@ -1689,7 +1747,7 @@ export class ViewModel {
       model.scale.multiplyScalar(1.08);
     }
     this.holder.add(model);
-    this._createViewModelArms();
+    this.setupHands();
 
     const assetId = model.userData.weaponAssetId;
     if (assetId && WEAPON_ASSETS[assetId] && typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -1701,6 +1759,7 @@ export class ViewModel {
         anchor.clear();
         const prepared = this._prepareWeaponAsset(assetId, scene);
         anchor.add(prepared);
+        this.currentWeapon = prepared;
         if (prepared.userData.handGripTargets) {
           model.userData.handGripTargets = prepared.userData.handGripTargets;
         }
@@ -1716,11 +1775,76 @@ export class ViewModel {
     }
   }
 
+  setupHands() {
+    this._createViewModelArms();
+    return this.armRig;
+  }
+
+  updateAmmoCounter(ammoCount) {
+    if (this.curId !== 'lr300') return;
+    const capacity = Number(ITEMS.lr300?.weapon?.magSize) || 30;
+    const loaded = THREE.MathUtils.clamp(Math.floor(Number(ammoCount) || 0), 0, capacity);
+    const previous = this.weaponState?.weaponId === 'lr300' ? this.weaponState : {};
+    this.weaponState = {
+      ...previous,
+      weaponId: 'lr300',
+      loaded,
+      capacity,
+      reserve: Number(previous.reserve) || 0,
+      ammoId: previous.ammoId || ITEMS.lr300?.weapon?.ammo,
+    };
+    this._updateAmmoDisplay();
+  }
+
+  equipWeapon(weaponGltfScene, weaponType = 'lr300') {
+    if (!WEAPON_ASSETS[weaponType] || !weaponGltfScene?.isObject3D) return false;
+    if (this.curId !== weaponType) this.setHeld(weaponType);
+    this.heldToken++;
+    this.bowRig?.dispose();
+    this.bowRig = null;
+    this.ammoDisplay?.dispose();
+    this.ammoDisplay = null;
+    this._releaseWeaponMaterialClones();
+
+    const anchor = this.activeModel?.userData.weaponAssetAnchor;
+    if (!anchor) return false;
+    anchor.clear();
+    const prepared = this._prepareWeaponAsset(weaponType, weaponGltfScene);
+    anchor.add(prepared);
+    this.currentWeapon = prepared;
+    this.activeModel.userData.handGripTargets = prepared.userData.handGripTargets;
+    if (weaponType === 'bow') {
+      this.bowRig = createBowDrawRig(anchor);
+      this.bowRig.setProgress(this.drawProgress);
+    }
+    this._updateAmmoDisplay();
+    this._updateArmRigPose();
+    return true;
+  }
+
+  hideThirdPersonMesh(playerMesh) {
+    if (!playerMesh) return;
+    playerMesh.traverse((object) => {
+      if (!object.isMesh) return;
+      const name = String(object.name || '').toLowerCase();
+      if (['head', 'body', 'torso', 'spine'].some(part => name.includes(part))) {
+        object.visible = false;
+      }
+    });
+  }
+
+  _releaseWeaponMaterialClones() {
+    for (const material of this.weaponMaterialClones) material.dispose();
+    this.weaponMaterialClones.clear();
+  }
+
   _releaseArmRig() {
     if (this.armRigRoot) this.armRigRoot.removeFromParent();
     this.armRig?.dispose?.();
     this.armRig = null;
     this.armRigRoot = null;
+    this.leftArm = null;
+    this.rightArm = null;
   }
 
   _createViewModelArms() {
@@ -1731,6 +1855,8 @@ export class ViewModel {
     const rig = createViewModelArmRig(this.appearance, this.curId);
     this.armRig = rig;
     this.armRigRoot = rig.model;
+    this.leftArm = rig.arms.left;
+    this.rightArm = rig.arms.right;
     this.holder.add(rig.model);
     this._applyArmAppearance();
     this._updateArmRigPose();
@@ -1812,6 +1938,7 @@ export class ViewModel {
     const longAxis = config.axis === 'y' ? size.y : size.x;
     const scale = config.length / Math.max(.01, longAxis);
     visual.scale.setScalar(scale);
+    prepareFPSWeaponMaterials(visual, this.weaponMaterialClones);
 
     if (id === 'lr300') {
       this.ammoDisplay?.dispose();
@@ -1875,7 +2002,11 @@ export class ViewModel {
     );
     this.weaponState = next;
     if (startedReload && next.weaponId === this.curId) this.reload(next.reloadMs);
-    this._updateAmmoDisplay();
+    if (next?.weaponId === 'lr300' && this.curId === 'lr300') {
+      this.updateAmmoCounter(next.loaded);
+    } else {
+      this._updateAmmoDisplay();
+    }
   }
 
   _updateAmmoDisplay() {
@@ -1884,7 +2015,11 @@ export class ViewModel {
     }
   }
 
-  setADS(active) { this.adsTarget = active ? 1 : 0; }
+  setADS(active) {
+    this.isADS = !!active;
+    this.adsTarget = this.isADS ? 1 : 0;
+    this.targetPos.copy(this.isADS ? this.adsPos : this.hipPos);
+  }
   setDrawProgress(progress) {
     this.drawProgress = Math.max(0, Math.min(1, Number(progress) || 0));
     this.bowRig?.setProgress(this.drawProgress);
@@ -1899,8 +2034,9 @@ export class ViewModel {
   update(dt, time) {
     this.adsBlend += (this.adsTarget - this.adsBlend) * Math.min(1, dt * 12);
     const bob = Math.sin(time * 1.6) * .006 * (1 - this.adsBlend * .78);
-    this.group.position.x = .18 - this.adsBlend * .10;
-    this.group.position.y = -.27 + bob - this.adsBlend * .025;
+    this.targetPos.lerpVectors(this.hipPos, this.adsPos, this.adsBlend);
+    this.group.position.copy(this.targetPos);
+    this.group.position.y += bob;
     this.group.rotation.z = Math.sin(time * .9) * .012 * (1 - this.adsBlend * .8);
 
     let x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0;
@@ -1938,3 +2074,6 @@ export class ViewModel {
     this._updateArmRigPose();
   }
 }
+
+// Keep the former export available for test helpers and any integrations not yet migrated.
+export { FPSWeaponRig as ViewModel };

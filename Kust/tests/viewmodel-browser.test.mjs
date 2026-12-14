@@ -19,7 +19,7 @@ async function waitFor(page, predicate, timeout = 20000, argument = undefined) {
   return null;
 }
 
-test('FPS ViewModel poses first-person hands on weapons and drives the in-model ammo screen and ADS reticle', { timeout: 90000 }, async () => {
+test('FPSWeaponRig poses first-person hands, fixes weapon PBR, and drives ammo and ADS', { timeout: 90000 }, async () => {
   const vite = await createServer({
     configFile: fileURLToPath(new URL('../vite.config.js', import.meta.url)),
     root: ROOT,
@@ -37,16 +37,22 @@ test('FPS ViewModel poses first-person hands on weapons and drives the in-model 
 
     await page.evaluate(async () => {
       const THREE = await import('/node_modules/three/build/three.module.js');
-      const { ViewModel } = await import('/src/viewmodel.js');
+      const { FPSWeaponRig, ViewModel } = await import('/src/viewmodel.js');
       const { MobileCombatHUD } = await import('/src/combat-hud.js');
+      const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(74, 1.6, 0.1, 50);
-      const viewModel = new ViewModel(camera);
+      scene.add(camera);
+      const rendererSettings = {};
+      const viewModel = new FPSWeaponRig(scene, camera, rendererSettings);
       viewModel.setHeld('lr300');
       const weaponState = { weaponId: 'lr300', loaded: 17, reserve: 42, capacity: 30, ammoId: 'ammo_556' };
       viewModel.setWeaponState(weaponState);
       const combatHud = new MobileCombatHUD({ onADS: active => viewModel.setADS(active) });
       combatHud.setWeaponState(weaponState);
-      window.__VIEWMODEL_TEST__ = { THREE, camera, viewModel, combatHud };
+      window.__VIEWMODEL_TEST__ = {
+        THREE, scene, camera, rendererSettings, viewModel, combatHud,
+        legacyViewModelAlias: ViewModel === FPSWeaponRig,
+      };
     });
 
     const loaded = await waitFor(page, () => {
@@ -58,11 +64,23 @@ test('FPS ViewModel poses first-person hands on weapons and drives the in-model 
     assert.ok(loaded, 'LR-300 GLB, ammo texture and the procedural arm rig finish loading');
 
     const initial = await page.evaluate(() => {
-      const { THREE, viewModel: vm } = window.__VIEWMODEL_TEST__;
+      const {
+        THREE, viewModel: vm, rendererSettings, legacyViewModelAlias,
+      } = window.__VIEWMODEL_TEST__;
       vm.update(1 / 60, .25);
       const mount = vm.activeModel.userData.weaponAssetAnchor.children
         .find(object => object.name === 'lr300-viewmodel');
       const display = vm.ammoDisplay;
+      const pbrMaterials = [];
+      const mappedMaterials = [];
+      mount.traverse(object => {
+        if (!object.isMesh || !object.material) return;
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) {
+          if (material.metalness !== undefined || material.roughness !== undefined) pbrMaterials.push(material);
+          if (material.map) mappedMaterials.push(material.map);
+        }
+      });
       const muzzleAxis = new THREE.Vector3(-1, 0, 0)
         .applyQuaternion(mount.getWorldQuaternion(new THREE.Quaternion())).normalize();
       const pixels = display.context.getImageData(2, 68, 33, 21).data;
@@ -94,6 +112,18 @@ test('FPS ViewModel poses first-person hands on weapons and drives the in-model 
         return nearestHandSurfaceDistance(side, target);
       });
       return {
+        cameraNear: vm.camera.near,
+        legacyViewModelAlias,
+        fpsRigAlias: vm.fpsRig === vm.group,
+        fpsFillLight: vm.fpsLight.isPointLight,
+        rendererColorSpace: rendererSettings.outputColorSpace === THREE.SRGBColorSpace,
+        rendererToneMapping: rendererSettings.toneMapping === THREE.ACESFilmicToneMapping,
+        rendererExposure: rendererSettings.toneMappingExposure,
+        weaponPbrCount: pbrMaterials.length,
+        weaponPbrTuned: pbrMaterials.length > 0
+          && pbrMaterials.every(material => material.metalness === .15 && material.roughness === .65),
+        weaponMapsUseSrgb: mappedMaterials.length > 0
+          && mappedMaterials.every(texture => texture.colorSpace === THREE.SRGBColorSpace),
         yaw: mount.rotation.y,
         muzzleAxis: muzzleAxis.toArray(),
         canvasTextures: display.texture.isCanvasTexture && display.emissiveTexture.isCanvasTexture,
@@ -109,6 +139,13 @@ test('FPS ViewModel poses first-person hands on weapons and drives the in-model 
       };
     });
 
+    assert.equal(initial.cameraNear, .05, 'near clipping is reduced for the close camera-mounted model');
+    assert.ok(initial.legacyViewModelAlias && initial.fpsRigAlias,
+      'FPSWeaponRig is the primary rig while the ViewModel export remains compatible');
+    assert.ok(initial.rendererColorSpace && initial.rendererToneMapping && initial.rendererExposure === 1.15,
+      'the supplied renderer uses sRGB output and ACES with the viewmodel exposure');
+    assert.ok(initial.fpsFillLight && initial.weaponPbrTuned && initial.weaponMapsUseSrgb,
+      `the weapon gets a local fill light and display-safe PBR materials (${initial.weaponPbrCount})`);
     assert.equal(initial.yaw, -Math.PI / 2, 'weapon mount is rotated by -90 degrees');
     assert.ok(initial.muzzleAxis[2] < -.99 && Math.abs(initial.muzzleAxis[0]) < .02,
       `muzzle axis points down camera -Z (${JSON.stringify(initial.muzzleAxis)})`);
