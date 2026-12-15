@@ -7,7 +7,7 @@ import {
   cargoCrateSpawns, cargoPortLocalToWorld, cargoPortWorldToLocal,
   cargoShipPose, createCargoEvent,
 } from '../shared/cargo-event.js';
-import { CARGO_PORT, SEED } from '../shared/worldgen.js';
+import { CARGO_PORT, ISLAND_RADIUS, SEED } from '../shared/worldgen.js';
 
 function makeGame(startAt = 1_000_000) {
   let time = startAt;
@@ -101,6 +101,69 @@ test('ship poses and temporary crate spawns stay aligned with the rotated berth'
   ) < 1e-6);
   const dockedPose = cargoShipPose({ ...inbound, phase: 'docked', phaseAt: 80_000 }, 80_000);
   assert.ok(Math.hypot(dockedPose.x - berth.x, dockedPose.z - berth.z) < 1e-8);
+});
+
+test('mega-carrier spans roughly three piers and follows a very slow, continuous event route', () => {
+  const pierLength = 82 - 17;
+  assert.ok(CARGO_SHIP.length >= pierLength * 2.95);
+  assert.equal(CARGO_SHIP.beam, 44);
+  assert.ok(CARGO_EVENT_TIMING.inboundMs >= 6 * 60_000);
+  assert.ok(CARGO_SHIP.approachDistance / (CARGO_EVENT_TIMING.inboundMs / 1000) <= 1);
+
+  const phaseDurations = [
+    CARGO_EVENT_TIMING.inboundMs, CARGO_EVENT_TIMING.dockedMs, CARGO_EVENT_TIMING.hornMs,
+    CARGO_EVENT_TIMING.departingMs, CARGO_EVENT_TIMING.circlingMs, CARGO_EVENT_TIMING.outboundMs,
+  ];
+  const activeCycleMs = phaseDurations.reduce((total, duration) => total + duration, 0);
+  assert.ok(activeCycleMs <= CARGO_EVENT_TIMING.cycleMs, 'all event phases fit inside the repeat interval');
+  assert.ok(CARGO_EVENT_TIMING.cycleMs - activeCycleMs >= 30_000,
+    'the ship clears the route before the next scheduled arrival');
+
+  const timedRoutes = [
+    ['inbound', CARGO_EVENT_TIMING.inboundMs],
+    ['departing', CARGO_EVENT_TIMING.departingMs],
+    ['circling', CARGO_EVENT_TIMING.circlingMs],
+    ['outbound', CARGO_EVENT_TIMING.outboundMs],
+  ];
+  let peakSpeed = 0;
+  for (const [phase, duration] of timedRoutes) {
+    const route = { id: 'cargo-1', phase, phaseAt: 0 };
+    const steps = 1200;
+    let previous = cargoShipPose(route, 0);
+    for (let step = 1; step <= steps; step++) {
+      const now = duration * step / steps;
+      const current = cargoShipPose(route, now);
+      peakSpeed = Math.max(peakSpeed,
+        Math.hypot(current.x - previous.x, current.z - previous.z) / (duration / steps / 1000));
+      previous = current;
+    }
+  }
+  assert.ok(peakSpeed <= 2, `ship peak speed is ${peakSpeed.toFixed(2)} units/s, at most a slow walk`);
+
+  const departureEnd = cargoShipPose({ id: 'cargo-1', phase: 'departing', phaseAt: 0 },
+    CARGO_EVENT_TIMING.departingMs);
+  const circlingStart = cargoShipPose({ id: 'cargo-1', phase: 'circling', phaseAt: CARGO_EVENT_TIMING.departingMs },
+    CARGO_EVENT_TIMING.departingMs);
+  assert.ok(Math.hypot(departureEnd.x - circlingStart.x, departureEnd.z - circlingStart.z) < 1e-6);
+  const departureYawDelta = Math.atan2(Math.sin(departureEnd.yaw - circlingStart.yaw),
+    Math.cos(departureEnd.yaw - circlingStart.yaw));
+  assert.ok(Math.abs(departureYawDelta) < 1e-6, 'heading is continuous when the island circuit begins');
+
+  const circling = { id: 'cargo-1', phase: 'circling', phaseAt: 12_000 };
+  const circlingEnd = cargoShipPose(circling, circling.phaseAt + CARGO_EVENT_TIMING.circlingMs);
+  const outboundStart = cargoShipPose({
+    id: 'cargo-1', phase: 'outbound', phaseAt: circling.phaseAt + CARGO_EVENT_TIMING.circlingMs,
+  }, circling.phaseAt + CARGO_EVENT_TIMING.circlingMs);
+  assert.ok(Math.hypot(circlingEnd.x - outboundStart.x, circlingEnd.z - outboundStart.z) < 1e-6);
+  const yawDelta = Math.atan2(Math.sin(circlingEnd.yaw - outboundStart.yaw),
+    Math.cos(circlingEnd.yaw - outboundStart.yaw));
+  assert.ok(Math.abs(yawDelta) < 1e-6, 'heading is continuous at the outbound transition');
+  const outboundEnd = cargoShipPose({
+    id: 'cargo-1', phase: 'outbound', phaseAt: 0,
+  }, CARGO_EVENT_TIMING.outboundMs);
+  assert.ok(Math.hypot(outboundEnd.x, outboundEnd.z) > ISLAND_RADIUS + CARGO_SHIP.length,
+    'the full ship clears the island before the next event');
+  assert.ok(CARGO_EVENT_TIMING.circlingMs >= 20 * 60_000);
 });
 
 test('server creates four event-only military crates and removes them as departure begins', () => {
