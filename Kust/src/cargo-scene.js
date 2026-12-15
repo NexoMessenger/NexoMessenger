@@ -12,6 +12,24 @@ const PORT_YAW = cargoPortYaw();
 const PORT_RENDER_DISTANCE = 480;
 const BRIDGE_FLOOR_Y = 4.42;
 const SHIP_DECK_Y = CARGO_SHIP.deckY;
+const SHIP_MODEL_SCALE_X = CARGO_SHIP.beam / 13.1;
+const SHIP_MODEL_SCALE_Y = 3.0;
+const SHIP_MODEL_SCALE_Z = CARGO_SHIP.length / 51.3;
+const SHIP_HULL_TOP_Y = SHIP_DECK_Y - 0.45;
+const SHIP_HULL_BOTTOM_Y = -7.0;
+const HOLD_FLOOR_Y = 0.55;
+const HOLD_START_Z = -38;
+const HOLD_END_Z = 78;
+const HOLD_CORRIDOR_HALF_WIDTH = 2.2;
+const HATCH_CENTER_Z = -16;
+const HATCH_WIDTH = 3.0;
+const HATCH_DEPTH = 8.0;
+const PORT_GANGWAY_Z = 77;
+const PORT_GANGWAY_START_X = 18.5;
+const PORT_GANGWAY_END_X = CARGO_SHIP.dockLocalX - CARGO_SHIP.beam / 2;
+const SHIP_GANGWAY_LOCAL_Z = CARGO_SHIP.dockLocalZ - PORT_GANGWAY_Z;
+const SHIP_GANGWAY_GAP_HALF = 2.1;
+const shipModelY = y => SHIP_DECK_Y + (y - SHIP_DECK_Y) * SHIP_MODEL_SCALE_Y;
 
 function material(color, roughness = 0.82, metalness = 0, extra = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
@@ -266,11 +284,16 @@ function hullGeometry() {
   const red = new THREE.Color(0x9e4436);
   const top = new THREE.Color(0x445153);
   const positions = [], colors = [], indices = [];
+  const hullVerticalScale = (SHIP_HULL_TOP_Y - SHIP_HULL_BOTTOM_Y) / (0.58 + 1.38);
   for (const [z, widthScale] of stations) {
     for (let ring = 0; ring < profile.length; ring++) {
       const [fraction, y] = profile[ring];
-      const halfWidth = 6.55 * widthScale;
-      positions.push(fraction * halfWidth, y, z);
+      const halfWidth = 6.55 * widthScale * SHIP_MODEL_SCALE_X;
+      positions.push(
+        fraction * halfWidth,
+        SHIP_HULL_TOP_Y + (y - 0.58) * hullVerticalScale,
+        z * SHIP_MODEL_SCALE_Z,
+      );
       const color = ring <= 2 || ring >= 7 ? dark
         : ring === 3 || ring === 6 ? oxide
           : ring === 4 || ring === 5 ? top : red;
@@ -305,16 +328,25 @@ export class CargoScene {
     this.portColliders = [];
     this.shipColliders = [];
     this.shipSupports = [];
+    this.shipRamps = [];
     this.portSurfaces = [];
+    this.portWalkableRamps = [];
+    this.shipWorldRoot = new THREE.Group();
+    this.shipWorldRoot.name = 'cargo-ship-root';
+    this.shipWorldRoot.visible = false;
     this.shipRoot = new THREE.Group();
-    this.shipRoot.name = 'cargo-ship-root';
-    this.shipRoot.visible = false;
+    this.shipRoot.name = 'cargo-ship-scaled-model';
+    this.shipRoot.scale.set(SHIP_MODEL_SCALE_X, SHIP_MODEL_SCALE_Y, SHIP_MODEL_SCALE_Z);
+    this.shipRoot.position.y = SHIP_DECK_Y * (1 - SHIP_MODEL_SCALE_Y);
+    this.shipPhysicalRoot = new THREE.Group();
+    this.shipPhysicalRoot.name = 'cargo-ship-physical-details';
+    this.shipWorldRoot.add(this.shipRoot, this.shipPhysicalRoot);
     this.portRoot = new THREE.Group();
     this.portRoot.name = 'cargo-rt';
     this.portRoot.position.set(CARGO_PORT.x, 0, CARGO_PORT.z);
     this.portRoot.rotation.y = PORT_YAW;
     this.portRoot.visible = false;
-    this.scene.add(this.portRoot, this.shipRoot);
+    this.scene.add(this.portRoot, this.shipWorldRoot);
 
     const asphalt = asphaltTexture();
     if (asphalt) {
@@ -374,12 +406,20 @@ export class CargoScene {
     this.portColliders.push(rectCollider(point.x, point.z, PORT_YAW, width, depth, y0, y1, kind));
   }
 
-  _pushShipCollider(localX, localZ, width, depth, y0, y1, kind = 'cargo-ship') {
-    this.shipColliders.push({ localX, localZ, width, depth, y0, y1, kind });
+  _pushShipCollider(localX, localZ, width, depth, y0, y1, kind = 'cargo-ship', scaled = true) {
+    this.shipColliders.push({ localX, localZ, width, depth, y0, y1, kind, scaled });
   }
 
-  _pushShipSupport(localX, localZ, width, depth, topY) {
-    this.shipSupports.push({ localX, localZ, width, depth, topY });
+  _pushPhysicalShipCollider(localX, localZ, width, depth, y0, y1, kind = 'cargo-ship') {
+    this._pushShipCollider(localX, localZ, width, depth, y0, y1, kind, false);
+  }
+
+  _pushShipSupport(localX, localZ, width, depth, topY, scaled = true) {
+    this.shipSupports.push({ localX, localZ, width, depth, topY, scaled });
+  }
+
+  _pushPhysicalShipSupport(localX, localZ, width, depth, topY) {
+    this._pushShipSupport(localX, localZ, width, depth, topY, false);
   }
 
   _buildPort() {
@@ -645,7 +685,8 @@ export class CargoScene {
     box(this.portRoot, this.mats.dockEdge, [37.8, 0.65, 0.6], [0, 1.33, 76]);
     box(this.portRoot, this.mats.dockEdge, [37.8, 0.65, 0.6], [0, 1.33, 82]);
     box(this.portRoot, this.mats.dockEdge, [0.6, 0.65, 6.0], [-18.5, 1.33, 79]);
-    box(this.portRoot, this.mats.dockEdge, [0.6, 0.65, 6.0], [18.5, 1.33, 79]);
+    // Opening in the right T-head curb aligns with the boarding bridge.
+    box(this.portRoot, this.mats.dockEdge, [0.6, 0.65, 0.8], [18.5, 1.33, 81.6]);
 
     // Поперечные балки и сваи продолжаются от сухой части берега до мелководья.
     for (let z = 23; z <= 76; z += 6) {
@@ -689,19 +730,40 @@ export class CargoScene {
         box(this.portRoot, this.mats.hazard, [0.24, 0.18, 0.24], [x, 1.98, z]);
       }
     }
-    // Низкий посадочный трап между концом причала и бортом судна.
-    box(this.portRoot, this.mats.dock, [3.5, 0.24, 4.2], [0, 1.5, 81.9], [-0.12, 0, 0]);
-    for (const x of [-1.55, 1.55]) {
-      beamBetween(this.portRoot, this.mats.rail, [x, 1.68, 80.0], [x, 2.25, 83.6], 0.065, 8);
-      cylinder(this.portRoot, this.mats.rail, 0.055, 0.065, 0.75, [x, 1.93, 82.9], 7);
+    // Wide, gently sloped boarding bridge from the T-head to the high cargo deck.
+    const gangwayStartY = 1.68;
+    const gangwayEndY = SHIP_DECK_Y;
+    const gangwayLength = PORT_GANGWAY_END_X - PORT_GANGWAY_START_X;
+    const gangwayAngle = Math.atan2(gangwayEndY - gangwayStartY, gangwayLength);
+    const gangwayCenterX = (PORT_GANGWAY_START_X + PORT_GANGWAY_END_X) / 2;
+    const gangwayCenterY = (gangwayStartY + gangwayEndY) / 2;
+    box(this.portRoot, this.mats.dock, [gangwayLength + 0.1, 0.18, 3.35],
+      [gangwayCenterX, gangwayCenterY, PORT_GANGWAY_Z], [0, 0, gangwayAngle], 'cargo-boarding-bridge');
+    for (const side of [-1, 1]) {
+      const railZ = PORT_GANGWAY_Z + side * 1.62;
+      beamBetween(this.portRoot, this.mats.rail,
+        [PORT_GANGWAY_START_X, gangwayStartY + 0.72, railZ],
+        [PORT_GANGWAY_END_X, gangwayEndY + 0.72, railZ], 0.065, 8);
+      for (const x of [PORT_GANGWAY_START_X, PORT_GANGWAY_END_X]) {
+        const progress = (x - PORT_GANGWAY_START_X) / gangwayLength;
+        const y = gangwayStartY + (gangwayEndY - gangwayStartY) * progress;
+        cylinder(this.portRoot, this.mats.rail, 0.055, 0.065, 0.72, [x, y + 0.36, railZ], 7);
+      }
     }
+    this.portWalkableRamps.push({
+      x0: PORT_GANGWAY_START_X, x1: PORT_GANGWAY_END_X,
+      z0: PORT_GANGWAY_Z - 1.65, z1: PORT_GANGWAY_Z + 1.65,
+      startY: gangwayStartY, endY: gangwayEndY,
+    });
+    this._pushPortCollider(gangwayCenterX, PORT_GANGWAY_Z, gangwayLength + 0.1, 3.5,
+      Math.min(gangwayStartY, gangwayEndY) - 0.15, Math.max(gangwayStartY, gangwayEndY) + 0.8, 'ramp');
     this.portSurfaces.push({ x0: -3.7, x1: 3.7, z0: 17, z1: 76, deck: true });
     this.portSurfaces.push({ x0: -18.5, x1: 18.5, z0: 76, z1: 82, top: 1.68 });
-    this.portSurfaces.push({ x0: -1.75, x1: 1.75, z0: 79.8, z1: 84.1, top: 1.58 });
     // Непрерывные поручни не перекрывают въездную горловину.
     this._pushPortCollider(-3.42, 47, 0.18, 52, 1.6, 2.67, 'cargo-pier-rail');
     this._pushPortCollider(3.42, 47, 0.18, 52, 1.6, 2.67, 'cargo-pier-rail');
-    for (const x of [-18.2, 18.2]) this._pushPortCollider(x, 79, 0.18, 5.6, 1.65, 2.65, 'cargo-pier-rail');
+    this._pushPortCollider(-18.2, 79, 0.18, 5.6, 1.65, 2.65, 'cargo-pier-rail');
+    this._pushPortCollider(18.2, 81.6, 0.18, 0.8, 1.65, 2.65, 'cargo-pier-rail');
   }
 
   _makeShipContainer(x, y, z, color, size = [3.55, 2.45, 10.1], name = 'cargo-container') {
@@ -744,6 +806,7 @@ export class CargoScene {
     const root = new THREE.Group();
     root.name = `cargo-scientist-${variant + 1}`;
     root.position.set(x, y, z);
+    root.scale.set(1 / SHIP_MODEL_SCALE_X, 1 / SHIP_MODEL_SCALE_Y, 1 / SHIP_MODEL_SCALE_Z);
     root.rotation.y = [0.15, -0.55, 0.62][variant % 3];
     this.shipRoot.add(root);
     const coat = this.mats.scientistCoat;
@@ -908,41 +971,235 @@ export class CargoScene {
     this._pushShipSupport(0, bridgeZ, 7.0, 6.6, bridgeFloor);
   }
 
-  _buildShipCargo() {
-    const deckY = SHIP_DECK_Y;
-    // Четыре палубных контейнера с проходом к лабораторному модулю и носу.
-    const rows = [
-      // Leave the berth-side passage clear so the gangway reaches the central deck aisle.
-      [3.72, -5.0, this.mats.containerBlue, 'blue'],
-      [3.72, 6.8, this.mats.containerRust, 'rust'],
-      [-3.72, 12.4, this.mats.containerGreen, 'green'],
-      [3.72, 17.5, this.mats.containerTan, 'tan'],
-    ];
-    for (const [x, z, color, id] of rows) {
-      const y = deckY + 0.03;
-      this._makeShipContainer(x, y, z, color, [3.45, 2.5, 9.9], `cargo-${id}`);
-      this._pushShipCollider(x, z, 3.55, 10.1, deckY, deckY + 2.68, 'cargo-ship-container');
+  _buildShipAccess() {
+    const parent = this.shipPhysicalRoot;
+    const topY = SHIP_DECK_Y;
+    const bottomY = HOLD_FLOOR_Y;
+    const z0 = HATCH_CENTER_Z - HATCH_DEPTH / 2 + 0.12;
+    const z1 = HATCH_CENTER_Z + HATCH_DEPTH / 2 - 0.12;
+    const run = z1 - z0;
+    const drop = topY - bottomY;
+    const width = 2.18;
+    const treadCount = 12;
+    const treadDepth = run / treadCount;
+    const stairAngle = Math.atan2(drop, run);
+
+    // Open coaming and a full-size, player-walkable staircase into the hold.
+    for (const side of [-1, 1]) {
+      box(parent, this.mats.rustDark, [0.16, 0.2, HATCH_DEPTH],
+        [side * (HATCH_WIDTH / 2 - 0.08), topY + 0.04, HATCH_CENTER_Z]);
+      beamBetween(parent, this.mats.rail,
+        [side * 1.3, topY + 0.8, z0], [side * 1.3, bottomY + 0.8, z1], 0.06, 7);
+      for (let post = 0; post <= 4; post++) {
+        const progress = post / 4;
+        const z = z0 + run * progress;
+        const y = topY + 0.8 - drop * progress;
+        beamBetween(parent, this.mats.rail,
+          [side * 1.3, y - 0.78, z], [side * 1.3, y, z], 0.045, 6);
+      }
+      this._pushPhysicalShipCollider(side * 1.3, HATCH_CENTER_Z, 0.12, HATCH_DEPTH,
+        bottomY, topY + 0.95, 'cargo-ship-stair-rail');
     }
-    // Второй ярус, закреплённый поперечными замками, добавляет характерный силуэт.
-    this._makeShipContainer(-3.72, deckY + 2.56, 12.4, this.mats.containerRust, [3.35, 2.38, 9.7], 'cargo-upper-rust');
-    this._pushShipCollider(-3.72, 12.4, 3.5, 9.8, deckY + 2.5, deckY + 5.1, 'cargo-ship-container');
-    for (const x of [-5.9, 5.9]) {
-      for (let z = -7; z <= 22; z += 5) {
-        box(this.shipRoot, this.mats.yellow, [0.12, 0.12, 0.32], [x, deckY + 0.1, z]);
+    box(parent, this.mats.dockEdge, [width, 0.16, run], [0, (topY + bottomY) / 2, (z0 + z1) / 2],
+      [stairAngle, 0, 0], 'cargo-hold-stair-ramp');
+    for (let step = 0; step < treadCount; step++) {
+      const treadY = topY - drop * (step + 1) / treadCount;
+      const boundaryZ = z0 + (step + 1) * treadDepth;
+      const treadZ = z0 + (step + 0.52) * treadDepth;
+      const riserHeight = drop / treadCount;
+      box(parent, this.mats.shipDeck, [width, 0.12, treadDepth * 0.82],
+        [0, treadY - 0.06, treadZ]);
+      box(parent, this.mats.rustDark, [width, riserHeight, 0.08],
+        [0, treadY + riserHeight / 2, boundaryZ]);
+      box(parent, this.mats.yellow, [width * 0.94, 0.035, 0.07],
+        [0, treadY + 0.015, treadZ - treadDepth * 0.31]);
+    }
+    this.shipRamps.push({ x0: -width / 2, x1: width / 2, z0, z1, startY: topY, endY: bottomY });
+  }
+
+  _buildCargoHold() {
+    const parent = this.shipPhysicalRoot;
+    const roomCount = 6;
+    const roomLength = (HOLD_END_Z - HOLD_START_Z) / roomCount;
+    const wallHeight = 2.0;
+    const wallThickness = 0.18;
+    const wallTop = HOLD_FLOOR_Y + wallHeight;
+    const wallY = HOLD_FLOOR_Y + wallHeight / 2;
+    const outerX = 17.2;
+    const corridorX = HOLD_CORRIDOR_HALF_WIDTH + wallThickness / 2;
+    const holdLength = HOLD_END_Z - HOLD_START_Z;
+    const holdCenterZ = (HOLD_START_Z + HOLD_END_Z) / 2;
+    const addWall = (size, position, kind = 'cargo-hold-wall') => {
+      box(parent, this.mats.shipInside, size, position);
+      this._pushPhysicalShipCollider(position[0], position[2], size[0], size[2],
+        HOLD_FLOOR_Y, wallTop, kind);
+    };
+
+    box(parent, this.mats.shipDeck, [34.8, 0.18, holdLength],
+      [0, HOLD_FLOOR_Y - 0.09, holdCenterZ], null, 'cargo-hold-floor');
+    this._pushPhysicalShipSupport(0, holdCenterZ, 34.8, holdLength, HOLD_FLOOR_Y);
+
+    // Watertight side bulkheads, with six cargo rooms on each side of a central aisle.
+    for (const side of [-1, 1]) {
+      addWall([wallThickness, wallHeight, holdLength + wallThickness],
+        [side * outerX, wallY, holdCenterZ], 'cargo-hold-bulkhead');
+      addWall([outerX - corridorX, wallHeight, wallThickness],
+        [side * (outerX + corridorX) / 2, wallY, HOLD_START_Z], 'cargo-hold-bulkhead');
+      addWall([outerX - corridorX, wallHeight, wallThickness],
+        [side * (outerX + corridorX) / 2, wallY, HOLD_END_Z], 'cargo-hold-bulkhead');
+
+      // Door openings at each bay keep every room reachable from the stairwell corridor.
+      const wallX = side * corridorX;
+      const doorWidth = 1.85;
+      let cursor = HOLD_START_Z;
+      for (let room = 0; room < roomCount; room++) {
+        const bayStart = HOLD_START_Z + room * roomLength;
+        const bayEnd = bayStart + roomLength;
+        const doorCenter = (bayStart + bayEnd) / 2;
+        const doorStart = doorCenter - doorWidth / 2;
+        if (doorStart > cursor) {
+          const length = doorStart - cursor;
+          addWall([wallThickness, wallHeight, length],
+            [wallX, wallY, (cursor + doorStart) / 2]);
+        }
+        // Door jambs and lintel make the opening legible without blocking it.
+        for (const z of [doorStart, doorCenter + doorWidth / 2]) {
+          box(parent, this.mats.rustDark, [wallThickness + 0.04, wallHeight, 0.09],
+            [wallX, wallY, z]);
+        }
+        box(parent, this.mats.rustDark, [wallThickness + 0.04, 0.22, doorWidth],
+          [wallX, wallTop - 0.11, doorCenter]);
+        cursor = doorCenter + doorWidth / 2;
+      }
+      if (cursor < HOLD_END_Z) {
+        const length = HOLD_END_Z - cursor;
+        addWall([wallThickness, wallHeight, length],
+          [wallX, wallY, (cursor + HOLD_END_Z) / 2]);
+      }
+
+      // Transverse partitions separate each storage bay but stop at the corridor.
+      for (let room = 1; room < roomCount; room++) {
+        const boundaryZ = HOLD_START_Z + room * roomLength;
+        const roomWidth = outerX - corridorX;
+        addWall([roomWidth, wallHeight, wallThickness],
+          [side * (outerX + corridorX) / 2, wallY, boundaryZ]);
       }
     }
-    // Тросы и направляющие на носовой грузовой площадке.
-    for (const x of [-5.2, 5.2]) {
-      beamBetween(this.shipRoot, this.mats.rustDark, [x, deckY + 0.18, 22.5], [x, deckY + 4.8, 22.5], 0.12, 8);
-      beamBetween(this.shipRoot, this.mats.rustDark, [x, deckY + 4.8, 22.5], [x * 0.28, deckY + 4.8, 25.5], 0.12, 8);
-      beamBetween(this.shipRoot, this.mats.rail, [x * 0.28, deckY + 4.8, 25.5], [x * 0.28, deckY + 0.25, 25.5], 0.07, 7);
+
+    // Low, sealed ceiling beams and warm service lights make the below-deck rooms readable.
+    for (let z = HOLD_START_Z + 6; z < HOLD_END_Z; z += 12) {
+      box(parent, this.mats.screen, [0.75, 0.08, 1.25], [0, wallTop + 0.06, z]);
+      box(parent, this.mats.rustDark, [0.12, 0.22, 0.12], [-1.7, wallTop - 0.12, z]);
+      box(parent, this.mats.rustDark, [0.12, 0.22, 0.12], [1.7, wallTop - 0.12, z]);
     }
-    box(this.shipRoot, this.mats.rail, [3.0, 0.18, 0.75], [0, deckY + 4.78, 25.35]);
+
+    // Dozens of lidded wooden crates and pallet stacks occupy the side rooms.
+    const crateWidth = 1.25;
+    const crateHeight = 0.95;
+    const crateLength = 1.25;
+    for (let room = 0; room < roomCount; room++) {
+      const bayStart = HOLD_START_Z + room * roomLength;
+      for (const side of [-1, 1]) {
+        for (let row = 0; row < 3; row++) {
+          for (let column = 0; column < 3; column++) {
+            const x = side * (5.1 + column * 4.0);
+            const z = bayStart + 4.0 + row * 5.1;
+            const levels = (room + row + column + (side > 0 ? 1 : 0)) % 4 === 0 ? 2 : 1;
+            for (let level = 0; level < levels; level++) {
+              const y = HOLD_FLOOR_Y + level * (crateHeight + 0.05);
+              box(parent, this.mats.wood, [crateWidth, crateHeight, crateLength],
+                [x, y + crateHeight / 2, z]);
+              for (const xEdge of [-1, 1]) for (const zEdge of [-1, 1]) {
+                box(parent, this.mats.rustDark, [0.065, crateHeight + 0.02, 0.065],
+                  [x + xEdge * (crateWidth / 2 - 0.04), y + crateHeight / 2,
+                    z + zEdge * (crateLength / 2 - 0.04)]);
+              }
+              box(parent, this.mats.yellow, [crateWidth + 0.02, 0.06, 0.08],
+                [x, y + crateHeight - 0.12, z]);
+            }
+            this._pushPhysicalShipCollider(x, z, crateWidth + 0.12, crateLength + 0.12,
+              HOLD_FLOOR_Y, HOLD_FLOOR_Y + levels * (crateHeight + 0.05), 'cargo-hold-crate');
+          }
+        }
+      }
+    }
+  }
+
+  _buildShipCargo() {
+    const deckY = SHIP_DECK_Y;
+    const containerWidth = 2.32;
+    const containerHeight = 2.55;
+    const containerLength = 12.15;
+    const rowPitch = 14;
+    const columnPitch = 2.62;
+    const colors = [this.mats.containerBlue, this.mats.containerRust, this.mats.containerGreen, this.mats.containerTan];
+
+    // Nine long bays, seven containers on either side of a broad, walkable center aisle.
+    // The spaces between bays keep the side boarding gate connected to the center lane.
+    for (let row = 0; row < 9; row++) {
+      const z = -25 + row * rowPitch;
+      for (const side of [-1, 1]) {
+        for (let column = 0; column < 7; column++) {
+          if ((row * 3 + column * 5 + (side > 0 ? 2 : 0)) % 19 === 0) continue;
+          const x = side * (4.12 + column * columnPitch);
+          const levels = 1 + ((row + column + (side > 0 ? 1 : 0)) % 3);
+          const color = colors[(row + column + (side > 0 ? 2 : 0)) % colors.length];
+          for (let level = 0; level < levels; level++) {
+            const y = deckY + 0.03 + level * (containerHeight + 0.08);
+            this._makeDeckContainer(x, y, z, color, containerWidth, containerHeight, containerLength);
+          }
+          this._pushPhysicalShipCollider(x, z, containerWidth + 0.16, containerLength + 0.18,
+            deckY, deckY + levels * (containerHeight + 0.08), 'cargo-ship-container');
+        }
+      }
+    }
+
+    // Loading marks frame the clear center lane and lead toward the bow.
+    for (let z = -29; z <= 85; z += 14) {
+      for (const x of [-3.25, 3.25]) {
+        box(this.shipPhysicalRoot, this.mats.yellow, [0.16, 0.035, 0.9], [x, deckY + 0.025, z]);
+      }
+    }
+  }
+
+  _makeDeckContainer(x, y, z, color, width, height, length) {
+    const parent = this.shipPhysicalRoot;
+    box(parent, color, [width, height, length], [x, y + height / 2, z]);
+    for (const side of [-1, 1]) {
+      for (let rib = 1; rib <= 5; rib++) {
+        const ribZ = z - length / 2 + rib * length / 6;
+        box(parent, this.mats.rustDark, [0.065, height - 0.12, 0.085],
+          [x + side * (width / 2 + 0.025), y + height / 2, ribZ]);
+      }
+      box(parent, this.mats.rustDark, [0.075, 0.07, length - 0.12],
+        [x + side * (width / 2 + 0.025), y + 0.3, z]);
+      box(parent, this.mats.rustDark, [0.075, 0.07, length - 0.12],
+        [x + side * (width / 2 + 0.025), y + height - 0.3, z]);
+    }
+    for (const xEdge of [-1, 1]) for (const zEdge of [-1, 1]) {
+      box(parent, this.mats.rail, [0.11, height + 0.04, 0.11],
+        [x + xEdge * (width / 2 - 0.06), y + height / 2, z + zEdge * (length / 2 - 0.06)]);
+    }
   }
 
   _buildDeckDetails() {
     const deckY = SHIP_DECK_Y;
-    box(this.shipRoot, this.mats.shipDeck, [13.05, 0.28, 50.4], [0, deckY - 0.14, 0], null, 'cargo-ship-main-deck');
+    const halfWidth = 13.05 / 2;
+    const halfLength = 50.4 / 2;
+    const deckThickness = 0.36 / SHIP_MODEL_SCALE_Y;
+    const hatchHalfWidth = HATCH_WIDTH / (2 * SHIP_MODEL_SCALE_X);
+    const hatchStartZ = (HATCH_CENTER_Z - HATCH_DEPTH / 2) / SHIP_MODEL_SCALE_Z;
+    const hatchEndZ = (HATCH_CENTER_Z + HATCH_DEPTH / 2) / SHIP_MODEL_SCALE_Z;
+    const addDeckPanel = (x0, x1, z0, z1) => {
+      if (x1 - x0 < 0.02 || z1 - z0 < 0.02) return;
+      box(this.shipRoot, this.mats.shipDeck, [x1 - x0, deckThickness, z1 - z0],
+        [(x0 + x1) / 2, deckY - deckThickness / 2, (z0 + z1) / 2], null, 'cargo-ship-main-deck');
+    };
+    // Four panels leave a real, walkable stairwell opening through the weather deck.
+    addDeckPanel(-halfWidth, halfWidth, -halfLength, hatchStartZ);
+    addDeckPanel(-halfWidth, halfWidth, hatchEndZ, halfLength);
+    addDeckPanel(-halfWidth, -hatchHalfWidth, hatchStartZ, hatchEndZ);
+    addDeckPanel(hatchHalfWidth, halfWidth, hatchStartZ, hatchEndZ);
     // Сварные швы, люки и палубные маркировки.
     for (const z of [-8.5, -5.6, 4.8, 10.1, 19.2]) {
       box(this.shipRoot, this.mats.rustDark, [12.2, 0.03, 0.09], [0, deckY + 0.025, z]);
@@ -950,24 +1207,22 @@ export class CargoScene {
     for (const [x, z] of [[-5.55, -2], [5.55, -2], [-5.55, 7], [5.55, 7], [-5.55, 18], [5.55, 18]]) {
       box(this.shipRoot, this.mats.yellow, [0.65, 0.025, 1.4], [x, deckY + 0.035, z]);
     }
-    // Raised hatch and ladder to the enclosed lower cargo hold.
-    box(this.shipRoot, this.mats.rustDark, [2.4, 0.08, 3.2], [0, deckY + 0.04, -4.2]);
-    box(this.shipRoot, this.mats.darkGlass, [1.95, 0.05, 2.7], [0, deckY + 0.09, -4.2]);
-    for (const x of [-1.2, 1.2]) {
-      beamBetween(this.shipRoot, this.mats.rail, [x, deckY + 0.12, -5.85], [x, deckY + 0.8, -5.85], 0.055, 7);
-      for (let step = 0; step < 5; step++) box(this.shipRoot, this.mats.rail, [2.25, 0.08, 0.1], [0, deckY - step * 0.19, -4.7 - step * 0.22]);
-    }
-    // Main-deck rails; an intentional opening on the port side receives the gangway.
+    // The stairwell itself is built at player scale in the unscaled ship root.
+    // Main-deck rails leave a clear boarding gate on the berth-facing side.
+    const gangwayBaseZ = SHIP_GANGWAY_LOCAL_Z / SHIP_MODEL_SCALE_Z;
+    const gangwayGapHalf = SHIP_GANGWAY_GAP_HALF / SHIP_MODEL_SCALE_Z;
     for (const side of [-1, 1]) {
       const x = side * 6.45;
-      const segments = side === -1 ? [[-25, -3], [3, 25]] : [[-25, 25]];
+      const segments = side === -1
+        ? [[-25, -3], [3, 25]]
+        : [[-25, gangwayBaseZ - gangwayGapHalf], [gangwayBaseZ + gangwayGapHalf, 25]];
       for (const [start, end] of segments) {
-        for (let z = start; z <= end; z += 2.1) {
+        for (let z = start; z <= end; z += 0.7) {
           cylinder(this.shipRoot, this.mats.rail, 0.045, 0.055, 0.84, [x, deckY + 0.44, z], 6);
         }
-        for (let z = start; z < end; z += 2.1) {
+        for (let z = start; z < end; z += 0.7) {
           beamBetween(this.shipRoot, this.mats.rail,
-            [x, deckY + 0.83, z], [x, deckY + 0.83, Math.min(end, z + 2.1)], 0.045, 6);
+            [x, deckY + 0.83, z], [x, deckY + 0.83, Math.min(end, z + 0.7)], 0.045, 6);
         }
       }
     }
@@ -977,10 +1232,11 @@ export class CargoScene {
       }
       beamBetween(this.shipRoot, this.mats.rail, [-6.1, deckY + 0.82, z], [6.1, deckY + 0.82, z], 0.045, 6);
     }
-    // Side fenders and mooring ropes.
+    // Side fenders sit just above the waterline on the enlarged hull.
+    const fenderModelY = SHIP_DECK_Y + (1.25 - SHIP_DECK_Y) / SHIP_MODEL_SCALE_Y;
     for (const x of [-6.78, 6.78]) {
       for (const z of [-20, -12, 12, 20]) {
-        cylinder(this.shipRoot, this.mats.rustDark, 0.32, 0.32, 1.1, [x, 0.18, z], 9);
+        cylinder(this.shipRoot, this.mats.rustDark, 0.32, 0.32, 1.1, [x, fenderModelY, z], 9);
       }
     }
     for (const x of [-5.9, 5.9]) {
@@ -988,16 +1244,18 @@ export class CargoScene {
       box(this.shipRoot, this.mats.rail, [0.18, 0.16, 1.0], [x, deckY + 0.55, -18]);
     }
     // Stern anchor chain, propeller guards and rudder.
+    const propModelY = SHIP_DECK_Y + (-2.7 - SHIP_DECK_Y) / SHIP_MODEL_SCALE_Y;
+    const rudderModelY = SHIP_DECK_Y + (-2.6 - SHIP_DECK_Y) / SHIP_MODEL_SCALE_Y;
     for (const x of [-2.7, 2.7]) {
       const prop = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.08, 7, 14), this.mats.rustDark);
-      prop.position.set(x, -0.82, -25.3);
+      prop.position.set(x, propModelY, -25.3);
       prop.rotation.x = Math.PI / 2;
       this.shipRoot.add(prop);
       for (let blade = 0; blade < 4; blade++) {
-        box(this.shipRoot, this.mats.rust, [0.13, 0.8, 0.24], [x, -0.82, -25.3], [0, 0, blade * Math.PI / 2]);
+        box(this.shipRoot, this.mats.rust, [0.13, 0.8, 0.24], [x, propModelY, -25.3], [0, 0, blade * Math.PI / 2]);
       }
     }
-    box(this.shipRoot, this.mats.rustDark, [0.28, 2.5, 1.1], [0, -0.75, -25.8]);
+    box(this.shipRoot, this.mats.rustDark, [0.28, 2.5, 1.1], [0, rudderModelY, -25.8]);
     for (const x of [-6.3, 6.3]) {
       const light = box(this.shipRoot, x < 0 ? this.mats.redLight : this.mats.screen, [0.4, 0.25, 0.48], [x, deckY + 0.98, 24.25]);
       light.castShadow = false;
@@ -1030,21 +1288,14 @@ export class CargoScene {
       light.position.set(x, BRIDGE_FLOOR_Y + 2.85, -15.1);
       this.shipRoot.add(light);
     }
-    // Crane boom on the forward working deck.
-    for (const x of [-3.8, 3.8]) {
-      beamBetween(this.shipRoot, this.mats.rustDark, [x, deckY + 0.4, 19.8], [x, deckY + 5.0, 22.2], 0.18, 8);
-    }
-    beamBetween(this.shipRoot, this.mats.rustDark, [-4.4, deckY + 5.0, 22.2], [4.4, deckY + 5.0, 22.2], 0.2, 8);
-    for (const x of [-2.8, 2.8]) {
-      beamBetween(this.shipRoot, this.mats.rail, [x, deckY + 4.8, 22.2], [x, deckY + 1.2, 22.2], 0.055, 7);
-    }
-    // Name and load marks on both sides of the hull.
+    // Name and load marks on both sides of the visible hull above the waterline.
+    const shipNameModelY = SHIP_DECK_Y + (1.55 - SHIP_DECK_Y) / SHIP_MODEL_SCALE_Y;
     const shipName = signTexture('СЕВЕР · 07', 'ГРУЗОВОЕ СУДНО', '#e0b45d');
     if (shipName) {
       const signMat = new THREE.MeshStandardMaterial({ map: shipName, roughness: 0.78, metalness: 0.1, side: THREE.DoubleSide });
       for (const side of [-1, 1]) {
         const panel = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 1.8), signMat);
-        panel.position.set(side * 6.27, 0.04, 3.8);
+        panel.position.set(side * 6.27, shipNameModelY, 3.8);
         panel.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
         this.shipRoot.add(panel);
       }
@@ -1063,34 +1314,65 @@ export class CargoScene {
     hull.name = 'cargo-ship-hull';
     hull.castShadow = true;
     hull.receiveShadow = true;
-    this.shipRoot.add(hull);
-    const keel = box(this.shipRoot, this.mats.rustDark, [0.62, 0.22, 47.5], [0, -1.28, -0.4]);
+    this.shipPhysicalRoot.add(hull);
+    const keel = box(this.shipPhysicalRoot, this.mats.rustDark,
+      [0.9, 0.35, CARGO_SHIP.length * 0.9], [0, SHIP_HULL_BOTTOM_Y + 0.1, 0]);
     keel.castShadow = false;
-    // Bulbous bow and upper weather deck.
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 7), this.mats.rustDark);
-    bulb.position.set(0, -0.48, 24.2);
-    bulb.scale.set(1.12, 0.62, 1.7);
-    this.shipRoot.add(bulb);
+    // Bulbous bow, aligned with the full-length hull rather than the old small model.
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), this.mats.rustDark);
+    bulb.position.set(0, -3.4, CARGO_SHIP.length / 2 - 4.5);
+    bulb.scale.set(CARGO_SHIP.beam * 0.105, 1.75, 6.5);
+    this.shipPhysicalRoot.add(bulb);
+
     this._buildDeckDetails();
     this._buildBridgeAndRooms();
+    this._buildShipAccess();
+    this._buildCargoHold();
     this._buildShipCargo();
     this._buildShipDetails();
-    this._pushShipCollider(6.52, 0, 0.55, 49.0, -1.2, 1.3, 'cargo-ship-hull');
-    this._pushShipCollider(-6.52, -14, 0.55, 21.0, -1.2, 1.3, 'cargo-ship-hull');
-    this._pushShipCollider(-6.52, 14, 0.55, 21.0, -1.2, 1.3, 'cargo-ship-hull');
-    this._pushShipCollider(0, -25.0, 12.5, 0.5, -1.2, 1.3, 'cargo-ship-hull');
-    this._pushShipCollider(0, 25.0, 12.5, 0.5, -1.2, 1.3, 'cargo-ship-hull');
-    this._pushShipSupport(0, 0, 12.4, 49.0, SHIP_DECK_Y);
-    // Lifelines on each side, with an open embarkation bay where the gangway meets.
+
+    // Hull sides stop below the weather deck, leaving the deck walkable from above.
+    const halfBeam = CARGO_SHIP.beam / 2;
+    const halfLength = CARGO_SHIP.length / 2;
     for (const side of [-1, 1]) {
-      if (side > 0) this._pushShipCollider(side * 6.45, 0, 0.22, 48.5, SHIP_DECK_Y + 0.22, SHIP_DECK_Y + 1.25, 'cargo-ship-rail');
-      else {
-        this._pushShipCollider(side * 6.45, -14.2, 0.22, 20.8, SHIP_DECK_Y + 0.22, SHIP_DECK_Y + 1.25, 'cargo-ship-rail');
-        this._pushShipCollider(side * 6.45, 14.2, 0.22, 20.8, SHIP_DECK_Y + 0.22, SHIP_DECK_Y + 1.25, 'cargo-ship-rail');
+      this._pushPhysicalShipCollider(side * (halfBeam - 0.3), 0, 0.6, CARGO_SHIP.length - 16,
+        SHIP_HULL_BOTTOM_Y, SHIP_HULL_TOP_Y, 'cargo-ship-hull');
+    }
+    this._pushPhysicalShipCollider(0, -halfLength + 2.5, CARGO_SHIP.beam * 0.72, 1.2,
+      SHIP_HULL_BOTTOM_Y, SHIP_HULL_TOP_Y, 'cargo-ship-hull');
+    this._pushPhysicalShipCollider(0, halfLength - 2.5, CARGO_SHIP.beam * 0.72, 1.2,
+      SHIP_HULL_BOTTOM_Y, SHIP_HULL_TOP_Y, 'cargo-ship-hull');
+
+    // Main deck support is split around the open stairwell so the player can descend.
+    const deckSideWidth = halfBeam - 2.0;
+    const deckSideX = (halfBeam + 2.0) / 2;
+    const deckHalfLength = halfLength - 2;
+    const hatchStart = HATCH_CENTER_Z - HATCH_DEPTH / 2;
+    const hatchEnd = HATCH_CENTER_Z + HATCH_DEPTH / 2;
+    this._pushPhysicalShipSupport(-deckSideX, 0, deckSideWidth, deckHalfLength * 2, SHIP_DECK_Y);
+    this._pushPhysicalShipSupport(deckSideX, 0, deckSideWidth, deckHalfLength * 2, SHIP_DECK_Y);
+    this._pushPhysicalShipSupport(0, (-deckHalfLength + hatchStart) / 2, 4.0,
+      hatchStart + deckHalfLength, SHIP_DECK_Y);
+    this._pushPhysicalShipSupport(0, (hatchEnd + deckHalfLength) / 2, 4.0,
+      deckHalfLength - hatchEnd, SHIP_DECK_Y);
+
+    // Side lifelines leave a gate exactly where the boarding bridge reaches the hull.
+    const gangwayBaseZ = SHIP_GANGWAY_LOCAL_Z / SHIP_MODEL_SCALE_Z;
+    const gangwayGapHalf = SHIP_GANGWAY_GAP_HALF / SHIP_MODEL_SCALE_Z;
+    for (const side of [-1, 1]) {
+      const x = side * 6.45;
+      const segments = side < 0
+        ? [[-25, -3], [3, 25]]
+        : [[-25, gangwayBaseZ - gangwayGapHalf], [gangwayBaseZ + gangwayGapHalf, 25]];
+      for (const [start, end] of segments) {
+        this._pushShipCollider(x, (start + end) / 2, 0.22, end - start,
+          SHIP_DECK_Y + 0.22, SHIP_DECK_Y + 1.25, 'cargo-ship-rail');
       }
     }
-    this._pushShipCollider(0, -24.6, 12.0, 0.22, SHIP_DECK_Y + 0.2, SHIP_DECK_Y + 1.15, 'cargo-ship-rail');
-    this._pushShipCollider(0, 24.6, 12.0, 0.22, SHIP_DECK_Y + 0.2, SHIP_DECK_Y + 1.15, 'cargo-ship-rail');
+    for (const z of [-24.6, 24.6]) {
+      this._pushShipCollider(0, z, 12.0, 0.22,
+        SHIP_DECK_Y + 0.2, SHIP_DECK_Y + 1.15, 'cargo-ship-rail');
+    }
   }
 
   setEvent(event) {
@@ -1105,10 +1387,10 @@ export class CargoScene {
     }
     const pose = cargoShipPose(this.event, now);
     this.shipPose = pose;
-    this.shipRoot.visible = !!pose.visible;
+    this.shipWorldRoot.visible = !!pose.visible;
     if (!pose.visible) return;
-    this.shipRoot.position.set(pose.x, pose.y + Math.sin(now * 0.0018) * 0.035, pose.z);
-    this.shipRoot.rotation.set(Math.sin(now * 0.0007) * 0.006, pose.yaw, Math.sin(now * 0.0011 + 1.2) * 0.008);
+    this.shipWorldRoot.position.set(pose.x, pose.y + Math.sin(now * 0.0018) * 0.035, pose.z);
+    this.shipWorldRoot.rotation.set(Math.sin(now * 0.0007) * 0.006, pose.yaw, Math.sin(now * 0.0011 + 1.2) * 0.008);
   }
 
   _shipLocalPoint(x, z, pose) {
@@ -1122,9 +1404,13 @@ export class CargoScene {
     const pose = cargoShipPose(this.event, now);
     if (!pose.visible || !['docked', 'horn'].includes(pose.phase)) return out;
     for (const local of this.shipColliders) {
-      const center = cargoShipLocalToWorld(pose, local.localX, local.localZ);
-      out.push(rectCollider(center.x, center.z, pose.yaw, local.width, local.depth,
-        pose.y + local.y0, pose.y + local.y1, local.kind));
+      const xScale = local.scaled ? SHIP_MODEL_SCALE_X : 1;
+      const zScale = local.scaled ? SHIP_MODEL_SCALE_Z : 1;
+      const center = cargoShipLocalToWorld(pose, local.localX * xScale, local.localZ * zScale);
+      const y0 = pose.y + (local.scaled ? shipModelY(local.y0) : local.y0);
+      const y1 = pose.y + (local.scaled ? shipModelY(local.y1) : local.y1);
+      out.push(rectCollider(center.x, center.z, pose.yaw, local.width * xScale, local.depth * zScale,
+        y0, y1, local.kind));
     }
     return out;
   }
@@ -1138,22 +1424,40 @@ export class CargoScene {
       else if (Number.isFinite(surface.top)) out.push({ top: surface.top, kind: 'cargo-port-floor' });
       else out.push({ top: heightAt(x, z, this.seed) + 0.065, kind: 'cargo-port-yard' });
     }
+    for (const ramp of this.portWalkableRamps) {
+      if (port.x < ramp.x0 - 0.05 || port.x > ramp.x1 + 0.05
+        || port.z < ramp.z0 - 0.05 || port.z > ramp.z1 + 0.05) continue;
+      const progress = clamp((port.x - ramp.x0) / (ramp.x1 - ramp.x0), 0, 1);
+      out.push({ top: ramp.startY + (ramp.endY - ramp.startY) * progress, kind: 'ramp' });
+    }
+
+    const pose = cargoShipPose(this.event, now);
+    if (!pose.visible || !['docked', 'horn'].includes(pose.phase)) return out;
+    const local = this._shipLocalPoint(x, z, pose);
     for (const surface of this.shipSupports) {
-      const pose = cargoShipPose(this.event, now);
-      if (!pose.visible || !['docked', 'horn'].includes(pose.phase)) break;
-      const local = this._shipLocalPoint(x, z, pose);
-      if (Math.abs(local.x - surface.localX) <= surface.width / 2
-        && Math.abs(local.z - surface.localZ) <= surface.depth / 2) {
-        out.push({ top: pose.y + surface.topY, kind: 'cargo-ship-deck' });
+      const xScale = surface.scaled ? SHIP_MODEL_SCALE_X : 1;
+      const zScale = surface.scaled ? SHIP_MODEL_SCALE_Z : 1;
+      if (Math.abs(local.x - surface.localX * xScale) <= surface.width * xScale / 2
+        && Math.abs(local.z - surface.localZ * zScale) <= surface.depth * zScale / 2) {
+        const top = surface.scaled ? shipModelY(surface.topY) : surface.topY;
+        out.push({ top: pose.y + top, kind: 'cargo-ship-deck' });
       }
     }
-    const pose = cargoShipPose(this.event, now);
-    if (pose.visible && ['docked', 'horn'].includes(pose.phase)) {
-      const local = this._shipLocalPoint(x, z, pose);
-      if (Math.abs(local.x - 5.05) <= 0.95 && local.z >= -20.3 && local.z <= -11.4) {
-        const progress = clamp((-11.4 - local.z) / 8.9, 0, 1);
-        out.push({ top: pose.y + SHIP_DECK_Y + (BRIDGE_FLOOR_Y - SHIP_DECK_Y) * progress, kind: 'ramp' });
-      }
+    for (const ramp of this.shipRamps) {
+      if (local.x < ramp.x0 || local.x > ramp.x1 || local.z < ramp.z0 || local.z > ramp.z1) continue;
+      const progress = clamp((local.z - ramp.z0) / (ramp.z1 - ramp.z0), 0, 1);
+      out.push({ top: pose.y + ramp.startY + (ramp.endY - ramp.startY) * progress, kind: 'ramp' });
+    }
+
+    // The legacy upper-deck ramp remains walkable after its model-scale transform.
+    const bridgeRampX = 5.05 * SHIP_MODEL_SCALE_X;
+    const bridgeRampZ0 = -20.3 * SHIP_MODEL_SCALE_Z;
+    const bridgeRampZ1 = -11.4 * SHIP_MODEL_SCALE_Z;
+    if (Math.abs(local.x - bridgeRampX) <= 0.95 * SHIP_MODEL_SCALE_X
+      && local.z >= bridgeRampZ0 && local.z <= bridgeRampZ1) {
+      const progress = clamp((bridgeRampZ1 - local.z) / (bridgeRampZ1 - bridgeRampZ0), 0, 1);
+      const modelY = SHIP_DECK_Y + (BRIDGE_FLOOR_Y - SHIP_DECK_Y) * progress;
+      out.push({ top: pose.y + shipModelY(modelY), kind: 'ramp' });
     }
     return out;
   }

@@ -12,7 +12,7 @@
     "start": "node server/index.js",
     "server": "node server/index.js",
     "test:server": "node --test tests/server.test.mjs tests/cargo-event.test.mjs",
-    "test:cargo": "node --test tests/cargo-event.test.mjs",
+    "test:cargo": "node --test tests/cargo-event.test.mjs tests/cargo-scene.test.mjs",
     "test:avatar": "node --test tests/avatar.test.mjs",
     "test:viewmodel-browser": "node --test tests/viewmodel-browser.test.mjs",
     "test:components": "node --test tests/components.test.mjs",

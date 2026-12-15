@@ -5,24 +5,27 @@ import { CARGO_PORT, ISLAND_RADIUS } from './worldgen.js';
 export const CARGO_EVENT_TIMING = Object.freeze({
   firstDelayMs: 30_000,
   cycleMs: 45 * 60_000,
-  inboundMs: 70_000,
+  inboundMs: 6 * 60_000,
   dockedMs: 5 * 60_000,
   hornMs: 5_000,
-  departingMs: 60_000,
-  circlingMs: 9 * 60_000,
-  outboundMs: 70_000,
+  departingMs: 4 * 60_000,
+  circlingMs: 20 * 60_000,
+  outboundMs: 9 * 60_000,
   hackMs: 60_000,
 });
 
 export const CARGO_SHIP = Object.freeze({
-  length: 52,
-  beam: 14,
-  deckY: 1.12,
-  dockLocalX: 0,
-  dockLocalZ: 87,
-  approachDistance: 260,
-  orbitRadius: ISLAND_RADIUS + 175,
+  // About three times the 65-unit cargo pier; the long side lies parallel to it.
+  length: 194,
+  beam: 44,
+  deckY: 3.0,
+  dockLocalX: 46,
+  dockLocalZ: 115,
+  approachDistance: 360,
+  orbitRadius: ISLAND_RADIUS + 210,
   orbitDirection: -1,
+  // A 144° arc stays slow while preserving a smooth outbound tangent.
+  orbitSweepRadians: Math.PI * 0.8,
   exitDistance: 430,
 });
 
@@ -74,8 +77,8 @@ export function cargoBerthPose() {
   return {
     ...point,
     y: 0,
-    // В пришвартованном состоянии длина судна параллельна Т-образному причалу.
-    yaw: cargoPortYaw() - Math.PI / 2,
+    // Судно стоит длинным бортом вдоль причала и подходит носом к берегу.
+    yaw: cargoPortYaw() + Math.PI,
     visible: true,
     phase: 'docked',
   };
@@ -175,9 +178,9 @@ function bezierTangent(a, b, c, d, t) {
   );
 }
 
-function orbitStart() {
+function orbitStart(angleOffset = 0) {
   const berth = cargoBerthPose();
-  const angle = Math.atan2(berth.z, berth.x);
+  const angle = Math.atan2(berth.z, berth.x) + angleOffset;
   return {
     angle,
     x: Math.cos(angle) * CARGO_SHIP.orbitRadius,
@@ -204,7 +207,8 @@ function departingCurve() {
 }
 
 function outboundCurve() {
-  const start = orbitStart();
+  // Start outbound at the end of the scheduled arc, preserving position and heading.
+  const start = orbitStart(CARGO_SHIP.orbitDirection * CARGO_SHIP.orbitSweepRadians);
   const tangent = orbitTangent(start.angle);
   const outward = { x: Math.cos(start.angle), z: Math.sin(start.angle) };
   const end = {
@@ -248,7 +252,7 @@ export function cargoShipPose(event, now = Date.now()) {
 
   if (phase === 'circling') {
     const start = orbitStart();
-    const angle = start.angle + CARGO_SHIP.orbitDirection * Math.PI * 6 * t;
+    const angle = start.angle + CARGO_SHIP.orbitDirection * CARGO_SHIP.orbitSweepRadians * t;
     const tangent = orbitTangent(angle);
     return {
       x: Math.cos(angle) * CARGO_SHIP.orbitRadius,
@@ -276,10 +280,10 @@ export function cargoShipPose(event, now = Date.now()) {
 export function cargoCrateSpawns(eventId) {
   const berth = cargoBerthPose();
   const layout = [
-    { suffix: 'hack', localX: 0, localZ: -13, hackable: true },
-    { suffix: 'military-1', localX: 0, localZ: 4 },
-    { suffix: 'military-2', localX: -1.4, localZ: 12 },
-    { suffix: 'military-3', localX: 1.4, localZ: 21 },
+    { suffix: 'hack', localX: 0, localZ: -7, hackable: true },
+    { suffix: 'military-1', localX: 0, localZ: 5 },
+    { suffix: 'military-2', localX: -1.1, localZ: 17 },
+    { suffix: 'military-3', localX: 1.1, localZ: 29 },
   ];
   return layout.map((item) => {
     const point = cargoShipLocalToWorld(berth, item.localX, item.localZ);
