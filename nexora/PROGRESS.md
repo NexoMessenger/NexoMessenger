@@ -186,3 +186,9 @@
 - Рабочее пространство в прошлой сессии остановилось надолго («workspace cannot start») — все действия ниже выполнены после его восстановления/пересоздания.
 - Попытка залить сайт в `NexoMessenger/NexoMessenger.github.io` через `scripts/publish-pages.sh`: git push и Contents API отдают 403 «Resource not accessible by integration» — GitHub App в песочнице имеет доступ только к репозиторию кода, доступ к репозиторию сайта не выдан (владелец добавлял доступ для другого репозитория artemleoncik989-cell/NexoMessenger.github.io). Нужен grant именно для NexoMessenger/NexoMessenger.github.io в настройках приложения (Settings → Installations → Configure → Repository access).
 - Репозиторий сайта создан владельцем и пуст; после выдачи доступа публикация — одной командой скрипта, адрес https://nexomessenger.github.io/
+
+## Публикация через Pages этого репозитория (docs/-зеркало)
+
+- Токен песочницы не может менять настройки Pages (403) и писать в отдельный репозиторий сайта — поэтому Академия публикуется из этого репозитория: коммит `c242216` добавил `docs/` — зеркало `nexora/public/` с приставкой `/NexoMessenger/` во всех абсолютных ссылках; в `lesson.js`/`course-page.js` добавлен гард, срезающий сегмент `NexoMessenger` из pathname (иначе ломался разбор /learn/<курс>/<урок>).
+- Остался ручной шаг владельца: Settings → Pages → Source: Deploy from a branch → branch `arena/3e335e78-nexomessenger`, folder `/docs` → Save. Адрес: https://nexomessenger.github.io/NexoMessenger/
+- После merge PR #184 в main ветку источника в настройках Pages нужно переключить на main (docs/ попадёт в main тем же PR).
