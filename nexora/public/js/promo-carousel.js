@@ -136,8 +136,9 @@ class PromoCarousel {
     this.viewed = new Set();
     this.reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     this._build();
+    this._autoplay = setInterval(() => { try { this._tick(); } catch { /* noop */ } }, AUTOPLAY_MS);
+    setTimeout(() => { try { this._tick(); } catch { /* noop */ } }, 2500);
     this._bind();
-    this._autoplay = setInterval(() => this._tick(), AUTOPLAY_MS);
     this._countView(this.promos[0]?.id);
   }
 
@@ -213,7 +214,7 @@ class PromoCarousel {
     let moved = 0;
     this.track.addEventListener('pointerdown', () => { this._cancelAnim(); });
     this.track.addEventListener('wheel', () => { this._cancelAnim(); }, { passive: true });
-    this.track.addEventListener('scrollend', () => { this._onSettle(); });
+    this.track.addEventListener('scrollend', () => { this._finishAnim(); });
     this.track.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'mouse') return;
       startX = e.clientX;
@@ -295,16 +296,19 @@ class PromoCarousel {
   _cancelAnim() {
     if (!this._animating) return;
     this._animating = false;
+    cancelAnimationFrame(this._raf);
     clearTimeout(this._settleT);
     this.track.style.scrollSnapType = '';
     this._normalize();
   }
 
-  _onSettle() {
+  _finishAnim() {
     if (!this._animating) return;
     this._animating = false;
+    cancelAnimationFrame(this._raf);
     clearTimeout(this._settleT);
     this.track.style.scrollSnapType = '';
+    // Страховка: если лента не доехала до цели — дотягиваем мгновенно
     const targetLeft = this._leftForPhysical(this._phys);
     if (Math.abs(this.track.scrollLeft - targetLeft) > this._step() * 0.35) {
       try { this.track.scrollLeft = targetLeft; } catch { /* noop */ }
@@ -331,11 +335,29 @@ class PromoCarousel {
     this._animating = true;
     this._animStart = Date.now();
     this.track.style.scrollSnapType = 'none';
-    const left = this._leftForPhysical(target);
-    try { this.track.scrollTo({ left, behavior: this.reduced ? 'auto' : 'smooth' }); }
-    catch { try { this.track.scrollLeft = left; } catch { /* noop */ } this._animating = false; }
+    cancelAnimationFrame(this._raf);
     clearTimeout(this._settleT);
-    this._settleT = setTimeout(() => this._onSettle(), this.reduced ? 40 : 750);
+    const from = this.track.scrollLeft;
+    const to = this._leftForPhysical(target);
+    if (this.reduced || Math.abs(to - from) < 1) {
+      this.track.scrollLeft = to;
+      this._finishAnim();
+      return;
+    }
+    // Двигаем ленту сами через rAF: нативно и предсказуемо в любом браузере —
+    // в отличие от scrollTo({behavior:'smooth'}) при обязательном snap.
+    const dur = 600;
+    const t0 = performance.now();
+    const stepFn = (now) => {
+      if (!this._animating) return;
+      const k = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      this.track.scrollLeft = from + (to - from) * e;
+      if (k < 1) this._raf = requestAnimationFrame(stepFn);
+      else this._finishAnim();
+    };
+    this._raf = requestAnimationFrame(stepFn);
+    this._settleT = setTimeout(() => this._finishAnim(), dur + 500);
   }
 
   /** Шаг вперёд/назад по кругу: от последней карточки — к первой, без разворота. */
@@ -374,10 +396,10 @@ class PromoCarousel {
   }
 
   _tick() {
-    if (this.reduced || this.dragging) return;
-    if (document.hidden || !this.inView) return;
+    if (this.dragging) return;
+    if (document.hidden) return;
     if (storiesOpen) return;
-    if (this._animating && Date.now() - (this._animStart || 0) > 2500) this._onSettle();
+    if (this._animating && Date.now() - (this._animStart || 0) > 2500) this._finishAnim();
     if (Date.now() - this.lastInteract < 8000) return;
     this._advance(1, false);
   }
@@ -385,6 +407,7 @@ class PromoCarousel {
   destroy() {
     clearInterval(this._autoplay);
     clearTimeout(this._settleT);
+    cancelAnimationFrame(this._raf);
     this._io?.disconnect();
   }
 }
