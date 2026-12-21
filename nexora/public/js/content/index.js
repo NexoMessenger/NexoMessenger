@@ -82,12 +82,25 @@ export function nextLessonOf(lesson) {
   return getLesson(lesson.nextLesson);
 }
 
-/** Урок закрыт, пока не пройден предыдущий (первый урок всегда открыт). */
+/** Части урока, выполненные пользователем (теория/практика/тест по отдельности). */
+export function completedParts(state, lessonId) {
+  const c = state?.completed?.[lessonId] || {};
+  return { theory: !!c.theory, practice: !!c.practice, quiz: !!c.quiz, done: !!c.done };
+}
+
+/**
+ * Урок закрыт, пока в предыдущем уроке не выполнено практическое задание.
+ * Практика — главный навык: именно она открывает следующий урок. Полное
+ * прохождение (теория + практика + тест) нужно для прогресса курса и отметки
+ * «пройден», но не держит пользователя в тупике у кнопки «Следующий урок».
+ * Первый урок всегда открыт.
+ */
 export function isLocked(state, lesson) {
   const list = lessonsOfCourse(lesson.course);
   const idx = list.findIndex(l => l.id === lesson.id);
   if (idx <= 0) return false;
-  return !isLessonDone(state, list[idx - 1].id);
+  const prev = completedParts(state, list[idx - 1].id);
+  return !(prev.done || prev.practice);
 }
 
 export function completedCount(state, slug) {

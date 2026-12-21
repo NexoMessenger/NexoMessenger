@@ -136,7 +136,7 @@ function render() {
 
   $$('#courseMain .lesson-row[data-locked="1"]').forEach(a => a.addEventListener('click', (e) => {
     e.preventDefault();
-    toast('Сначала пройди предыдущий урок — он откроет следующий.', 'warn');
+    toast('Следующий урок откроется, когда выполнишь практическое задание в предыдущем.', 'warn');
   }));
   const nb = $('#notifyBtn');
   if (nb) nb.addEventListener('click', () => toast('Отлично! Мы напишем тебе в уведомления кабинета, когда курс будет готов.', 'ok'));

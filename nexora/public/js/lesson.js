@@ -12,7 +12,7 @@ import {
 } from './core-academy.js';
 import {
   getLesson, lessonsOfCourse, courseModules, courseStats,
-  isLocked, isLessonDone, nextLessonOf, practiceXP, lessonPosition
+  isLocked, isLessonDone, nextLessonOf, practiceXP, lessonPosition, completedParts
 } from './content/index.js';
 import { getCourse, LEVEL_LABELS } from './content/courses.js';
 import { createEditor } from './editor.js';
@@ -209,7 +209,7 @@ function renderSidebar() {
   $('#lessonSidebar').innerHTML = html;
   $$('#lessonSidebar .ls-item[data-locked="1"]').forEach(a => a.addEventListener('click', (e) => {
     e.preventDefault();
-    toast('Сначала пройди предыдущий урок — он откроет следующий.', 'warn');
+    toast('Следующий урок откроется, когда выполнишь практическое задание в предыдущем.', 'warn');
   }));
 }
 
@@ -1076,6 +1076,7 @@ function onPracticeSuccess() {
 
   // Завершение всего курса?
   const s1 = loadState();
+  const partsNow = completedParts(s1, lesson.id);
   const stats = courseStats(course.slug);
   const doneCount = lessonsOfCourse(course.slug).filter(l => isLessonDone(s1, l.id)).length;
   let courseBonus = 0;
@@ -1095,10 +1096,12 @@ function onPracticeSuccess() {
       </div>
       <div style="margin-top:14px;display:flex;gap:12px;flex-wrap:wrap">
         ${next ? `<a class="btn btn-primary" href="/learn/${course.slug}/${next.id}">Следующий урок: ${esc(next.title)} ${icon('arrowRight', 16)}</a>` : ''}
-        <a class="btn btn-ghost" href="#" id="gotoTestBtn">${icon('target', 16)} Пройти мини-тест</a>
+        <a class="btn btn-ghost" href="#" id="gotoTestBtn">${icon('target', 16)} Пройти мини-тест (+20 XP)</a>
+        ${partsNow.theory ? '' : `<a class="btn btn-ghost" href="#" id="gotoTheoryBtn">${icon('book', 16)} Читать теорию (+10 XP)</a>`}
         <a class="btn btn-ghost" href="/course/${course.slug}">К курсу</a>
       </div>`;
     $('#gotoTestBtn')?.addEventListener('click', (e) => { e.preventDefault(); activateTab('quiz'); });
+    $('#gotoTheoryBtn')?.addEventListener('click', (e) => { e.preventDefault(); activateTab('theory'); });
   }
   panelScrollToCheck();
   state = loadState();
@@ -1287,6 +1290,7 @@ function renderQuizFinal() {
   recordActivity(2);
   confettiSafe(passed);
   const next = nextLessonOf(lesson);
+  const canNext = !!next && completedParts(loadState(), lesson.id).practice;
   const mistakesHtml = quiz.mistakes.length
     ? `<h3 style="margin-top:22px">Разбор ошибок</h3>` + quiz.mistakes.map(m => `
       <div class="check-item"><span class="ci-ico ci-fail">${icon('x', 17)}</span>
@@ -1307,10 +1311,11 @@ function renderQuizFinal() {
     ${mistakesHtml}
     <div style="margin-top:24px;display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
       <button type="button" class="btn btn-ghost" id="quizRetryBtn">${icon('refresh', 16)} Пройти заново</button>
-      ${next ? `<a class="btn btn-primary" href="/learn/${course.slug}/${next.id}">Следующий урок ${icon('arrowRight', 16)}</a>` : ''}
+      ${next && canNext ? `<a class="btn btn-primary" href="/learn/${course.slug}/${next.id}">Следующий урок ${icon('arrowRight', 16)}</a>` : next ? `<button type="button" class="btn btn-primary" id="quizToPracticeBtn">${icon('code', 16)} Сначала выполни практику ${icon('arrowRight', 16)}</button>` : ''}
       <a class="btn btn-ghost" href="/course/${course.slug}">К курсу</a>
     </div>`);
   $('#quizRetryBtn').addEventListener('click', renderQuiz);
+  $('#quizToPracticeBtn')?.addEventListener('click', () => activateTab('practice'));
   state = loadState();
   renderTabs(); renderSidebar(); refreshTopXp();
 }
@@ -1374,12 +1379,19 @@ function init() {
     const prev = list[idx - 1];
     $('#lockPanel').hidden = false;
     $('#lessonContent').hidden = true;
-    $('#lockPanel').innerHTML = `<div class="glass" style="padding:34px;text-align:center;max-width:560px;margin:40px auto">
+    const pp = prev ? completedParts(loadState(), prev.id) : { theory: false, practice: false, quiz: false };
+    const partRow = (donePart, label, xpText, hash) => `<div style="display:flex;align-items:center;gap:10px;justify-content:space-between;padding:9px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px">
+      <span style="display:flex;align-items:center;gap:9px"><span style="color:${donePart ? 'var(--green)' : 'var(--muted)'};font-weight:800">${donePart ? '✓' : '○'}</span>${label} <span style="color:var(--muted);font-size:13px">${xpText}</span></span>
+      ${donePart || !prev ? '' : `<a class="btn btn-ghost btn-sm" href="/learn/${course.slug}/${prev.id}#${hash}">Открыть</a>`}
+    </div>`;
+    $('#lockPanel').innerHTML = `<div class="glass" style="padding:34px;max-width:560px;margin:40px auto">
       <div style="color:var(--warn);display:grid;place-items:center;margin-bottom:10px">${icon('lock', 34)}</div>
-      <h2>Урок закрыт</h2>
-      <p style="color:var(--muted);line-height:1.65">Сначала пройди предыдущий урок «${esc(prev?.title || '')}» — знания строятся по шагам, и так ты не запутаешься.</p>
-      ${prev ? `<a class="btn btn-primary" href="/learn/${course.slug}/${prev.id}">К предыдущему уроку</a>` : ''}
-      <a class="btn btn-ghost" href="/course/${course.slug}" style="margin-left:8px">Обратно к курсу</a></div>`;
+      <h2 style="text-align:center;margin:0 0 8px">Урок откроется после практики</h2>
+      <p style="color:var(--muted);line-height:1.65;text-align:center;margin:0 0 18px">Следующий урок станет доступен, когда в уроке «${esc(prev?.title || '')}» будет выполнено практическое задание. Вот что в нём осталось:</p>
+      ${prev ? partRow(pp.theory, 'Теория — конспект', '+10 XP', 'theory') + partRow(pp.practice, 'Практика — написать код', `+${practiceXP(prev)} XP`, 'practice') + partRow(pp.quiz, 'Мини-тест', '+20 XP', 'quiz') : ''}
+      <div style="text-align:center;margin-top:16px">
+      ${prev ? `<a class="btn btn-primary" href="/learn/${course.slug}/${prev.id}#practice">К предыдущему уроку</a>` : ''}
+      <a class="btn btn-ghost" href="/course/${course.slug}" style="margin-left:8px">Обратно к курсу</a></div></div>`;
     return;
   }
 
@@ -1391,6 +1403,8 @@ function init() {
   renderNotes();
   createGuide();
   activateTab('theory');
+  const hashTab = (location.hash || '').slice(1);
+  if (TABS.some(t => t.id === hashTab)) activateTab(hashTab);
   recordActivity(1);
 }
 
