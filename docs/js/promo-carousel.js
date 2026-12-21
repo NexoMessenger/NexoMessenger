@@ -29,6 +29,17 @@ function bumpStat(id, kind) {
   } catch { /* статистика необязательна */ }
 }
 
+/** Нормализация пути картинки под текущий хостинг: на GitHub Pages (подпуть
+ * /NexoMessenger) добавляет префикс к /images/ и /assets/, если его ещё нет.
+ * Чинит и закэшированные в localStorage/браузере старые пути. */
+function siteImg(path) {
+  const p = String(path || '');
+  if (!p || /^(https?:|data:|blob:)/.test(p)) return p;
+  const base = location.pathname.startsWith('/NexoMessenger/') ? '/NexoMessenger' : '';
+  if (!base || p.startsWith(base + '/')) return p;
+  return p.replace(/^\/(images|assets)\//, base + '/$1/');
+}
+
 async function loadPromoOverrides() {
   try {
     const local = store.get(ADMIN_KEY, null);
@@ -112,7 +123,7 @@ function cardHTML(p, idx, physical = idx, eager = false) {
   const floatDelay = ((idx % 5) * 0.8).toFixed(1);
   const floatDur = (4.6 + (idx % 4) * 0.8).toFixed(1);
   return `<a class="promo-card promo-enter${p.xp ? ' has-xp' : ''}" href="${esc(p.href || '/')}" data-promo-id="${esc(p.id)}" data-open-mode="${story ? 'story' : 'direct'}" data-index="${idx}" data-logical="${idx}" data-physical="${physical}" style="--d:${enterDelay}s;--fd:${floatDelay}s;--fdu:${floatDur}s" aria-label="${esc(p.title)}">
-    <img class="promo-image" src="${esc(p.image || '')}" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async" style="object-position:${esc(p.focal || '50% 50%')}" draggable="false">
+    <img class="promo-image" src="${esc(siteImg(p.image || ''))}" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async" style="object-position:${esc(p.focal || '50% 50%')}" draggable="false">
     <span class="promo-overlay" style="opacity:${Math.min(1, Math.max(0.35, (p.overlay ?? 100) / 100))}"></span>
     ${badge}
     <span class="promo-content ${p.textPos === 'center' ? 'center' : ''}"><span class="promo-title" style="${titleSize}">${esc(p.title)}</span></span>
@@ -466,7 +477,7 @@ export function openStories(promos, startIndex, onClose) {
     const p = queue[st.index];
     bumpStat(p.id, 'views');
     const img = ov.querySelector('.story-bg');
-    img.src = p.storyImage || p.image || '';
+    img.src = siteImg(p.storyImage || p.image || '');
     img.style.objectPosition = p.focal || '50% 50%';
     ov.querySelector('.story-content h3').textContent = p.title || '';
     ov.querySelector('.story-content p').textContent = p.story?.desc || '';

@@ -379,6 +379,8 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   const docsPromo = readFileSync(new URL('../../docs/js/promo-data.js', import.meta.url), 'utf8');
   check('pages-mirror: картинки карусели с префиксом /NexoMessenger/', docsPromo.includes("'/NexoMessenger/images/promos/'") && !docsPromo.includes("'/images/"));
   check('pages-mirror: css/js с префиксом, импорт-карта без голых /assets/', docsIndex.includes('/NexoMessenger/css/') && !docsIndex.includes('"/assets/'));
+  const carouselSrc = readFileSync(new URL('../public/js/promo-carousel.js', import.meta.url), 'utf8');
+  check('carousel: siteImg нормализует пути картинок под подпуть', carouselSrc.includes('function siteImg(') && carouselSrc.includes('siteImg(p.image'));
 }
 
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
