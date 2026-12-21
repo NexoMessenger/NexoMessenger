@@ -700,3 +700,18 @@
 .hd-captions span:first-child { color: var(--mint); }
 .skel-line { animation: skelPulse 1.4s ease-in-out infinite; }
 @keyframes skelPulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+
+/* ─── Мобильная надёжность: редактор/терминал не схлопываются ─────────────
+   На телефоне цепочка высот flex-контейнеров с height:100% и basis:0% может
+   дать высоту 0 — поэтому для мобильных задаём явные минимальные высоты
+   самому полю ввода и терминалу, а панелям — height:auto. */
+[hidden] { display: none !important; }
+@media (max-width: 900px) {
+  .editor-pane, .result-pane { height: auto; }
+  .editor-host { min-height: 340px; }
+  .fb-wrap { min-height: 340px; }
+  .fb-textarea { min-height: 340px; }
+  .editor-host .cm-editor { min-height: 340px; }
+  .editor-fullscreen .cm-editor, .editor-fullscreen .fb-textarea { min-height: 0; }
+  .result-pane .terminal { min-height: 260px; }
+}

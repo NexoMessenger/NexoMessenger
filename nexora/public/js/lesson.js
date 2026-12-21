@@ -580,7 +580,7 @@ function ensureEditors() {
         <button type="button" class="run-btn" id="runBtn" data-guide="run-button">${icon('play', 16)} Запустить</button>
       </span>
     </div>
-    <div id="editorHosts" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>`;
+    <div id="editorHosts" style="display:flex;flex-direction:column;flex:1;min-height:300px"></div>`;
 
   const hostsWrap = $('#editorHosts');
   for (const f of files) {

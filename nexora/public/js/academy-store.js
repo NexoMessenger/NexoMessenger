@@ -51,8 +51,7 @@ export const ACHIEVEMENTS = [
 export const ACHIEVEMENT_MAP = Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, a]));
 
 function userKey() {
-  const u = currentUser();
-  return u?.email || 'guest';
+  try { return currentUser()?.email || 'guest'; } catch { return 'guest'; }
 }
 
 function defaultState() {
@@ -77,16 +76,25 @@ function defaultState() {
 }
 
 export function loadState() {
-  const all = store.get(KEY, {});
-  const k = userKey();
-  if (!all[k]) all[k] = defaultState();
-  const s = { ...defaultState(), ...all[k], settings: { ...defaultState().settings, ...(all[k].settings || {}) } };
-  return s;
+  const d = defaultState();
+  try {
+    const all = store.get(KEY, {});
+    const k = userKey();
+    const cur = (all && typeof all === 'object' && !Array.isArray(all)) ? all[k] : null;
+    if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return d;
+    const settings = (cur.settings && typeof cur.settings === 'object' && !Array.isArray(cur.settings)) ? cur.settings : {};
+    return { ...d, ...cur, settings: { ...d.settings, ...settings } };
+  } catch {
+    return d;
+  }
 }
 export function saveState(s) {
-  const all = store.get(KEY, {});
-  all[userKey()] = s;
-  store.set(KEY, all);
+  try {
+    let all = store.get(KEY, {});
+    if (!all || typeof all !== 'object' || Array.isArray(all)) all = {};
+    all[userKey()] = s;
+    store.set(KEY, all);
+  } catch { /* хранилище недоступно — приложение продолжит с состоянием в памяти */ }
 }
 
 function todayKey(d = new Date()) {

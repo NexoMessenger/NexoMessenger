@@ -45,7 +45,11 @@
   <div class="filter-bar" id="categoryFilters" style="margin-top:-8px"></div>
 
   <div class="courses-grid" id="coursesGrid"></div>
-  <p id="coursesEmpty" hidden style="color:var(--muted);text-align:center;padding:30px">По этим фильтрам курсов нет. Попробуй «Все уровни» или категорию «Все».</p>
+  <div id="coursesEmpty" class="glass" hidden style="text-align:center;padding:34px 22px;margin-top:4px">
+    <h3 id="coursesEmptyTitle" style="margin:0 0 8px;font-size:20px">Курсов не нашлось</h3>
+    <p id="coursesEmptyText" style="color:var(--muted);margin:0 auto 18px;max-width:540px;line-height:1.6">Попробуй другие фильтры.</p>
+    <button type="button" class="btn btn-primary" id="coursesEmptyReset">Показать все курсы</button>
+  </div>
 </main>
 
 <footer class="site-footer">

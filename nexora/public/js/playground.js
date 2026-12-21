@@ -59,9 +59,10 @@ function buildEditorPane() {
         <button type="button" class="icon-mini-btn" id="pgFsBtn" title="На весь экран">${icon('maximize', 15)}</button>
       </span>
     </div>
-    <div id="pgEditorHosts" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>`;
+    <div id="pgEditorHosts" style="display:flex;flex-direction:column;flex:1;min-height:300px"></div>`;
   const hosts = $('#pgEditorHosts');
-  const settings = getSettings();
+  let settings = { fontSize: 14 };
+  try { settings = getSettings(); } catch { /* настройки по умолчанию */ }
   editors = new Map();
   for (const f of files) {
     const div = document.createElement('div');
@@ -69,16 +70,18 @@ function buildEditorPane() {
     div.dataset.file = f;
     div.hidden = f !== activeFile;
     hosts.appendChild(div);
-    const ed = createEditor({
-      parent: div,
-      lang: fileLang(f),
-      value: starterValue(f),
-      fontSize: settings.fontSize || 14,
-      onChange: debounce(() => { if (mode === 'web') refreshWebPreview(); }, 200),
-      onRun: () => runCurrent()
-    });
-    editors.set(f, ed);
-    bindFocus(ed);
+    try {
+      const ed = createEditor({
+        parent: div,
+        lang: fileLang(f),
+        value: starterValue(f),
+        fontSize: settings.fontSize || 14,
+        onChange: debounce(() => { if (mode === 'web') refreshWebPreview(); }, 200),
+        onRun: () => runCurrent()
+      });
+      editors.set(f, ed);
+      bindFocus(ed);
+    } catch (e) { console.error('Не удалось создать редактор файла', f, e); }
   }
   $$('#pgFileTabs .file-tab').forEach(b => b.addEventListener('click', () => switchFile(b.dataset.file)));
   $('#pgFsBtn').addEventListener('click', () => pane.classList.toggle('editor-fullscreen'));
@@ -291,8 +294,8 @@ function openProject(id) {
   $('#pgTitle').value = p.name;
   currentProjectId = p.id;
   activeFile = mode === 'python' ? 'main.py' : 'index.html';
-  buildEditorPane();
-  buildResultPane();
+  try { buildEditorPane(); } catch (e) { console.error(e); }
+  try { buildResultPane(); } catch (e) { console.error(e); }
   const files = filesForMode();
   for (const f of files) {
     if (typeof p.files?.[f] === 'string') editors.get(f)?.setValue(p.files[f]);
@@ -308,8 +311,8 @@ async function newProject() {
   currentProjectId = null;
   $('#pgTitle').value = 'Мой проект';
   activeFile = filesForMode()[0];
-  buildEditorPane();
-  buildResultPane();
+  try { buildEditorPane(); } catch (e) { console.error(e); }
+  try { buildResultPane(); } catch (e) { console.error(e); }
 }
 
 // ─── Шеринг по ссылке (только после подтверждения) ──────────────────────────
@@ -340,8 +343,8 @@ function loadFromHash() {
     $('#pgLang').value = mode;
     $('#pgTitle').value = payload.name || 'Общий проект';
     activeFile = mode === 'python' ? 'main.py' : 'index.html';
-    buildEditorPane();
-    buildResultPane();
+    try { buildEditorPane(); } catch (e) { console.error(e); }
+    try { buildResultPane(); } catch (e) { console.error(e); }
     for (const f of filesForMode()) {
       if (typeof payload.files?.[f] === 'string') editors.get(f)?.setValue(payload.files[f]);
     }
@@ -417,13 +420,13 @@ function init() {
     mode = e.target.value;
     currentProjectId = null;
     activeFile = filesForMode()[0];
-    buildEditorPane();
-    buildResultPane();
+    try { buildEditorPane(); } catch (e) { console.error(e); }
+    try { buildResultPane(); } catch (e) { console.error(e); }
   });
 
   activeFile = 'main.py';
-  buildEditorPane();
-  buildResultPane();
+  try { buildEditorPane(); } catch (e) { console.error(e); }
+  try { buildResultPane(); } catch (e) { console.error(e); }
   buildSymbolBar();
   bindDivider();
   renderProjects();

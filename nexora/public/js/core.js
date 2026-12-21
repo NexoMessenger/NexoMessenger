@@ -168,7 +168,13 @@ const KEYS = {
 function read(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
+    if (!raw) return fallback;
+    const value = JSON.parse(raw);
+    // Битый/устаревший формат на устройстве (null, число, не тот тип) не должен
+    // ронять страницы — отдаём fallback, приложение стартует с чистого состояния.
+    if (value == null || typeof value !== typeof fallback) return fallback;
+    if (Array.isArray(fallback) !== Array.isArray(value)) return fallback;
+    return value;
   } catch {
     return fallback;
   }

@@ -53,7 +53,8 @@ function formatTime(minutes) {
 }
 
 function renderGrid() {
-  const state = loadState();
+  let state;
+  try { state = loadState(); } catch { state = { enrollments: {} }; }
   const enrolled = new Set(Object.keys(state.enrollments || {}));
   const list = COURSES.filter(c => {
     if (levelFilter !== 'all' && c.level !== levelFilter) return false;
@@ -63,6 +64,19 @@ function renderGrid() {
   });
 
   $('#coursesEmpty').hidden = list.length > 0;
+  if (!list.length) {
+    const titleEl = $('#coursesEmptyTitle');
+    const textEl = $('#coursesEmptyText');
+    if (titleEl && textEl) {
+      if (mineOnly) {
+        titleEl.textContent = 'У тебя пока нет начатых курсов';
+        textEl.textContent = 'Ты ещё не открыл ни одного курса. Нажми кнопку ниже, выбери курс — и он появится здесь, в «Моих курсах».';
+      } else {
+        titleEl.textContent = 'По этим фильтрам курсов нет';
+        textEl.textContent = 'Попробуй другой уровень или направление — например, «Все уровни» и «Все направления».';
+      }
+    }
+  }
   $('#coursesGrid').innerHTML = list.map(c => {
     const info = statsMap?.[c.slug];
     const stats = info?.stats;
@@ -110,6 +124,14 @@ import('./content/index.js')
     renderGrid();
   })
   .catch(() => { /* карточки уже видны; счётчики останутся «…» */ });
+
+$('#coursesEmptyReset')?.addEventListener('click', () => {
+  levelFilter = 'all';
+  categoryFilter = 'all';
+  mineOnly = false;
+  renderFilters();
+  renderGrid();
+});
 
 window.addEventListener('nexora:xp', renderGrid);
 window.addEventListener('nexora:auth', () => { mountAcademyHeader(); renderGrid(); });
