@@ -56,6 +56,20 @@ export const COURSES = [
     builds: ['Счётчик очков кликер-игры', 'Игра «Угадай число»', 'Крестики-нолики 3×3', 'Гонка по полоске', 'Финальный кликер с бонусом']
   },
   {
+    slug: 'threejs', name: 'Three.js', logo: `${DEVICON}/threejs/threejs-original.svg`,
+    desc: 'Язык 3D в браузере: сцены, камеры, свет и движущиеся объекты на настоящем WebGL. База для гонок, игр и интерактивной графики.',
+    level: 'beginner', categories: ['web', 'games'], hours: '≈ 2 часа', xp: 320,
+    projects: 4, implemented: true, color: '#9BE7FF',
+    builds: ['Первая 3D-сцена с кубом', 'Свет и цвета материалов', 'Движение клавишами', 'Мини-игра «Собери монеты»']
+  },
+  {
+    slug: 'threejs-racing', name: '3D Гонки на Three.js', logo: `${DEVICON}/threejs/threejs-original.svg`,
+    desc: 'PRO-курс всего за 20 NEX: собираешь реалистичные гонки на Three.js по кирпичикам — трасса с разметкой, светофор на старте, боты-соперники и гараж с выбором машины. Каждый урок — видео-разбор сборки на экране.',
+    level: 'intermediate', categories: ['games', 'web'], hours: '≈ 2.5 часа', xp: 560,
+    projects: 5, implemented: true, color: '#FF9500', paid: true, priceNex: 20,
+    builds: ['Трасса с разметкой и стартом', 'Машина игрока: газ и тормоз', 'Светофор: красный-жёлтый-зелёный', 'Боты-соперники и место в гонке', 'Гараж: 3 машины и финальный заезд']
+  },
+  {
     slug: 'telegram-bot', name: 'Telegram-боты на Python', logo: `${DEVICON}/python/python-original.svg`,
     desc: 'PRO-курс: свой Telegram-бот с кнопками, викториной и игрой — от первой команды до бота-магазина. Скоро: нужна серверная среда выполнения.',
     level: 'intermediate', categories: ['programming'], hours: 'скоро', xp: 0,

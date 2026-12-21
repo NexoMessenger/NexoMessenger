@@ -7,6 +7,7 @@ import { CSS_LESSONS } from './css.js';
 import { JS_LESSONS } from './javascript.js';
 import { SQL_LESSONS } from './sql.js';
 import { PYTHON_PRO_LESSONS, JS_GAMES_LESSONS } from './premium.js';
+import { THREEJS_LESSONS, RACING_LESSONS } from './threejs.js';
 import { store } from '../core.js';
 
 const ADMIN_KEY = 'nexora_admin_lessons_v1';
@@ -24,7 +25,7 @@ export function saveAdminLessons(list) {
 
 function buildRegistry(serverAdmin = []) {
   const map = new Map();
-  for (const l of [...PYTHON_LESSONS, ...HTML_LESSONS, ...CSS_LESSONS, ...JS_LESSONS, ...SQL_LESSONS, ...PYTHON_PRO_LESSONS, ...JS_GAMES_LESSONS]) {
+  for (const l of [...PYTHON_LESSONS, ...HTML_LESSONS, ...CSS_LESSONS, ...JS_LESSONS, ...SQL_LESSONS, ...PYTHON_PRO_LESSONS, ...JS_GAMES_LESSONS, ...THREEJS_LESSONS, ...RACING_LESSONS]) {
     map.set(l.id, l);
   }
   for (const l of [...adminLessons(), ...(Array.isArray(serverAdmin) ? serverAdmin : [])]) {

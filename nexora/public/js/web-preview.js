@@ -50,6 +50,7 @@ function harnessCheckScript(check, checkIndex) {
   function qa(s) { try { return document.querySelectorAll(s); } catch (e) { return []; } }
   async function act(a) {
     if (a.click) { var el = q(a.click); if (el) el.click(); }
+    if (a.key) { try { (document.dispatchEvent ? document : window).dispatchEvent(new KeyboardEvent('keydown', { key: a.key, bubbles: true })); } catch (e) {} }
     if (a.setValue !== undefined) {
       var f = q(a.setValue);
       if (f) { f.focus(); f.value = a.value; f.dispatchEvent(new Event('input', { bubbles: true })); f.dispatchEvent(new Event('change', { bubbles: true })); }

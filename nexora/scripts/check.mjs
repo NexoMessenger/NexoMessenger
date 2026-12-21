@@ -29,7 +29,7 @@ const jsFiles = [
   'public/js/content/python.js', 'public/js/content/html.js',
   'public/js/content/css.js', 'public/js/content/javascript.js',
   'public/js/content/python-part2.js', 'public/js/content/sql.js',
-  'public/js/content/challenges.js', 'public/js/content/premium.js', 'public/js/wallet.js', 'public/js/shop.js', 'public/js/shop-data.js', 'public/js/sqlrunner.js',
+  'public/js/content/challenges.js', 'public/js/content/premium.js', 'public/js/wallet.js', 'public/js/shop.js', 'public/js/shop-data.js', 'public/js/content/threejs.js', 'public/js/sqlrunner.js',
   'public/js/supabase-sync.js', 'public/js/daily-challenge.js',
   'public/js/project-page.js',
   'public/js/rail/rail.js', 'public/js/rail/rail-workspace.js',
@@ -59,7 +59,8 @@ const css = await import(new URL('../public/js/content/css.js', import.meta.url)
 const js = await import(new URL('../public/js/content/javascript.js', import.meta.url));
 const sqlC = await import(new URL('../public/js/content/sql.js', import.meta.url));
 const prem = await import(new URL('../public/js/content/premium.js', import.meta.url));
-const all = [...py.PYTHON_LESSONS, ...html.HTML_LESSONS, ...css.CSS_LESSONS, ...js.JS_LESSONS, ...sqlC.SQL_LESSONS, ...prem.PYTHON_PRO_LESSONS, ...prem.JS_GAMES_LESSONS];
+const three = await import(new URL('../public/js/content/threejs.js', import.meta.url));
+const all = [...py.PYTHON_LESSONS, ...html.HTML_LESSONS, ...css.CSS_LESSONS, ...js.JS_LESSONS, ...sqlC.SQL_LESSONS, ...prem.PYTHON_PRO_LESSONS, ...prem.JS_GAMES_LESSONS, ...three.THREEJS_LESSONS, ...three.RACING_LESSONS];
 check('контент: уроков всего ≥ 20', all.length >= 20, String(all.length));
 
 const ids = new Set(all.map(l => l.id));
@@ -78,7 +79,7 @@ function lessonShape(l) {
   }
   if ((l.lang === 'python' || l.course === 'python') && !l.task?.tests?.length) errs.push('у python-урока нет тестов');
   if (l.lang === 'python' && !l.task?.tests?.every(t => typeof t.expectedOutput === 'string')) errs.push('нет expectedOutput');
-  if (['html', 'css', 'javascript', 'js-games'].includes(l.course) && !l.task?.checks?.length) errs.push('у веб-урока нет checks');
+  if (['html', 'css', 'javascript', 'js-games', 'threejs', 'threejs-racing'].includes(l.course) && !l.task?.checks?.length) errs.push('у веб-урока нет checks');
   if (l.course === 'sql' && (!l.task?.seed || !l.task?.tests?.every(t => Array.isArray(t.expectedRows)))) errs.push('у sql-урока нет seed/expectedRows');
   if (l.nextLesson && !ids.has(l.nextLesson)) errs.push(`nextLesson не существует: ${l.nextLesson}`);
   return errs;
@@ -90,7 +91,7 @@ for (const l of all) {
 }
 check('контент: структура всех уроков', shapeOk);
 
-const chains = { python: py.PYTHON_LESSONS, html: html.HTML_LESSONS, css: css.CSS_LESSONS, javascript: js.JS_LESSONS, sql: sqlC.SQL_LESSONS, 'python-pro': prem.PYTHON_PRO_LESSONS, 'js-games': prem.JS_GAMES_LESSONS };
+const chains = { python: py.PYTHON_LESSONS, html: html.HTML_LESSONS, css: css.CSS_LESSONS, javascript: js.JS_LESSONS, sql: sqlC.SQL_LESSONS, 'python-pro': prem.PYTHON_PRO_LESSONS, 'js-games': prem.JS_GAMES_LESSONS, threejs: three.THREEJS_LESSONS, 'threejs-racing': three.RACING_LESSONS };
 for (const [slug, list] of Object.entries(chains)) {
   const sorted = [...list].sort((a, b) => a.order - b.order);
   let chainOk = true;
@@ -109,7 +110,7 @@ for (const c of coursesMod.COURSES) {
   if (c.implemented) check(`каталог: ${c.slug} реализован и имеет уроки`, statsBySlug[c.slug] > 0, String(statsBySlug[c.slug]));
   else check(`каталог: ${c.slug} честно помечен как «скоро»`, statsBySlug[c.slug] === 0);
 }
-check('каталог: 17 курсов (12 языков + 5 PRO)', coursesMod.COURSES.length === 17, String(coursesMod.COURSES.length));
+check('каталог: 19 курсов (13 языков + 6 PRO)', coursesMod.COURSES.length === 19, String(coursesMod.COURSES.length));
 check('каталог: у всех курсов есть логотипы Devicon', coursesMod.COURSES.every(c => c.logo.includes('devicon')));
 
 // 4. XP и уровни
@@ -218,7 +219,7 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
 // ─── 10. Промо-карусель, stories и события ────────────────────────────────
 {
   const { DEFAULT_PROMOS, DEFAULT_EVENTS } = await import(new URL('../public/js/promo-data.js', import.meta.url));
-  check('promo: 15 карточек в конфигурации', DEFAULT_PROMOS.length === 15);
+  check('promo: 16 карточек в конфигурации', DEFAULT_PROMOS.length === 16);
   check('promo: 6 событий школы', DEFAULT_EVENTS.length === 6);
   const fs = await import('node:fs');
   const missingImgs = DEFAULT_PROMOS.filter(p => !fs.existsSync(new URL('../public' + p.image, import.meta.url)));
@@ -249,13 +250,13 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
 // ─── 12. Видеоуроки: демо у каждого урока, экран с курсором и субтитрами ───
 {
   const lessonsAll = [];
-  for (const f of ['python.js', 'html.js', 'css.js', 'javascript.js', 'sql.js', 'premium.js']) {
+  for (const f of ['python.js', 'html.js', 'css.js', 'javascript.js', 'sql.js', 'premium.js', 'threejs.js']) {
     const mod = await import(new URL(`../public/js/content/${f}`, import.meta.url));
     for (const v of Object.values(mod)) {
       if (Array.isArray(v) && v[0]?.id && v[0]?.course) lessonsAll.push(...v);
     }
   }
-  check('video: демо есть у всех 52 уроков', lessonsAll.length === 52 && lessonsAll.every(l => l.demo?.length >= 2));
+  check('video: демо есть у всех 61 урока', lessonsAll.length === 61 && lessonsAll.every(l => l.demo?.length >= 2));
   check('video: у Python-шагов настоящий вывод программ', lessonsAll.filter(l => l.lang === 'python' || l.course === 'python').every(l => l.demo.some(d => d.output)));
   check('video: SQL-демо с выводом', lessonsAll.filter(l => l.course === 'sql').every(l => l.demo.some(d => d.output)));
   const lessonSrc = readFileSync(new URL('../public/js/lesson.js', import.meta.url), 'utf8');
@@ -300,6 +301,24 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('shop: стили рамок, фонов и снега', cssSrc3.includes('.frame-rainbow') && cssSrc3.includes('.bg-snow') && cssSrc3.includes('@keyframes snowFall') && cssSrc3.includes('.fx-matrix'));
   const shopSrcUi = readFileSync(new URL('../public/js/shop.js', import.meta.url), 'utf8');
   check('shop: витрина умеет покупать и надевать', shopSrcUi.includes('data-buy') && shopSrcUi.includes('data-equip') && shopSrcUi.includes('backgroundFxHtml'));
+}
+
+// ─── 15. Three.js и гонки за 20 NEX ─────────────────────────────────────────
+{
+  const racing = coursesMod.COURSES.find(x => x.slug === 'threejs-racing');
+  check('threejs: язык Three.js в каталоге реализован', !!coursesMod.COURSES.find(x => x.slug === 'threejs')?.implemented);
+  check('threejs: гонки стоят ровно 20 NEX', !!racing?.paid && racing.priceNex === 20 && racing.implemented);
+  check('threejs: гонки обещают светофор, ботов и гараж', !!racing && /светофор/i.test(racing.desc) && /бот/i.test(racing.desc) && (racing.builds || []).length >= 5);
+  check('threejs: библиотека Three.js лежит локально', existsSync(new URL('../public/js/vendor/three.min.js', import.meta.url)));
+  const wpSrc = readFileSync(new URL('../public/js/web-preview.js', import.meta.url), 'utf8');
+  check('threejs: харнесс проверок умеет клавиши', wpSrc.includes("a.key") && wpSrc.includes("KeyboardEvent('keydown'"));
+  const promoMod = await import(new URL('../public/js/promo-data.js', import.meta.url));
+  const promoRacing = promoMod.DEFAULT_PROMOS.find(p => p.id === 'threejs-racing');
+  check('threejs: гонки добавлены в карусель', !!promoRacing && promoRacing.href === '/course/threejs-racing' && promoMod.GUEST_ORDER.includes('threejs-racing'));
+  const coverPath = new URL(`../public${promoRacing?.image || ''}`, import.meta.url);
+  const coverHead = existsSync(coverPath) ? readFileSync(coverPath, 'utf8').slice(0, 120) : '';
+  check('threejs: обложка карусели — рисованный SVG, не сгенерированная картинка', coverHead.trimStart().startsWith('<svg'));
+  check('threejs: уроки гонок с демо-сборкой', three.RACING_LESSONS.length === 5 && three.RACING_LESSONS.every(l => l.demo.length >= 3));
 }
 
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
