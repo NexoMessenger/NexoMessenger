@@ -381,6 +381,8 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('pages-mirror: css/js с префиксом, импорт-карта без голых /assets/', docsIndex.includes('/NexoMessenger/css/') && !docsIndex.includes('"/assets/'));
   const carouselSrc = readFileSync(new URL('../public/js/promo-carousel.js', import.meta.url), 'utf8');
   check('carousel: siteImg нормализует пути картинок под подпуть', carouselSrc.includes('function siteImg(') && carouselSrc.includes('siteImg(p.image'));
+  const notFoundSrc = readFileSync(new URL('../public/404.html', import.meta.url), 'utf8');
+  check('pages-router: 404 сохраняет префикс подпути в редиректах', notFoundSrc.includes("base + '/course.html?slug='") && notFoundSrc.includes("base + '/lesson.html?course='") && notFoundSrc.includes("base + '/'"));
 }
 
 // ─── 20. Песочница: панель сниппетов ────────────────────────────────────────

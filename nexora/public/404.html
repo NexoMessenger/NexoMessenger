@@ -8,23 +8,29 @@
   /learn/<курс>/<урок>, /course/<slug> и т.п. Здесь превращаем их
   в обычные страницы с параметрами — те же маршруты, что в server.mjs.
   На Node-сервере этот файл не используется (маршруты обрабатывает сервер).
+
+  ВАЖНО (GitHub Pages): сайт живёт под подпутем /<repo>/ — префикс нужно
+  СОХРАНЯТЬ во всех редиректах, иначе получится голый домен и 404 от GitHub.
+  Этот файл НЕ прогоняется префикс-скриптом зеркала docs/ (пропускается при сборке).
 -->
 <script>
 (function () {
-  var p = location.pathname.replace(/\/+$/, '') || '/';
+  var raw = location.pathname.replace(/\/+$/, '') || '/';
+  var base = raw.indexOf('/NexoMessenger/') === 0 ? '/NexoMessenger' : '';
+  var p = base ? raw.slice(base.length) : raw;
   var m;
   if ((m = p.match(/^\/learn\/([^/]+)\/([^/]+)$/))) {
-    location.replace('/lesson.html?course=' + encodeURIComponent(m[1]) + '&lesson=' + encodeURIComponent(m[2]));
+    location.replace(base + '/lesson.html?course=' + encodeURIComponent(m[1]) + '&lesson=' + encodeURIComponent(m[2]));
   } else if ((m = p.match(/^\/course\/([^/]+)$/))) {
-    location.replace('/course.html?slug=' + encodeURIComponent(m[1]));
+    location.replace(base + '/course.html?slug=' + encodeURIComponent(m[1]));
   } else if (p === '/events' || p === '/courses' || p === '/playground') {
-    location.replace(p + '.html' + location.search + location.hash);
+    location.replace(base + p + '.html' + location.search + location.hash);
   } else if (p === '/rail' || p.indexOf('/rail/') === 0) {
-    location.replace('/rail.html' + location.search + location.hash);
+    location.replace(base + '/rail.html' + location.search + location.hash);
   } else if (p === '/project' || p.indexOf('/project/') === 0) {
-    location.replace('/project.html' + location.search + location.hash);
+    location.replace(base + '/project.html' + location.search + location.hash);
   } else {
-    location.replace('/');
+    location.replace(base + '/');
   }
 })();
 </script>
