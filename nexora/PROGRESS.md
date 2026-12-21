@@ -180,3 +180,9 @@
 - Подготовлено: `public/404.html` (красивые маршруты /learn/…, /course/… → страницы с параметрами; lesson.js и course-page.js уже читают ?course=&lesson=/?slug=), `public/.nojekyll`, `scripts/publish-pages.sh` (копирует public/ в репозиторий `NexoMessenger/NexoMessenger.github.io` и включает Pages).
 - Создать репозиторий из песочницы нельзя (нет права createRepository) — пустой публичный репозиторий с именем NexoMessenger.github.io создаёт владелец, после чего публикация — одной командой скрипта. Итоговый адрес: https://nexomessenger.github.io/
 - check.mjs секция 17.
+
+## Публикация сайта: состояние доступа
+
+- Рабочее пространство в прошлой сессии остановилось надолго («workspace cannot start») — все действия ниже выполнены после его восстановления/пересоздания.
+- Попытка залить сайт в `NexoMessenger/NexoMessenger.github.io` через `scripts/publish-pages.sh`: git push и Contents API отдают 403 «Resource not accessible by integration» — GitHub App в песочнице имеет доступ только к репозиторию кода, доступ к репозиторию сайта не выдан (владелец добавлял доступ для другого репозитория artemleoncik989-cell/NexoMessenger.github.io). Нужен grant именно для NexoMessenger/NexoMessenger.github.io в настройках приложения (Settings → Installations → Configure → Repository access).
+- Репозиторий сайта создан владельцем и пуст; после выдачи доступа публикация — одной командой скрипта, адрес https://nexomessenger.github.io/
