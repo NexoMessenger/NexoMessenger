@@ -25,17 +25,34 @@ function courseFinished(slug) {
 }
 const finishedSlugs = implemented.filter(c => courseFinished(c.slug)).map(c => c.slug);
 
-const courseSelect = $('#certCourse');
-courseSelect.innerHTML = implemented.map(c => {
+const chipsBox = $('#certCourseChips');
+let pendingSlug = null;
+chipsBox.innerHTML = implemented.map(c => {
   const fin = courseFinished(c.slug);
-  return `<option value="${esc(c.slug)}" ${fin ? 'data-fin="1"' : ''}>${fin ? '✓ ' : ''}${esc(c.name)}</option>`;
+  const list = lessonsOfCourse(c.slug);
+  const dn = list.filter(l => isLessonDone(state, l.id)).length;
+  return `<button type="button" role="option" class="cert-chip" data-slug="${esc(c.slug)}">${esc(c.name)} <small>${fin ? '✓ готов' : `${dn}/${list.length}`}</small></button>`;
 }).join('');
+function markPending(slug, hint) {
+  pendingSlug = slug;
+  chipsBox.querySelectorAll('.cert-chip').forEach(ch => ch.classList.toggle('active', ch.dataset.slug === slug));
+  if (hint) {
+    const status = $('#certStatus');
+    const course = getCourse(slug);
+    status.textContent = `Выбран курс «${course?.name || slug}». Нажми «Посмотреть» — сертификат откроется.`;
+    status.className = 'cert-status warn';
+  }
+}
+chipsBox.addEventListener('click', (e) => {
+  const chip = e.target.closest('.cert-chip');
+  if (chip) markPending(chip.dataset.slug, true);
+});
 
 const nameInput = $('#certName');
 nameInput.value = params.get('name') || user?.name || '';
 
 const initialSlug = params.get('course') && getCourse(params.get('course')) ? params.get('course') : (finishedSlugs[0] || 'python');
-courseSelect.value = getCourse(initialSlug) ? initialSlug : 'python';
+markPending(getCourse(initialSlug) ? initialSlug : 'python', false);
 
 const canvas = $('#certCanvas');
 const ctx = canvas.getContext('2d');
@@ -235,7 +252,7 @@ function drawCertificate(payload, verifyUrl, number) {
 }
 
 function currentPayload() {
-  const slug = courseSelect.value || 'python';
+  const slug = pendingSlug || 'python';
   const course = getCourse(slug) || getCourse('python');
   const lessons = lessonsOfCourse(slug);
   const finished = courseFinished(slug);
@@ -278,13 +295,12 @@ function render() {
   }
 }
 
-let renderTimer = null;
-function scheduleRender() {
-  clearTimeout(renderTimer);
-  renderTimer = setTimeout(render, 180);
-}
-nameInput.addEventListener('input', scheduleRender);
-courseSelect.addEventListener('change', render);
+nameInput.addEventListener('input', () => {
+  const status = $('#certStatus');
+  status.textContent = 'Нажми «Посмотреть», чтобы применить имя к сертификату.';
+  status.className = 'cert-status warn';
+});
+$('#certView').addEventListener('click', render);
 
 $('#certDownload').addEventListener('click', () => {
   if (!ctx) { toast('В этом браузере не удалось нарисовать сертификат.', 'warn'); return; }

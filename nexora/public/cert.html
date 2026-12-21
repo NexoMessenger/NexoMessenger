@@ -72,7 +72,7 @@
   <p style="color:var(--muted);margin:0 0 20px;line-height:1.65;max-width:760px">Сертификат о прохождении курса с QR-кодом проверки. Имя можно поправить перед скачиванием — QR пересчитается автоматически.</p>
   <div class="glass cert-controls no-print">
     <label class="cert-field"><span>Имя выпускника</span><input id="certName" type="text" placeholder="Имя и фамилия" autocomplete="name"></label>
-    <label class="cert-field"><span>Курс</span><select id="certCourse" class="pg-lang-select"></select></label>
+    <div class="cert-field cert-field-courses"><span>Курс</span><div id="certCourseChips" class="cert-chips" role="listbox" aria-label="Выбор курса"></div></div>
     <span id="certStatus" class="cert-status"></span>
   </div>
   <div class="cert-canvas-wrap">
@@ -80,7 +80,8 @@
     <div id="certFallback" class="glass" hidden style="padding:26px;text-align:center">В этом окружении не удалось нарисовать сертификат (нет поддержки canvas). Открой эту страницу в обычном браузере — сертификат нарисуется сам.</div>
   </div>
   <div class="cert-actions no-print">
-    <button type="button" class="btn btn-primary" id="certDownload">Скачать PNG</button>
+    <button type="button" class="btn btn-primary" id="certView">Посмотреть</button>
+    <button type="button" class="btn btn-ghost" id="certDownload">Скачать PNG</button>
     <button type="button" class="btn btn-ghost" id="certPrint">Печать / PDF</button>
     <button type="button" class="btn btn-ghost" id="certCopy">Копировать ссылку проверки</button>
     <a class="btn btn-ghost" href="/dashboard.html#certificates">Мои сертификаты</a>

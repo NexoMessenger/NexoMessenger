@@ -370,6 +370,7 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   const certHtml = readFileSync(new URL('../public/cert.html', import.meta.url), 'utf8');
   const verifyHtml = readFileSync(new URL('../public/verify.html', import.meta.url), 'utf8');
   check('cert: страницы cert/verify + QR-вендор', certHtml.includes('certCanvas') && certHtml.includes('qrcode.min.js') && verifyHtml.includes('verifyMain'));
+  check('cert: выбор курса чипами + кнопка «Посмотреть»', certHtml.includes('certCourseChips') && certHtml.includes('id="certView"'));
 }
 
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');

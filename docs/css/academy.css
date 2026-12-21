@@ -1161,3 +1161,14 @@ body.ui-desktop .ah-chip-lvl { display: inline-flex; }
 .cert-any-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.06); flex-wrap: wrap; }
 .cert-any-row:last-child { border-bottom: none; }
 .cert-any-row small { color: var(--muted); margin-left: 8px; }
+.cert-field-courses { flex: 1 1 100%; }
+.cert-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.cert-chip {
+  padding: 8px 14px; border-radius: 99px; border: 1px solid rgba(0,255,136,.3);
+  background: #0A0F0C; color: var(--text); cursor: pointer; font: inherit; font-weight: 700; font-size: 13.5px;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.cert-chip small { color: var(--muted); font-weight: 600; margin-left: 4px; }
+.cert-chip:hover { border-color: rgba(0,255,136,.7); }
+.cert-chip.active { background: rgba(0,255,136,.18); border-color: #00FF88; color: var(--mint); box-shadow: 0 0 14px rgba(0,255,136,.25); }
+.cert-chip.active small { color: var(--mint); }
