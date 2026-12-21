@@ -44,7 +44,9 @@ export const CSS_LESSONS = [
       { question: 'Как записать зелёный цвет #00FF88?', answers: ['color: #00FF88;', 'color: 00FF88;', 'background: green;', 'text: #00FF88;'], correctIndex: 0, explanation: 'HEX-цвет пишется после решётки: #00FF88.' }
     ],
     demo: [
-      { caption: 'Селектор находит элемент, свойство меняет его вид:', file: 'style.css', code: L(['p {', '  color: #8AFFCB;', '}']), output: 'Абзац окрасится в мятный цвет.' }
+      { caption: "Селектор p находит абзацы, свойство color меняет цвет текста:", file: "style.css", code: "p {\n  color: #8AFFCB;\n}", output: "Абзац окрасится в мятный цвет." },
+      { caption: "Заголовок h1 красим в фирменный зелёный:", file: "style.css", code: "h1 {\n  color: #00FF88;\n}", output: "Заголовок загорится зелёным." },
+      { caption: "Оба правила вместе — страница из задания:", file: "style.css", code: "h1 {\n  color: #00FF88;\n}\n\nbody {\n  background-color: #0A0F0C;\n}", output: "Страница станет тёмной, заголовок — зелёным." }
     ],
     nextLesson: 'css-002'
   },
@@ -89,7 +91,9 @@ export const CSS_LESSONS = [
       { question: 'Что делает line-height: 1.6?', answers: ['Увеличивает ширину', 'Задаёт высоту строки в 1.6 раза больше шрифта', 'Делает текст жирным', 'Меняет цвет'], correctIndex: 1, explanation: 'line-height умножает высоту строки относительно размера шрифта.' }
     ],
     demo: [
-      { caption: 'Крупный заголовок и воздушный текст:', file: 'style.css', code: L(['h1 {', '  font-size: 40px;', '}', 'p {', '  line-height: 1.6;', '}']), output: 'Текст станет легче читать.' }
+      { caption: "Размер заголовка задаёт font-size в пикселях:", file: "style.css", code: "h1 {\n  font-size: 40px;\n}", output: "Заголовок станет крупным." },
+      { caption: "Абзацу — размер поменьше и воздушные строки:", file: "style.css", code: "p {\n  font-size: 18px;\n  line-height: 1.6;\n}", output: "Текст будет легче читать." },
+      { caption: "Собираем оба правила из задания:", file: "style.css", code: "h1 {\n  font-size: 40px;\n}\n\np {\n  font-size: 18px;\n  line-height: 1.6;\n}", output: "Текст станет легче читать." }
     ],
     nextLesson: 'css-003'
   },
@@ -133,7 +137,9 @@ export const CSS_LESSONS = [
       { question: 'Что делает justify-content: space-between?', answers: ['Центрирует всё', 'Прижимает крайние элементы к краям', 'Складывает в колонку', 'Увеличивает отступы'], correctIndex: 1, explanation: 'space-between разносит элементы: первый и последний — по краям.' }
     ],
     demo: [
-      { caption: 'Три блока в ряд по краям:', file: 'style.css', code: L(['.row {', '  display: flex;', '  justify-content: space-between;', '}']), output: 'Элементы встанут в одну линию.' }
+      { caption: "display: flex выстраивает детей в ряд:", file: "style.css", code: ".row {\n  display: flex;\n}", output: "Элементы встанут в одну линию." },
+      { caption: "space-between разнесёт их по краям:", file: "style.css", code: ".row {\n  display: flex;\n  justify-content: space-between;\n}", output: "Первый — слева, последний — справа." },
+      { caption: "align-items выровняет ряд, gap добавит отступы:", file: "style.css", code: ".row {\n  display: flex;\n  justify-content: space-between;\n  align-items: center;\n  gap: 16px;\n}", output: "Ряд станет ровным и аккуратным." }
     ],
     nextLesson: 'css-004'
   },
@@ -178,7 +184,9 @@ export const CSS_LESSONS = [
       { question: 'Чем padding отличается от margin?', answers: ['Ничем', 'padding — внутри блока, margin — снаружи', 'margin внутри, padding снаружи', 'padding только для текста'], correctIndex: 1, explanation: 'padding — внутренний отступ, margin — внешний.' }
     ],
     demo: [
-      { caption: 'Карточка после оформления:', file: 'style.css', code: L(['.card {', '  border-radius: 16px;', '  padding: 20px;', '}']), output: 'Блок станет округлым с отступами.' }
+      { caption: "Скругление углов и отступы изнутри:", file: "style.css", code: ".card {\n  border-radius: 16px;\n  padding: 20px;\n}", output: "Блок станет округлым с отступами." },
+      { caption: "Рамка и тень приподнимают карточку:", file: "style.css", code: ".card {\n  border-radius: 16px;\n  border: 1px solid rgba(255,255,255,0.08);\n  box-shadow: 0 10px 30px rgba(0,0,0,0.35);\n  padding: 20px;\n}", output: "Карточка станет объёмной." },
+      { caption: "Внешний отступ между карточками задаёт margin:", file: "style.css", code: ".card {\n  margin: 12px;\n}", output: "Между карточками появятся просветы." }
     ],
     nextLesson: 'css-005'
   },
@@ -224,7 +232,9 @@ export const CSS_LESSONS = [
       { question: 'Какое свойство размывает фон за панелью?', answers: ['filter: blur', 'backdrop-filter: blur(14px)', 'background-blur', 'shadow'], correctIndex: 1, explanation: 'backdrop-filter размывает всё, что находится позади элемента.' }
     ],
     demo: [
-      { caption: 'Стекло из четырёх свойств:', file: 'style.css', code: L(['.glass {', '  background: rgba(255,255,255,0.06);', '  border-radius: 20px;', '  backdrop-filter: blur(14px);', '}']), output: 'Панель станет полупрозрачной.' }
+      { caption: "Полупрозрачный фон rgba — основа стекла:", file: "style.css", code: ".glass {\n  background: rgba(255,255,255,0.06);\n}", output: "Панель станет полупрозрачной." },
+      { caption: "Тонкая рамка добавляет блик по краю:", file: "style.css", code: ".glass {\n  background: rgba(255,255,255,0.06);\n  border: 1px solid rgba(255,255,255,0.10);\n}", output: "По краю появится тонкий блик." },
+      { caption: "blur размывает фон за панелью — стекло готово:", file: "style.css", code: ".glass {\n  background: rgba(255,255,255,0.06);\n  border: 1px solid rgba(255,255,255,0.10);\n  border-radius: 20px;\n  backdrop-filter: blur(14px);\n}", output: "Панель станет стеклянной." }
     ],
     nextLesson: null
   }

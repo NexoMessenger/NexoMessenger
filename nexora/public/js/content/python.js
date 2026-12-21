@@ -53,9 +53,10 @@ const PYTHON_LESSONS_BASE = [
       }
     ],
     demo: [
-      { caption: 'Команда print выводит текст на экран:', code: L(["print('Привет, мир!')"]) },
-      { caption: 'Можно вывести несколько строк подряд:', code: L(["print('Привет, мир!')", "print('Я учу Python')"]) },
-      { caption: 'Внутри скобок можно писать слова и числа:', code: L(["print('Мне', 10, 'лет')"]) }
+      { caption: "Команда print выводит текст на экран:", code: "print('Привет, мир!')", output: "Привет, мир!" },
+      { caption: "Можно вывести несколько строк подряд:", code: "print('Привет, мир!')\nprint('Я учу Python')", output: "Привет, мир!\nЯ учу Python" },
+      { caption: "Внутри скобок можно писать слова и числа:", code: "print('Мне', 10, 'лет')", output: "Мне 10 лет" },
+      { caption: "А теперь полное решение из задания:", code: "print('Привет, мир!')", output: "Привет, мир!" }
     ],
     nextLesson: 'python-002'
   },
@@ -104,9 +105,10 @@ const PYTHON_LESSONS_BASE = [
       }
     ],
     demo: [
-      { caption: 'Переменная хранит значение под именем:', code: L(['hero = "Рыцарь"', 'print(hero)']) },
-      { caption: 'Значения можно менять:', code: L(['score = 0', 'score = 10', 'print(score)']) },
-      { caption: 'Функция type подскажет тип данных:', code: L(['print(type(True))']) }
+      { caption: "Переменная хранит значение под именем:", code: "hero = \"Рыцарь\"\nprint(hero)", output: "Рыцарь" },
+      { caption: "Значения можно менять:", code: "score = 0\nscore = 10\nprint(score)", output: "10" },
+      { caption: "Функция type подскажет тип данных:", code: "print(type(True))", output: "<class 'bool'>" },
+      { caption: "А теперь полное решение из задания:", code: "name = \"Анна\"\nage = 20\nprint(\"Имя:\", name)\nprint(\"Возраст:\", age)", output: "Имя: Анна\nВозраст: 20" }
     ],
     nextLesson: 'python-003'
   },
@@ -157,8 +159,9 @@ const PYTHON_LESSONS_BASE = [
       }
     ],
     demo: [
-      { caption: 'input() читает ввод пользователя:', code: L(['name = input("Имя: ")', 'print("Привет,", name)']) },
-      { caption: 'f-строка подставляет значение переменной:', code: L(['city = "Казань"', 'print(f"Город: {city}")']) }
+      { caption: "input() читает ввод пользователя:", code: "name = input(\"Имя: \")\nprint(\"Привет,\", name)" },
+      { caption: "f-строка подставляет значение переменной:", code: "city = \"Казань\"\nprint(f\"Город: {city}\")", output: "Город: Казань" },
+      { caption: "А теперь полное решение из задания:", code: "name = input()\nprint(f\"Привет, {name}!\")", output: "Привет, Мария!" }
     ],
     nextLesson: 'python-004'
   },
@@ -210,8 +213,9 @@ const PYTHON_LESSONS_BASE = [
       }
     ],
     demo: [
-      { caption: 'Арифметика и порядок действий:', code: L(['print(2 + 3 * 4)', 'print((2 + 3) * 4)']) },
-      { caption: 'Степень и целочисленное деление:', code: L(['print(2 ** 8)', 'print(17 // 5)']) }
+      { caption: "Арифметика и порядок действий:", code: "print(2 + 3 * 4)\nprint((2 + 3) * 4)", output: "14\n20" },
+      { caption: "Степень и целочисленное деление:", code: "print(2 ** 8)\nprint(17 // 5)", output: "256\n3" },
+      { caption: "А теперь полное решение из задания:", code: "a = int(input())\nb = int(input())\nresult = a + b\nprint(f\"Сумма: {result}\")", output: "Сумма: 10" }
     ],
     nextLesson: 'python-005'
   },
@@ -261,8 +265,9 @@ const PYTHON_LESSONS_BASE = [
       }
     ],
     demo: [
-      { caption: 'Блок if выполняется только при верном условии:', code: L(['age = 20', 'if age >= 18:', '    print("взрослый")']) },
-      { caption: 'elif добавляет ещё один вариант:', code: L(['mark = 4', 'if mark == 5:', '    print("отлично")', 'elif mark == 4:', '    print("хорошо")']) }
+      { caption: "Блок if выполняется только при верном условии:", code: "age = 20\nif age >= 18:\n    print(\"взрослый\")", output: "взрослый" },
+      { caption: "elif добавляет ещё один вариант:", code: "mark = 4\nif mark == 5:\n    print(\"отлично\")\nelif mark == 4:\n    print(\"хорошо\")", output: "хорошо" },
+      { caption: "А теперь полное решение из задания:", code: "n = int(input())\nif n > 0:\n    print(\"положительное\")\nelif n < 0:\n    print(\"отрицательное\")\nelse:\n    print(\"ноль\")", output: "положительное" }
     ],
     nextLesson: 'python-006'
   },
@@ -310,8 +315,9 @@ const PYTHON_LESSONS_BASE = [
       }
     ],
     demo: [
-      { caption: 'for проходит по range:', code: L(['for i in range(3):', '    print(i)']) },
-      { caption: 'while повторяет, пока верно условие:', code: L(['n = 0', 'while n < 3:', '    print(n)', '    n += 1']) }
+      { caption: "for проходит по range:", code: "for i in range(3):\n    print(i)", output: "0\n1\n2" },
+      { caption: "while повторяет, пока верно условие:", code: "n = 0\nwhile n < 3:\n    print(n)\n    n += 1", output: "0\n1\n2" },
+      { caption: "А теперь полное решение из задания:", code: "for i in range(1, 6):\n    print(i)", output: "1\n2\n3\n4\n5" }
     ],
     nextLesson: 'python-007'
   },
@@ -358,8 +364,9 @@ const PYTHON_LESSONS_BASE = [
       }
     ],
     demo: [
-      { caption: 'Добавление в конец списка:', code: L(['items = ["меч"]', 'items.append("щит")', 'print(items)']) },
-      { caption: 'Обход списка циклом:', code: L(['for x in [1, 2, 3]:', '    print(x * 10)']) }
+      { caption: "Добавление в конец списка:", code: "items = [\"меч\"]\nitems.append(\"щит\")\nprint(items)", output: "['меч', 'щит']" },
+      { caption: "Обход списка циклом:", code: "for x in [1, 2, 3]:\n    print(x * 10)", output: "10\n20\n30" },
+      { caption: "А теперь полное решение из задания:", code: "items = [\"меч\", \"щит\", \"лук\"]\nprint(len(items))\nprint(items[0])", output: "3\nмеч" }
     ],
     nextLesson: 'python-008'
   },
@@ -408,8 +415,9 @@ const PYTHON_LESSONS_BASE = [
       }
     ],
     demo: [
-      { caption: 'Функция вызывается с разными аргументами:', code: L(['def square(x):', '    return x * x', '', 'print(square(5))']) },
-      { caption: 'Функция может печатать сама:', code: L(['def hello():', '    print("Привет!")', '', 'hello()']) }
+      { caption: "Функция вызывается с разными аргументами:", code: "def square(x):\n    return x * x\n\nprint(square(5))", output: "25" },
+      { caption: "Функция может печатать сама:", code: "def hello():\n    print(\"Привет!\")\n\nhello()", output: "Привет!" },
+      { caption: "А теперь полное решение из задания:", code: "def greet(name):\n    return f\"Привет, {name}!\"\n\nname = input()\nprint(greet(name))", output: "Привет, Анна!" }
     ],
     nextLesson: 'python-009'
   },
@@ -458,8 +466,9 @@ const PYTHON_LESSONS_BASE = [
       }
     ],
     demo: [
-      { caption: 'try/except спасает программу:', code: L(['try:', '    print(1 / 0)', 'except ZeroDivisionError:', '    print("ой!")']) },
-      { caption: 'Неверный ввод тоже ловится:', code: L(['try:', '    print(int("abc"))', 'except ValueError:', '    print("не число")']) }
+      { caption: "try/except спасает программу:", code: "try:\n    print(1 / 0)\nexcept ZeroDivisionError:\n    print(\"ой!\")", output: "ой!" },
+      { caption: "Неверный ввод тоже ловится:", code: "try:\n    print(int(\"abc\"))\nexcept ValueError:\n    print(\"не число\")", output: "не число" },
+      { caption: "А теперь полное решение из задания:", code: "n = int(input())\ntry:\n    print(10 / n)\nexcept ZeroDivisionError:\n    print(\"Ошибка: делить на ноль нельзя\")", output: "5.0" }
     ],
     nextLesson: 'python-010'
   },
@@ -516,8 +525,9 @@ const PYTHON_LESSONS_BASE = [
       }
     ],
     demo: [
-      { caption: 'Логика игры целиком:', code: L(['secret = 7', 'guess = int(input())', 'if guess == secret:', '    print("Ты угадал!")']) },
-      { caption: 'Идея для развития — цикл попыток:', code: L(['while True:', '    n = int(input())', '    if n == 7:', '        break']) }
+      { caption: "Логика игры целиком:", code: "secret = 7\nguess = int(input())\nif guess == secret:\n    print(\"Ты угадал!\")", output: "Ты угадал!" },
+      { caption: "Идея для развития — цикл попыток:", code: "while True:\n    n = int(input())\n    if n == 7:\n        break" },
+      { caption: "А теперь полное решение из задания:", code: "secret = 7\nguess = int(input())\nif guess == secret:\n    print(\"Ты угадал!\")\nelif guess < secret:\n    print(\"Загаданное число больше\")\nelse:\n    print(\"Загаданное число меньше\")", output: "Ты угадал!" }
     ],
     nextLesson: 'python-011'
   }

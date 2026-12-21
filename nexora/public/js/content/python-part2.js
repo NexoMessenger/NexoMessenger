@@ -33,8 +33,9 @@ export const PYTHON_LESSONS_PART2 = [
       { target: 'task', text: 'Нажми «Проверить задание» — а потом короткий тест на закрепление.' }
     ],
     demo: [
-      { caption: 'Доступ по ключу, а не по номеру:', code: L(['city = {"Анна": "Москва"}', 'print(city["Анна"])']) },
-      { caption: 'Безопасный .get() с запасным значением:', code: L(['print(city.get("Олег", "нет гостя"))']) }
+      { caption: "Доступ по ключу, а не по номеру:", code: "city = {\"Анна\": \"Москва\"}\nprint(city[\"Анна\"])", output: "Москва" },
+      { caption: "Безопасный .get() с запасным значением:", code: "print(city.get(\"Олег\", \"нет гостя\"))" },
+      { caption: "А теперь полное решение из задания:", code: "contacts = {\"Анна\": \"Москва\", \"Борис\": \"Казань\"}\nprint(contacts[\"Анна\"])\ncontacts[\"Вера\"] = \"Сочи\"\nprint(len(contacts))\nprint(\"Борис\" in contacts)\nprint(contacts.get(\"Олег\", \"нет такого гостя\"))", output: "Москва\n3\nTrue\nнет такого гостя" }
     ],
     task: {
       title: 'Контакты',
@@ -88,8 +89,9 @@ export const PYTHON_LESSONS_PART2 = [
       { target: 'task', text: 'Проверяй задание — регистр и пробелы важны, следи за ними.' }
     ],
     demo: [
-      { caption: 'strip убирает пробелы по краям:', code: L(['print("  привет  ".strip())']) },
-      { caption: 'split + f-строка:', code: L(['words = "раз два".split()', 'print(f"Слов: {len(words)}")']) }
+      { caption: "strip убирает пробелы по краям:", code: "print(\"  привет  \".strip())", output: "привет" },
+      { caption: "split + f-строка:", code: "words = \"раз два\".split()\nprint(f\"Слов: {len(words)}\")", output: "Слов: 2" },
+      { caption: "А теперь полное решение из задания:", code: "s = \"  Python — это весело  \"\nprint(s.strip())\nprint(s.strip().upper())\nwords = \"один два три\".split()\nprint(words)\nprint(f\"Слов: {len(words)}\")\nphrase = \"Я учу Python\"\nprint(phrase.replace(\"Python\", \"код\"))", output: "Python — это весело\nPYTHON — ЭТО ВЕСЕЛО\n['один', 'два', 'три']\nСлов: 3\nЯ учу код" }
     ],
     task: {
       title: 'Работа со строками',
@@ -144,8 +146,9 @@ export const PYTHON_LESSONS_PART2 = [
       { target: 'task', text: 'Проверяй — порядок строк важен.' }
     ],
     demo: [
-      { caption: 'Пары из словаря через items():', code: L(['d = {"a": 1, "b": 2}', 'for k, v in d.items():', '    print(k, v)']) },
-      { caption: 'Номера через enumerate:', code: L(['for i, x in enumerate(["раз", "два"]):', '    print(i, x)']) }
+      { caption: "Пары из словаря через items():", code: "d = {\"a\": 1, \"b\": 2}\nfor k, v in d.items():\n    print(k, v)", output: "a 1\nb 2" },
+      { caption: "Номера через enumerate:", code: "for i, x in enumerate([\"раз\", \"два\"]):\n    print(i, x)", output: "0 раз\n1 два" },
+      { caption: "А теперь полное решение из задания:", code: "prices = {\"хлеб\": 50, \"молоко\": 80, \"сыр\": 300}\nshopping = [\"хлеб\", \"молоко\", \"сыр\"]\nfor name, price in prices.items():\n    print(f\"{name}: {price}\")\nfor i, item in enumerate(shopping, 1):\n    print(i, item)", output: "хлеб: 50\nмолоко: 80\nсыр: 300\n1 хлеб\n2 молоко\n3 сыр" }
     ],
     task: {
       title: 'Цены и список покупок',
@@ -199,8 +202,9 @@ export const PYTHON_LESSONS_PART2 = [
       { target: 'task', text: 'Проверяй задание — это последний урок про коллекции перед файлами.' }
     ],
     demo: [
-      { caption: 'sorted возвращает новый список:', code: L(['print(sorted([3, 1, 2]))']) },
-      { caption: 'Срезы работают и со строками:', code: L(['print("Python"[::-1])  # nohtyP']) }
+      { caption: "sorted возвращает новый список:", code: "print(sorted([3, 1, 2]))", output: "[1, 2, 3]" },
+      { caption: "Срезы работают и со строками:", code: "print(\"Python\"[::-1])  # nohtyP", output: "nohtyP" },
+      { caption: "А теперь полное решение из задания:", code: "scores = [85, 42, 97, 63]\nnames = [\"Анна\", \"Борис\", \"Вера\", \"Гриша\"]\nprint(sorted(scores))\nprint(sorted(scores, reverse=True))\nprint(scores[1:3])\nprint(names[::-1])", output: "[42, 63, 85, 97]\n[97, 85, 63, 42]\n[42, 97]\n['Гриша', 'Вера', 'Борис', 'Анна']" }
     ],
     task: {
       title: 'Сортировка оценок',
@@ -253,8 +257,9 @@ export const PYTHON_LESSONS_PART2 = [
       { target: 'task', text: 'Проверяй: вывод программы — это прочитанный текст плюс строка «Строк: 2».' }
     ],
     demo: [
-      { caption: 'Запись в файл через with:', code: L(['with open("t.txt", "w", encoding="utf-8") as f:', '    f.write("Привет\\n")']) },
-      { caption: 'Чтение обратно:', code: L(['with open("t.txt", encoding="utf-8") as f:', '    print(f.read(), end="")']) }
+      { caption: "Запись в файл через with:", code: "with open(\"t.txt\", \"w\", encoding=\"utf-8\") as f:\n    f.write(\"Привет\\n\")" },
+      { caption: "Чтение обратно:", code: "with open(\"t.txt\", encoding=\"utf-8\") as f:\n    print(f.read(), end=\"\")", output: "Привет" },
+      { caption: "А теперь полное решение из задания:", code: "with open(\"notes.txt\", \"w\", encoding=\"utf-8\") as f:\n    f.write(\"Купить молоко\\n\")\n    f.write(\"Выучить словари\\n\")\nwith open(\"notes.txt\", encoding=\"utf-8\") as f:\n    text = f.read()\nprint(text, end=\"\")\nprint(\"Строк:\", len(text.splitlines()))", output: "Купить молоко\nВыучить словари\nСтрок: 2" }
     ],
     task: {
       title: 'Заметки в файл',
@@ -307,8 +312,8 @@ export const PYTHON_LESSONS_PART2 = [
       { target: 'task', text: 'Проверяй: sqrt даёт 12.0 — с точкой и нулём.' }
     ],
     demo: [
-      { caption: 'math.sqrt и округления:', code: L(['import math', 'print(math.sqrt(81))', 'print(math.ceil(2.1))']) },
-      { caption: 'random с seed — предсказуемо:', code: L(['import random', 'random.seed(42)', 'print(random.randint(1, 10))']) }
+      { caption: "math.sqrt и округления:", code: "import math\nprint(math.sqrt(81))\nprint(math.ceil(2.1))", output: "9.0\n3" },
+      { caption: "random с seed — предсказуемо:", code: "import random\nrandom.seed(42)\nprint(random.randint(1, 10))" }
     ],
     task: {
       title: 'Математика и случайность',
@@ -362,8 +367,9 @@ export const PYTHON_LESSONS_PART2 = [
       { target: 'task', text: 'Проверяй задание, а затем мини-тест.' }
     ],
     demo: [
-      { caption: 'Аргумент по умолчанию:', code: L(['def hi(name="гость"):', '    return f"Привет, {name}"', '', 'print(hi())']) },
-      { caption: 'Несколько возвратов — одна строка:', code: L(['def pair():', '    return 1, 2', '', 'a, b = pair()', 'print(a + b)']) }
+      { caption: "Аргумент по умолчанию:", code: "def hi(name=\"гость\"):\n    return f\"Привет, {name}\"\n\nprint(hi())", output: "Привет, гость" },
+      { caption: "Несколько возвратов — одна строка:", code: "def pair():\n    return 1, 2\n\na, b = pair()\nprint(a + b)", output: "3" },
+      { caption: "А теперь полное решение из задания:", code: "def greet(name, lang=\"ru\"):\n    if lang == \"ru\":\n        return f\"Привет, {name}!\"\n    return f\"Hello, {name}!\"\n\ndef min_max(numbers):\n    return min(numbers), max(numbers)\n\nprint(greet(\"Анна\"))\nprint(greet(\"Anna\", \"en\"))\nlo, hi = min_max([4, 1, 9, 2])\nprint(lo, hi)", output: "Привет, Анна!\nHello, Anna!\n1 9" }
     ],
     task: {
       title: 'Умные функции',
@@ -422,8 +428,9 @@ export const PYTHON_LESSONS_PART2 = [
       { target: 'task', text: 'Проверяй задание — отступы в классе критичны!' }
     ],
     demo: [
-      { caption: 'Класс и его объект:', code: L(['class Cat:', '    def __init__(self, name):', '        self.name = name', '', 'cat = Cat("Мурзик")', 'print(cat.name)']) },
-      { caption: 'Метод меняет поле объекта:', code: L(['class Counter:', '    def __init__(self):', '        self.n = 0', '    def inc(self):', '        self.n += 1', '', 'c = Counter()', 'c.inc()', 'print(c.n)']) }
+      { caption: "Класс и его объект:", code: "class Cat:\n    def __init__(self, name):\n        self.name = name\n\ncat = Cat(\"Мурзик\")\nprint(cat.name)", output: "Мурзик" },
+      { caption: "Метод меняет поле объекта:", code: "class Counter:\n    def __init__(self):\n        self.n = 0\n    def inc(self):\n        self.n += 1\n\nc = Counter()\nc.inc()\nprint(c.n)", output: "1" },
+      { caption: "А теперь полное решение из задания:", code: "class Hero:\n    def __init__(self, name, hp):\n        self.name = name\n        self.hp = hp\n\n    def hit(self):\n        self.hp -= 10\n        print(f\"{self.name} получил урон! HP: {self.hp}\")\n\nhero = Hero(\"Рине\", 100)\nhero.hit()\nhero.hit()\nprint(\"Жив:\", hero.hp > 0)", output: "Рине получил урон! HP: 90\nРине получил урон! HP: 80\nЖив: True" }
     ],
     task: {
       title: 'Герой с здоровьем',
@@ -483,8 +490,9 @@ export const PYTHON_LESSONS_PART2 = [
       { target: 'task', text: 'Нажми «Проверить задание» — автотесты прогонят три сценария.' }
     ],
     demo: [
-      { caption: 'Каркас цикл+команды:', code: L(['while True:', '    cmd = input()', '    if cmd == "exit":', '        print("Пока!")', '        break']) },
-      { caption: 'Поиск с запасным текстом:', code: L(['book = {"Анна": "123"}', 'print(book.get("Борис", "Не найдено"))']) }
+      { caption: "Каркас цикл+команды:", code: "while True:\n    cmd = input()\n    if cmd == \"exit\":\n        print(\"Пока!\")\n        break" },
+      { caption: "Поиск с запасным текстом:", code: "book = {\"Анна\": \"123\"}\nprint(book.get(\"Борис\", \"Не найдено\"))", output: "Не найдено" },
+      { caption: "А теперь полное решение из задания:", code: "book = {}\nwhile True:\n    cmd = input()\n    if cmd == \"add\":\n        name = input()\n        phone = input()\n        book[name] = phone\n        print(f\"Добавлено: {name}\")\n    elif cmd == \"find\":\n        name = input()\n        print(book.get(name, \"Не найдено\"))\n    elif cmd == \"exit\":\n        print(\"Пока!\")\n        break", output: "Добавлено: Анна\nПока!" }
     ],
     task: {
       title: 'Записная книжка',
@@ -549,8 +557,9 @@ export const PYTHON_LESSONS_PART2 = [
       { target: 'task', text: 'Проверяй задание — и получай сертификат курса Python!' }
     ],
     demo: [
-      { caption: 'Задача — словарь в списке:', code: L(['tasks = []', 'tasks.append({"title": "Молоко", "done": False})']) },
-      { caption: 'Отметка через тернарный оператор:', code: L(['t = {"done": True}', 'print("✓" if t["done"] else "○")']) }
+      { caption: "Задача — словарь в списке:", code: "tasks = []\ntasks.append({\"title\": \"Молоко\", \"done\": False})" },
+      { caption: "Отметка через тернарный оператор:", code: "t = {\"done\": True}\nprint(\"✓\" if t[\"done\"] else \"○\")", output: "✓" },
+      { caption: "А теперь полное решение из задания:", code: "tasks = []\n\ndef add_task(title):\n    tasks.append({\"title\": title, \"done\": False})\n\ndef show_tasks():\n    if not tasks:\n        print(\"Список пуст\")\n        return\n    for i, t in enumerate(tasks, 1):\n        mark = \"✓\" if t[\"done\"] else \"○\"\n        print(f\"{i}. [{mark}] {t['title']}\")\n\nwhile True:\n    cmd = input()\n    if cmd == \"add\":\n        add_task(input())\n    elif cmd == \"done\":\n        idx = int(input()) - 1\n        tasks[idx][\"done\"] = True\n    elif cmd == \"list\":\n        show_tasks()\n    elif cmd == \"exit\":\n        break\n\nwith open(\"tasks.txt\", \"w\", encoding=\"utf-8\") as f:\n    for t in tasks:\n        f.write(t[\"title\"] + \"\\n\")\nprint(f\"Готово! Задач: {len(tasks)}\")", output: "1. [✓] Купить молоко\n2. [○] Выучить Python\nГотово! Задач: 2" }
     ],
     task: {
       title: 'Менеджер задач',

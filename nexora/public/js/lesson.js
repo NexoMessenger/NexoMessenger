@@ -345,10 +345,21 @@ function renderVideoPanel() {
     <div class="demo-stage">
       <div class="demo-stage-head"><span class="hd-dots"><i></i><i></i><i></i></span>
         <span id="demoFileLabel"></span>
-        <span style="margin-left:auto" id="demoStepLabel"></span></div>
-      <div class="demo-code" id="demoCode"></div>
-      <div class="demo-output" id="demoOutput"></div>
-      <div class="demo-caption" id="demoCaption"></div>
+        <span style="margin-left:auto" id="demoStepLabel"></span>
+        <span class="demo-rec"><i></i>Запись экрана</span></div>
+      <div class="demo-screen" id="demoScreen">
+        <div class="demo-toolbar">
+          <span class="demo-tab" id="demoTabLabel"></span>
+          <button type="button" class="demo-run" id="demoRunBtn">${icon('play', 13)} Запустить</button>
+        </div>
+        <div class="demo-code" id="demoCode"></div>
+        <div class="demo-output" id="demoOutput"></div>
+        <div class="demo-cursor" id="demoCursor" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M5 3 L20 12.5 L12.6 13.8 L15.4 21 L12.9 22 L10.2 14.8 L5.8 19 Z" fill="#FFFFFF" stroke="#0A0F0C" stroke-width="1.3" stroke-linejoin="round"/></svg></div>
+        <div class="demo-ripple" id="demoRipple" aria-hidden="true"></div>
+        <button type="button" class="demo-bigplay" id="demoBigPlay" aria-label="Играть объяснение">${icon('play', 30)}</button>
+        <div class="demo-subs" id="demoCaption"></div>
+      </div>
+      <div class="demo-progress" id="demoProgress" aria-hidden="true">${steps.map(() => '<i></i>').join('')}</div>
       <div class="demo-controls">
         <button type="button" class="demo-play" id="demoPlayBtn" aria-label="Играть или пауза"></button>
         <input type="range" id="demoRange" min="0" max="${steps.length - 1}" step="1" value="0">
@@ -364,13 +375,15 @@ function renderVideoPanel() {
     <p style="color:var(--muted);margin-top:12px;font-size:14px">Это интерактивное объяснение: код печатается как в живом уроке. Видеоуроки с преподавателем скоро появятся в Академии.</p>`;
 
   $('#demoPlayBtn').addEventListener('click', () => demo.playing ? pauseDemo() : playDemo());
+  $('#demoBigPlay')?.addEventListener('click', () => playDemo());
+  $('#demoRunBtn')?.addEventListener('click', () => { if (!demo.playing) playDemo(); });
   $('#demoRestartBtn').addEventListener('click', () => { stopDemo(false); demo.step = 0; demoStyleStep(0, ''); playDemo(); });
   $('#demoRange').addEventListener('input', (e) => { stopDemo(false); demo.step = Number(e.target.value); demo.char = 0; renderDemoFull(); updateDemoPlayIcon(); });
   $('#demoSpeed').addEventListener('change', (e) => { demo.speed = Number(e.target.value) || 1; });
   $('#demoToEditor').addEventListener('click', async () => {
     const step = steps[steps.length - 1];
     await openInEditor(
-      isPython ? 'python' : demoFileLang(step.file),
+      isPython ? 'python' : isSql ? 'sql' : demoFileLang(step.file),
       step.code
     );
   });
@@ -394,6 +407,8 @@ function bindGotoPractice() {
 function updateDemoPlayIcon() {
   const btn = $('#demoPlayBtn');
   if (btn) btn.innerHTML = icon(demo.playing ? 'pause' : 'play', 20);
+  const big = $('#demoBigPlay');
+  if (big) big.hidden = demo.playing;
 }
 
 function startDemoIdle() {
@@ -401,6 +416,7 @@ function startDemoIdle() {
   demoStyleStep(demo.step, '');
   demo.char = 0;
   renderDemoFull();
+  updateDemoPlayIcon();
 }
 
 function stopDemo(resetIcon = true) {
@@ -428,6 +444,9 @@ function demoStyleStep(i, partial) {
   const sl = $('#demoStepLabel'); if (sl) sl.textContent = `Шаг ${i + 1} из ${steps.length}`;
   const cap = $('#demoCaption'); if (cap) cap.textContent = step.caption || '';
   const range = $('#demoRange'); if (range) range.value = i;
+  const tab = $('#demoTabLabel'); if (tab) tab.textContent = file;
+  $$('#demoProgress i').forEach((el, j) => { el.className = j < i ? 'done' : j === i ? 'active' : ''; });
+  const cursor = $('#demoCursor'); if (cursor) cursor.classList.remove('visible');
   renderDemoPartial(step, partial);
 }
 
@@ -439,7 +458,8 @@ function renderDemoPartial(step, partialText) {
   const lines = String(code).split('\n');
   host.innerHTML = lines.map((ln, idx) => {
     const hl = idx === lines.length - 1 && code.length < step.code.length ? ' hl' : '';
-    return `<span class="demo-line${hl}">${highlightCode(ln || ' ', lang)}</span>`;
+    const caret = idx === lines.length - 1 && code.length < step.code.length ? '<span class="demo-caret"></span>' : '';
+    return `<span class="demo-line${hl}">${highlightCode(ln || ' ', lang)}${caret}</span>`;
   }).join('');
   const out = $('#demoOutput');
   if (out) {
@@ -466,13 +486,92 @@ function demoTick() {
   if (demo.char < step.code.length) {
     demo.timer = setTimeout(demoTick, 16 / demo.speed);
   } else {
-    demo.timer = setTimeout(() => {
-      demo.step++;
-      demo.char = 0;
-      if (demo.step >= steps.length) { stopDemo(true); toast('Объяснение завершено. Попробуй сам в практике!', 'ok'); return; }
-      demoTick();
-    }, 1700 / demo.speed);
+    demoAfterTyping(step);
   }
+}
+
+function demoNextStep() {
+  if (!demo.playing) return;
+  demo.step++;
+  demo.char = 0;
+  const steps = lesson.demo || [];
+  if (demo.step >= steps.length) { stopDemo(true); toast('Объяснение завершено. Попробуй сам в практике!', 'ok'); return; }
+  demoTick();
+}
+
+function demoAfterTyping(step) {
+  if (step.output) demoRunSequence(step, demoNextStep);
+  else demo.timer = setTimeout(demoNextStep, 1500 / demo.speed);
+}
+
+function demoCommandFor(step) {
+  const file = step.file || lesson.fileName || 'main.py';
+  if (isSql) return 'sqlite3 academy.db < query.sql';
+  if (file.endsWith('.py')) return `python ${file}`;
+  if (file.endsWith('.js')) return `node ${file}`;
+  return `открываем ${file} в браузере`;
+}
+
+function typeTextInto(el, text, msPerChar, done) {
+  if (!el) { done?.(); return; }
+  const myStep = demo.step;
+  let i = 0;
+  el.textContent = '';
+  const stepOnce = () => {
+    if (!demo.playing || demo.step !== myStep) return;
+    i++;
+    el.textContent = text.slice(0, i);
+    if (i < text.length) demo.timer = setTimeout(stepOnce, msPerChar);
+    else done?.();
+  };
+  stepOnce();
+}
+
+function fireRipple(x, y) {
+  const r = $('#demoRipple');
+  if (!r) return;
+  r.style.left = `${x}px`;
+  r.style.top = `${y}px`;
+  r.classList.remove('go');
+  void r.offsetWidth;
+  r.classList.add('go');
+}
+
+function demoRunSequence(step, done) {
+  const screen = $('#demoScreen');
+  const cursor = $('#demoCursor');
+  const runBtn = $('#demoRunBtn');
+  const out = $('#demoOutput');
+  if (!screen || !cursor || !runBtn || !out) { demo.timer = setTimeout(done, 1200 / demo.speed); return; }
+  const myStep = demo.step;
+  const sRect = screen.getBoundingClientRect();
+  const bRect = runBtn.getBoundingClientRect();
+  const x = Math.max(4, bRect.left - sRect.left + bRect.width * 0.35);
+  const y = Math.max(4, bRect.top - sRect.top + bRect.height * 0.35);
+  cursor.style.transform = `translate(${x}px, ${y}px)`;
+  cursor.classList.add('visible');
+  runBtn.classList.remove('clicked');
+  demo.timer = setTimeout(() => {
+    if (!demo.playing || demo.step !== myStep) return;
+    runBtn.classList.add('clicked');
+    fireRipple(x + 9, y + 9);
+    out.innerHTML = `<span class="lbl">Терминал</span><span class="term-line term-cmd"></span>`;
+    const cmdEl = out.querySelector('.term-cmd');
+    typeTextInto(cmdEl, '$ ' + demoCommandFor(step), 24 / demo.speed, () => {
+      if (!demo.playing || demo.step !== myStep) return;
+      const lines = String(step.output).split('\n');
+      lines.forEach((ln, i) => {
+        demo.timer = setTimeout(() => {
+          if (!demo.playing || demo.step !== myStep) return;
+          const el = document.createElement('span');
+          el.className = 'term-line term-out';
+          el.textContent = ln;
+          out.appendChild(el);
+        }, (300 + i * 240) / demo.speed);
+      });
+      demo.timer = setTimeout(() => { if (demo.playing && demo.step === myStep) done(); }, (560 + lines.length * 240) / demo.speed);
+    });
+  }, 640 / demo.speed);
 }
 
 // ─── Практика: задание ──────────────────────────────────────────────────────

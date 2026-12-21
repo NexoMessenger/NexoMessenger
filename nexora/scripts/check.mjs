@@ -245,5 +245,23 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('auth: уроки закрыты для гостя (гейт регистрации)', lessonSrc.includes('showAuthGate') && lessonSrc.includes('if (!currentUser()) { showAuthGate(); return; }'));
 }
 
+// ─── 12. Видеоуроки: демо у каждого урока, экран с курсором и субтитрами ───
+{
+  const lessonsAll = [];
+  for (const f of ['python.js', 'html.js', 'css.js', 'javascript.js', 'sql.js']) {
+    const mod = await import(new URL(`../public/js/content/${f}`, import.meta.url));
+    for (const v of Object.values(mod)) {
+      if (Array.isArray(v) && v[0]?.id && v[0]?.course) lessonsAll.push(...v);
+    }
+  }
+  check('video: демо есть у всех 42 уроков', lessonsAll.length === 42 && lessonsAll.every(l => l.demo?.length >= 2));
+  check('video: у Python-шагов настоящий вывод программ', lessonsAll.filter(l => l.course === 'python').every(l => l.demo.some(d => d.output)));
+  check('video: SQL-демо с выводом', lessonsAll.filter(l => l.course === 'sql').every(l => l.demo.some(d => d.output)));
+  const lessonSrc = readFileSync(new URL('../public/js/lesson.js', import.meta.url), 'utf8');
+  check('video: плеер с курсором, терминалом и субтитрами', lessonSrc.includes('demoRunSequence') && lessonSrc.includes('demo-subs') && lessonSrc.includes('demoBigPlay'));
+  const cssSrc = readFileSync(new URL('../public/css/academy.css', import.meta.url), 'utf8');
+  check('video: стили экрана, курсора, терминала и субтитров', cssSrc.includes('.demo-subs') && cssSrc.includes('.demo-cursor') && cssSrc.includes('.term-out') && cssSrc.includes('.demo-rec'));
+}
+
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);

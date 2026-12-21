@@ -49,7 +49,9 @@ export const JS_LESSONS = [
       { question: 'Каким словом создают переменную в JS?', answers: ['var и let', 'dim', 'set', 'new'], correctIndex: 0, explanation: 'Переменные создают словом let (а устаревшим вариантом было var).' }
     ],
     demo: [
-      { caption: 'console.log пишет в консоль браузера:', file: 'script.js', code: 'console.log("Привет из JavaScript!");', output: 'Привет из JavaScript!' }
+      { caption: "console.log пишет в консоль браузера:", file: "script.js", code: "console.log(\"Привет из JavaScript!\");", output: "Привет из JavaScript!" },
+      { caption: "Сообщений может быть несколько подряд:", file: "script.js", code: "console.log(\"Привет из JavaScript!\");\nconsole.log(\"Я изучаю JavaScript!\");", output: "Привет из JavaScript!\nЯ изучаю JavaScript!" },
+      { caption: "Числа выводятся так же просто:", file: "script.js", code: "console.log(7 + 3);", output: "10" }
     ],
     nextLesson: 'javascript-002'
   },
@@ -93,7 +95,9 @@ export const JS_LESSONS = [
       { question: 'Как найти элемент по id?', answers: ['findById("btn")', 'document.getElementById("btn")', 'search("btn")', 'element("btn")'], correctIndex: 1, explanation: 'document.getElementById находит элемент по его id.' }
     ],
     demo: [
-      { caption: 'Обработчик клика увеличивает счётчик:', file: 'script.js', code: L(['let count = 0;', 'btn.addEventListener("click", function () {', '  count += 1;', '});']), output: 'Каждый клик прибавляет 1.' }
+      { caption: "Сначала находим кнопку и счётчик по id:", file: "script.js", code: "const btn = document.getElementById(\"btn\");\nconst out = document.getElementById(\"count\");", output: "Элементы найдены на странице." },
+      { caption: "Слушатель клика прибавляет единицу:", file: "script.js", code: "let count = 0;\nbtn.addEventListener(\"click\", function () {\n  count = count + 1;\n});", output: "Каждый клик прибавляет 1." },
+      { caption: "Полная программа из задания — и вывод на экран:", file: "script.js", code: "let count = 0;\nconst btn = document.getElementById(\"btn\");\nconst out = document.getElementById(\"count\");\nbtn.addEventListener(\"click\", function () {\n  count = count + 1;\n  out.textContent = count;\n});", output: "Цифра на странице растёт с каждым кликом." }
     ],
     nextLesson: 'javascript-003'
   },
@@ -137,7 +141,9 @@ export const JS_LESSONS = [
       { question: 'Как превратить текст в число?', answers: ['Number("7")', 'int("7")', 'parse("7")', 'toInt("7")'], correctIndex: 0, explanation: 'Number() преобразует строку в число.' }
     ],
     demo: [
-      { caption: 'Читаем поля и складываем числа:', file: 'script.js', code: L(['const sum = Number(a.value) + Number(b.value);', 'result.textContent = sum;']), output: 'Для 7 и 3 покажется 10.' }
+      { caption: "Главный подвох: \"7\" + \"3\" склеит строки в \"73\":", file: "script.js", code: "console.log(\"7\" + \"3\");", output: "73" },
+      { caption: "Number() превращает текст полей в настоящие числа:", file: "script.js", code: "const a = Number(document.getElementById(\"a\").value);\nconst b = Number(document.getElementById(\"b\").value);", output: "Числа готовы к расчёту." },
+      { caption: "Складываем и показываем результат:", file: "script.js", code: "const btn = document.getElementById(\"calc\");\nbtn.addEventListener(\"click\", function () {\n  const a = Number(document.getElementById(\"a\").value);\n  const b = Number(document.getElementById(\"b\").value);\n  document.getElementById(\"result\").textContent = a + b;\n});", output: "Для 7 и 3 покажется 10." }
     ],
     nextLesson: 'javascript-004'
   },
@@ -180,7 +186,9 @@ export const JS_LESSONS = [
       { question: 'Как получить целое 0–255?', answers: ['Math.random()*255', 'Math.floor(Math.random()*256)', 'Math.round(Math.random()*100)', 'randomInt(255)'], correctIndex: 1, explanation: 'floor от случайного ×256 даёт целые числа от 0 до 255.' }
     ],
     demo: [
-      { caption: 'Три случайных канала — новый цвет:', file: 'script.js', code: 'box.style.backgroundColor = `rgb(${r},${g},${b})`;', output: 'Блок перекрасится случайно.' }
+      { caption: "Math.random() даёт дробь от 0 до 1:", file: "script.js", code: "const r = Math.random();", output: "Число будет каждый раз разным." },
+      { caption: "Умножаем на 256 и округляем — целый канал цвета:", file: "script.js", code: "const r = Math.floor(Math.random() * 256);", output: "Получится целое число от 0 до 255." },
+      { caption: "Три канала в шаблонной строке — новый фон блока:", file: "script.js", code: "const btn = document.getElementById(\"btn\");\nconst box = document.getElementById(\"box\");\nbtn.addEventListener(\"click\", function () {\n  const r = Math.floor(Math.random() * 256);\n  const g = Math.floor(Math.random() * 256);\n  const b = Math.floor(Math.random() * 256);\n  box.style.backgroundColor = \"rgb(\" + r + \",\" + g + \",\" + b + \")\";\n});", output: "Блок перекрасится случайно." }
     ],
     nextLesson: 'javascript-005'
   },
@@ -224,7 +232,9 @@ export const JS_LESSONS = [
       { question: 'Как добавить элемент в список?', answers: ['list.add(li)', 'list.appendChild(li)', 'list.push(li)', 'list.insert(li)'], correctIndex: 1, explanation: 'appendChild добавляет дочерний элемент в конец.' }
     ],
     demo: [
-      { caption: 'Создаём пункт и добавляем в список:', file: 'script.js', code: L(['const li = document.createElement("li");', 'li.textContent = input.value;', 'list.appendChild(li);']), output: 'В списке появится новая задача.' }
+      { caption: "Создаём пустой элемент li на лету:", file: "script.js", code: "const li = document.createElement(\"li\");", output: "Пункт пока существует только в памяти." },
+      { caption: "Кладём в него текст и добавляем в список:", file: "script.js", code: "const li = document.createElement(\"li\");\nli.textContent = input.value;\nlist.appendChild(li);", output: "В списке появится новая задача." },
+      { caption: "Полная программа: проверка пустоты и очистка поля:", file: "script.js", code: "const input = document.getElementById(\"task\");\nconst list = document.getElementById(\"list\");\ndocument.getElementById(\"add\").addEventListener(\"click\", function () {\n  const text = input.value.trim();\n  if (!text) return;\n  const li = document.createElement(\"li\");\n  li.textContent = text;\n  list.appendChild(li);\n  input.value = \"\";\n});", output: "Задача добавится в список дел." }
     ],
     nextLesson: 'javascript-006'
   },
@@ -269,7 +279,9 @@ export const JS_LESSONS = [
       { question: 'Какой следующий шаг для игры?', answers: ['Убрать счёт', 'Добавить таймер и уровни', 'Сделать кнопку некликабельной', 'Удалить обработчик'], correctIndex: 1, explanation: 'Таймер и уровни — естественное развитие кликера.' }
     ],
     demo: [
-      { caption: 'Логика кликера целиком:', file: 'script.js', code: L(['target.addEventListener("click", function () {', '  score += 1;', '  scoreEl.textContent = score;', '});']), output: 'Очки растут с каждым кликом.' }
+      { caption: "Счёт в переменной, цель — зелёный круг:", file: "script.js", code: "let score = 0;\nconst target = document.getElementById(\"target\");", output: "Игра готова к кликам." },
+      { caption: "Клик по цели прибавляет одно очко:", file: "script.js", code: "target.addEventListener(\"click\", function () {\n  score += 1;\n  scoreEl.textContent = score;\n});", output: "Очки растут с каждым кликом." },
+      { caption: "Полный кликер из задания — всё вместе:", file: "script.js", code: "let score = 0;\nconst target = document.getElementById(\"target\");\nconst scoreEl = document.getElementById(\"score\");\ntarget.addEventListener(\"click\", function () {\n  score += 1;\n  scoreEl.textContent = score;\n});", output: "Очки растут с каждым кликом." }
     ],
     nextLesson: null
   }

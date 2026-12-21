@@ -41,8 +41,9 @@ export const HTML_LESSONS = [
       { question: 'Как правильно закрыть тег h1?', answers: ['<h1/>', '</h1>', '<close h1>', 'h1>'], correctIndex: 1, explanation: 'Закрывающий тег начинается с косой черты: </h1>.' }
     ],
     demo: [
-      { caption: 'Заголовок h1 — главный текст страницы:', file: 'index.html', code: '<h1>Мой первый сайт</h1>' },
-      { caption: 'Абзац p добавляет обычный текст:', file: 'index.html', code: L(['<h1>Мой первый сайт</h1>', '<p>Я учусь создавать страницы</p>']) }
+      { caption: "Заголовок h1 — главный текст страницы:", file: "index.html", code: "<h1>Мой первый сайт</h1>" },
+      { caption: "Под ним — обычный абзац p с текстом:", file: "index.html", code: "<h1>Мой первый сайт</h1>\n<p>Я учусь создавать страницы</p>" },
+      { caption: "Комментарий в коде не виден на странице — он для тебя:", file: "index.html", code: "<!-- это мой первый сайт -->\n<h1>Мой первый сайт</h1>\n<p>Я учусь создавать страницы</p>" }
     ],
     nextLesson: 'html-002'
   },
@@ -82,7 +83,9 @@ export const HTML_LESSONS = [
       { question: 'Какой заголовок больше: h2 или h3?', answers: ['h3', 'h2', 'Одинаковые', 'Зависит от браузера'], correctIndex: 1, explanation: 'Чем меньше номер, тем крупнее заголовок: h2 больше h3.' }
     ],
     demo: [
-      { caption: 'Уровни заголовков уменьшаются один за другим:', file: 'index.html', code: L(['<h1>Заголовок</h1>', '<h2>Поменьше</h2>', '<h3>Ещё меньше</h3>']) }
+      { caption: "Сначала — один главный заголовок h1:", file: "index.html", code: "<h1>Мои увлечения</h1>" },
+      { caption: "Заголовки h2 разбивают текст на разделы:", file: "index.html", code: "<h1>Мои увлечения</h1>\n<h2>Программирование</h2>" },
+      { caption: "Собираем статью из задания целиком:", file: "index.html", code: "<h1>Мои увлечения</h1>\n<h2>Программирование</h2>\n<p>Я изучаю Python и HTML.</p>\n<h2>Игры</h2>\n<p>Люблю стратегии и головоломки.</p>" }
     ],
     nextLesson: 'html-003'
   },
@@ -123,8 +126,9 @@ export const HTML_LESSONS = [
       { question: 'Зачем нужен атрибут alt?', answers: ['Для скорости загрузки', 'Описание картинки текстом', 'Для размера', 'Для анимации'], correctIndex: 1, explanation: 'alt описывает картинку текстом — для доступности и если картинка не загрузится.' }
     ],
     demo: [
-      { caption: 'Ссылка ведёт на другую страницу:', file: 'index.html', code: '<a href="https://example.com">Мой сайт</a>' },
-      { caption: 'А картинка вставляется тегом img:', file: 'index.html', code: L(['<a href="https://example.com">Мой сайт</a>', '<img src="cat.jpg" alt="Рыжий кот">']) }
+      { caption: "Ссылка создаётся тегом a с адресом в href:", file: "index.html", code: "<a href=\"https://example.com\">Сайт Академии</a>" },
+      { caption: "Картинка вставляется тегом img, alt описывает её словами:", file: "index.html", code: "<a href=\"https://example.com\">Сайт Академии</a>\n<img src=\"cat.jpg\" alt=\"Рыжий кот\">" },
+      { caption: "Рядом можно положить ещё одну ссылку:", file: "index.html", code: "<a href=\"https://example.com\">Сайт Академии</a>\n<img src=\"cat.jpg\" alt=\"Рыжий кот\">\n<a href=\"https://example.com/about\">О школе</a>" }
     ],
     nextLesson: 'html-004'
   },
@@ -163,7 +167,9 @@ export const HTML_LESSONS = [
       { question: 'Где должен находиться тег li?', answers: ['Внутри ul или ol', 'Внутри p', 'Внутри h1', 'Где угодно'], correctIndex: 0, explanation: 'Пункт списка li помещается внутрь ul или ol.' }
     ],
     demo: [
-      { caption: 'Пункты списка лежат внутри ul:', file: 'index.html', code: L(['<ul>', '  <li>Первый</li>', '  <li>Второй</li>', '</ul>']) }
+      { caption: "Маркированный список: ul снаружи, li внутри:", file: "index.html", code: "<ul>\n  <li>Первый</li>\n  <li>Второй</li>\n</ul>" },
+      { caption: "В задании список игр — Майнкрафт, Тетрис, Шахматы:", file: "index.html", code: "<ul>\n  <li>Майнкрафт</li>\n  <li>Тетрис</li>\n  <li>Шахматы</li>\n</ul>" },
+      { caption: "А ol сам расставит номера пунктам:", file: "index.html", code: "<ol>\n  <li>Майнкрафт</li>\n  <li>Тетрис</li>\n  <li>Шахматы</li>\n</ol>" }
     ],
     nextLesson: 'html-005'
   },
@@ -202,7 +208,9 @@ export const HTML_LESSONS = [
       { question: 'Что показывает placeholder?', answers: ['Ошибку', 'Подсказку внутри поля', 'Заголовок страницы', 'Пароль'], correctIndex: 1, explanation: 'placeholder — серая подсказка внутри поля ввода.' }
     ],
     demo: [
-      { caption: 'Форма объединяет поле и кнопку:', file: 'index.html', code: L(['<form>', '  <input type="text" placeholder="Имя">', '  <button type="submit">OK</button>', '</form>']) }
+      { caption: "Форма объединяет поле ввода и кнопку:", file: "index.html", code: "<form>\n  <input type=\"text\" placeholder=\"Имя\">\n  <button type=\"submit\">OK</button>\n</form>" },
+      { caption: "В задании поле и кнопка с настоящими подписями:", file: "index.html", code: "<form>\n  <input type=\"text\" placeholder=\"Твоё имя\">\n  <button type=\"submit\">Поздороваться</button>\n</form>" },
+      { caption: "Тип email проверит почту, а password скроет ввод:", file: "index.html", code: "<form>\n  <input type=\"email\" placeholder=\"Почта\">\n  <input type=\"password\" placeholder=\"Пароль\">\n  <button type=\"submit\">Войти</button>\n</form>" }
     ],
     nextLesson: 'html-006'
   },
@@ -244,7 +252,9 @@ export const HTML_LESSONS = [
       { question: 'Как задать класс элементу?', answers: ['class="name"', 'idclass="name"', 'style="name"', 'name="class"'], correctIndex: 0, explanation: 'Класс задаётся атрибутом class="имя".' }
     ],
     demo: [
-      { caption: 'Карточка — это контейнер с элементами внутри:', file: 'index.html', code: L(['<div class="card">', '  <h2>Имя</h2>', '  <p>Описание</p>', '</div>']) }
+      { caption: "Карточка — контейнер div с элементами внутри:", file: "index.html", code: "<div class=\"card\">\n  <h2>Имя</h2>\n  <p>Описание</p>\n</div>" },
+      { caption: "Заполняем карточку профиля из задания:", file: "index.html", code: "<div class=\"profile-card\">\n  <h2>Анна Соколова</h2>\n  <p>Ученица NEXORA ACADEMY</p>\n  <img src=\"ava.jpg\" alt=\"Аватар Анны\">\n  <button>Подписаться</button>\n</div>" },
+      { caption: "Тем же приёмом кладём вторую карточку следом:", file: "index.html", code: "<div class=\"profile-card\">\n  <h2>Анна Соколова</h2>\n  <p>Ученица NEXORA ACADEMY</p>\n  <img src=\"ava.jpg\" alt=\"Аватар Анны\">\n  <button>Подписаться</button>\n</div>\n<div class=\"profile-card\">\n  <h2>Борис Ким</h2>\n  <p>Ученик NEXORA ACADEMY</p>\n</div>" }
     ],
     nextLesson: null
   }

@@ -45,6 +45,11 @@ export const SQL_LESSONS = [
       { target: 'run-button', text: 'Нажми «Запустить» — справа появится настоящая таблица результата.', wait: 'run' },
       { target: 'task', text: 'Проверяй задание: нужны ровно имя и балл каждого ученика.' }
     ],
+    demo: [
+      { caption: "Сначала выведем только имена учеников из таблицы students:", file: "query.sql", code: L(["SELECT name", "FROM students;"]), output: "Анна\nБорис\nВера\nГриша\nДарья\nЕгор" },
+      { caption: "Добавим баллы и наведём порядок по id:", file: "query.sql", code: L(["SELECT name, score", "FROM students", "ORDER BY id;"]), output: "Анна · 85\nБорис · 92\nВера · 78\nГриша · 95\nДарья · 88\nЕгор · 61" },
+      { caption: "А звёздочка * выбирает все колонки таблицы сразу:", file: "query.sql", code: L(["SELECT *", "FROM students", "ORDER BY id;"]), output: "1 · Анна · Москва · 85\n2 · Борис · Казань · 92\n3 · Вера · Москва · 78\n4 · Гриша · Сочи · 95\n5 · Дарья · Казань · 88\n6 · Егор · Москва · 61" }
+    ],
     task: {
       title: 'Все ученики и их баллы',
       description: 'Таблица students уже загружена. Напиши запрос, который выводит колонки name и score всех учеников, в порядке по id.',
@@ -86,6 +91,11 @@ export const SQL_LESSONS = [
       { target: 'editor', text: 'Добавь WHERE с условием по баллу. Имя — единственная колонка в ответе, score не нужен.', wait: 'code' },
       { target: 'run-button', text: 'Запусти и убедись, что остались только отличники.', wait: 'run' },
       { target: 'task', text: 'Проверяй задание: порядок — по id.' }
+    ],
+    demo: [
+      { caption: "Без фильтра запрос вернёт вообще всех учеников:", file: "query.sql", code: L(["SELECT name, score", "FROM students", "ORDER BY id;"]), output: "Анна · 85\nБорис · 92\nВера · 78\nГриша · 95\nДарья · 88\nЕгор · 61" },
+      { caption: "WHERE score >= 85 оставляет только отличников:", file: "query.sql", code: L(["SELECT name", "FROM students", "WHERE score >= 85", "ORDER BY id;"]), output: "Анна\nБорис\nГриша\nДарья" },
+      { caption: "Несколько условий соединяет AND: Москва и балл не ниже 80:", file: "query.sql", code: L(["SELECT name, city", "FROM students", "WHERE city = 'Москва' AND score >= 80", "ORDER BY id;"]), output: "Анна · Москва" }
     ],
     task: {
       title: 'Отличники',
@@ -129,6 +139,10 @@ export const SQL_LESSONS = [
       { target: 'run-button', text: 'Запусти: первым должен быть Гриша с 95 баллами.', wait: 'run' },
       { target: 'task', text: 'Проверяй задание: ровно три строки в ответе.' }
     ],
+    demo: [
+      { caption: "ORDER BY score DESC сортирует по убыванию — от 95 вниз:", file: "query.sql", code: L(["SELECT name, score", "FROM students", "ORDER BY score DESC;"]), output: "Гриша · 95\nБорис · 92\nДарья · 88\nАнна · 85\nВера · 78\nЕгор · 61" },
+      { caption: "LIMIT 3 обрезает уже отсортированный результат — топ-3:", file: "query.sql", code: L(["SELECT name, score", "FROM students", "ORDER BY score DESC", "LIMIT 3;"]), output: "Гриша · 95\nБорис · 92\nДарья · 88" }
+    ],
     task: {
       title: 'Топ-3 учеников',
       description: 'Выведи колонки name и score трёх учеников с самыми высокими баллами: сначала сортировка по score по убыванию, затем ограничение LIMIT 3.',
@@ -170,6 +184,11 @@ export const SQL_LESSONS = [
       { target: 'editor', text: 'Добавь GROUP BY city и сортировку ORDER BY city — без неё порядок групп не определён.', wait: 'code' },
       { target: 'run-button', text: 'Запусти: должно быть три группы — Казань, Москва, Сочи.', wait: 'run' },
       { target: 'task', text: 'Проверяй задание: в Москве учится трое.' }
+    ],
+    demo: [
+      { caption: "COUNT(*) сворачивает всю таблицу в одно число:", file: "query.sql", code: "SELECT COUNT(*) FROM students;", output: "6" },
+      { caption: "GROUP BY city делит строки на группы по городам:", file: "query.sql", code: L(["SELECT city, COUNT(*)", "FROM students", "GROUP BY city", "ORDER BY city;"]), output: "Казань · 2\nМосква · 3\nСочи · 1" },
+      { caption: "А ROUND(AVG(score), 1) — средний балл по школе с округлением:", file: "query.sql", code: "SELECT ROUND(AVG(score), 1) FROM students;", output: "83.2" }
     ],
     task: {
       title: 'Ученики по городам',
@@ -213,6 +232,10 @@ export const SQL_LESSONS = [
       { target: 'editor', text: 'Главный запрос курса: две таблицы, JOIN ... ON и псевдонимы s и o.', wait: 'code' },
       { target: 'run-button', text: 'Запусти: четыре строки — имя ученика и его товар.', wait: 'run' },
       { target: 'task', text: 'Проверяй финальный проект и забирай сертификат SQL!' }
+    ],
+    demo: [
+      { caption: "Сначала посмотрим заказы: здесь только номер ученика, имени ещё нет:", file: "query.sql", code: L(["SELECT *", "FROM orders", "ORDER BY id;"]), output: "1 · 1 · Книга\n2 · 3 · Рюкзак\n3 · 1 · Пенал\n4 · 5 · Книга" },
+      { caption: "JOIN соединяет таблицы по условию ON — имя ученика рядом с товаром:", file: "query.sql", code: L(["SELECT s.name, o.product", "FROM students s", "JOIN orders o ON o.student_id = s.id", "ORDER BY o.id;"]), output: "Анна · Книга\nВера · Рюкзак\nАнна · Пенал\nДарья · Книга" }
     ],
     task: {
       title: 'Проект: кто что заказал',
