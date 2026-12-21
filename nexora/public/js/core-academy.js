@@ -20,5 +20,6 @@ export {
   bumpQuest, dailyQuests, weeklyMinutes, scheduleReview,
   NEX_REWARDS, WELCOME_BONUS_NEX, PROMO_CODES,
   getNexBalance, addNex, listNexLedger, ownsCourse, ownedCourseSlugs, buyCourse, claimPromo,
-  cosmeticState, getEquippedCosmetic, buyCosmetic, equipCosmetic, shopFrameClass
+  cosmeticState, getEquippedCosmetic, buyCosmetic, equipCosmetic, shopFrameClass,
+  applyUiMode
 } from './academy-store.js';

@@ -71,7 +71,7 @@ function defaultState() {
     achievements: [],
     notifications: [],
     videoProgress: {}, // lessonId -> секунд
-    settings: { guide: true, voice: false, voiceRate: 0.98, fontSize: 14, weeklyGoal: 100 },
+    settings: { guide: true, voice: false, voiceRate: 0.98, fontSize: 14, weeklyGoal: 100, uiMode: 'auto' },
     activityMinutes: {}, // 'YYYY-MM-DD' -> минут учебных действий (для цели недели)
     hours: [],           // часы суток, в которые ученик занимался
     daily: null,         // задания дня: {date, items:[{id,label,kind,target,reward,progress,done}]}
@@ -600,7 +600,18 @@ export function updateSettings(patch) {
   const s = loadState();
   s.settings = { ...s.settings, ...patch };
   saveState(s);
+  try { window.dispatchEvent(new CustomEvent('nexora:settings', { detail: { settings: s.settings } })); } catch { /* вне браузера */ }
   return s.settings;
+}
+
+/** Режим интерфейса: 'auto' (по размеру экрана), 'mobile' (телефон) или 'desktop' (компьютер). */
+export function applyUiMode(state = null) {
+  const mode = (state || loadState()).settings?.uiMode || 'auto';
+  try {
+    document.body.classList.toggle('ui-mobile', mode === 'mobile');
+    document.body.classList.toggle('ui-desktop', mode === 'desktop');
+  } catch { /* нет DOM */ }
+  return mode;
 }
 export function listNotifications() {
   return loadState().notifications;
@@ -621,8 +632,23 @@ export function toggleBookmark(lessonId) {
   return s.bookmarks.includes(lessonId);
 }
 
-/** Шапка ученика: серия, XP, уровень, уведомления, аватар с меню. */
+let headerListenersBound = false;
+export function bindStoreHeaderListeners() {
+  if (headerListenersBound) return;
+  headerListenersBound = true;
+  try {
+    if (!window.__nexoraStoreBound) {
+      window.__nexoraStoreBound = true;
+      window.addEventListener('nexora:settings', () => applyUiMode());
+    }
+  } catch { /* вне браузера */ }
+}
+// Слушатель настроек — сразу при загрузке модуля (работает и на страницах без шапки).
+bindStoreHeaderListeners();
+
 export function mountAcademyHeader() {
+  bindStoreHeaderListeners();
+  applyUiMode();
   const hosts = document.querySelectorAll('[data-auth-area]');
   if (!hosts.length) return;
   const user = currentUser();

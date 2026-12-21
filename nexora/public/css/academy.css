@@ -1044,3 +1044,78 @@ a.earn-row.earn-link:hover { border-color: rgba(0,255,136,.45); }
   .bg-sunset, .bg-aurora, .bg-ocean, .bg-lava,
   .fx-snow i, .fx-stars i, .fx-matrix i { animation: none !important; }
 }
+
+/* ─── Упрощённый режим: призрак с решением ───────────────────────────────── */
+.easy-toggle-btn.active {
+  background: rgba(0,255,136,.16); border-color: rgba(0,255,136,.65); color: var(--mint);
+  box-shadow: 0 0 14px rgba(0,255,136,.25);
+}
+.easy-ghost {
+  margin: 10px 12px 0; padding: 12px 14px; border-radius: 14px;
+  background: rgba(10, 18, 13, .92); border: 1px dashed rgba(0,255,136,.45);
+}
+.easy-ghost[hidden] { display: none; }
+.easy-ghost-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--mint); margin-bottom: 8px; }
+.easy-progress-text { font-weight: 800; color: #ffe3a3; }
+.easy-warn { color: var(--warn); font-weight: 700; }
+.easy-progress { height: 8px; border-radius: 99px; background: rgba(255,255,255,.08); overflow: hidden; margin-bottom: 10px; }
+.easy-progress i { display: block; height: 100%; background: linear-gradient(90deg, #00c978, #00ff88); border-radius: 99px; transition: width .25s ease; }
+.easy-code {
+  margin: 0; font-family: "JetBrains Mono", monospace; font-size: 13px; line-height: 1.55;
+  overflow-x: auto; max-height: 260px; overflow-y: auto;
+}
+.easy-line { display: flex; gap: 10px; padding: 0 8px; border-radius: 6px; opacity: .38; white-space: pre; }
+.easy-line i { font-style: normal; width: 26px; flex: none; text-align: right; color: var(--muted); user-select: none; }
+.easy-line.matched { opacity: 1; background: rgba(0,255,136,.12); color: var(--mint); }
+.easy-line.current { opacity: .85; outline: 1px solid rgba(255,204,85,.65); background: rgba(255,204,85,.10); }
+.easy-ghost-foot { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+.check-btn.easy-ready { box-shadow: 0 0 0 2px rgba(0,255,136,.55), 0 0 22px rgba(0,255,136,.45); animation: easyReadyPulse 1.6s ease-in-out infinite; }
+@keyframes easyReadyPulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(0,255,136,.55), 0 0 14px rgba(0,255,136,.35); }
+  50% { box-shadow: 0 0 0 2px rgba(0,255,136,.8), 0 0 26px rgba(0,255,136,.6); }
+}
+
+/* ─── Режимы интерфейса: телефон / компьютер (настройка в кабинете) ──────── */
+/* Телефонный: одна колонка, панели друг под другом, крупные зоны нажатия. */
+body.ui-mobile .lesson-shell { grid-template-columns: 1fr; }
+body.ui-mobile .lesson-sidebar {
+  position: fixed; top: 58px; left: 0; bottom: 0; width: 280px; z-index: 80;
+  transform: translateX(-105%); transition: transform .28s ease; background: #081009; max-height: none;
+}
+body.ui-mobile .lesson-sidebar.open { transform: none; box-shadow: 30px 0 60px rgba(0,0,0,.6); }
+body.ui-mobile .lesson-main { padding: 16px 12px 52px; }
+body.ui-mobile .panes { flex-direction: column; height: auto; }
+body.ui-mobile .pane { flex: none !important; width: 100%; }
+body.ui-mobile .pane-divider { display: none; }
+body.ui-mobile .editor-host { min-height: 320px; }
+body.ui-mobile .courses-grid { grid-template-columns: 1fr; }
+body.ui-mobile .dash-grid { grid-template-columns: 1fr; }
+body.ui-mobile .dash-layout { grid-template-columns: 1fr; }
+body.ui-mobile .course-hero { grid-template-columns: 1fr; }
+body.ui-mobile .main-nav { display: none; }
+body.ui-mobile .burger { display: grid !important; }
+body.ui-mobile .ah-chip-lvl { display: none; }
+body.ui-mobile .lt-crumb .lt-course-name { display: none; }
+body.ui-mobile .check-btn, body.ui-mobile .run-btn { padding: 12px 20px; }
+body.ui-mobile .lesson-tabs { overflow-x: auto; }
+
+/* Компьютерный: широкие панели рядом даже на узком экране (горизонтальный скролл). */
+body.ui-desktop { overflow-x: auto; }
+body.ui-desktop .lesson-shell { grid-template-columns: 248px minmax(1020px, 1fr); min-width: 1268px; }
+body.ui-desktop .lesson-sidebar { transform: none !important; position: sticky; top: 58px; }
+body.ui-desktop .panes { flex-direction: row; height: 540px; }
+body.ui-desktop .pane-divider { display: grid; }
+body.ui-desktop .pane-editor { flex: 1 1 auto; }
+body.ui-desktop .container { min-width: 1120px; }
+body.ui-desktop .courses-grid { grid-template-columns: repeat(3, 1fr); }
+body.ui-desktop .dash-grid { grid-template-columns: repeat(3, 1fr); }
+body.ui-desktop .dash-layout { grid-template-columns: 230px 1fr; }
+body.ui-desktop .course-hero { grid-template-columns: auto 1fr; }
+body.ui-desktop .main-nav { display: flex !important; }
+body.ui-desktop .burger { display: none !important; }
+body.ui-desktop .ah-chip-lvl { display: inline-flex; }
+
+@media (prefers-reduced-motion: reduce) {
+  .check-btn.easy-ready { animation: none; }
+  .easy-progress i { transition: none; }
+}

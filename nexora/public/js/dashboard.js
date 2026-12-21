@@ -10,7 +10,7 @@ import {
   computeStreak, ACHIEVEMENTS, ACHIEVEMENT_MAP, listNotifications,
   markNotificationsRead, getSettings, updateSettings, unreadCount,
   store, fileToDataUrl, downloadText, downloadBlob, buildZip,
-  dailyQuests, weeklyMinutes, scheduleReview
+  dailyQuests, weeklyMinutes, scheduleReview, applyUiMode
 } from './core-academy.js';
 import { COURSES, getCourse } from './content/courses.js';
 import { renderWalletSection } from './wallet.js';
@@ -610,6 +610,15 @@ function renderSettings() {
         <span><strong>Гид NEX</strong><br><small style="color:var(--muted)">Робот-наставник показывает шаги и подсвечивает элементы урока. Никогда не пишет код за тебя.</small></span>
       </label>
       <label style="display:flex;gap:12px;align-items:center">
+        <span style="min-width:170px"><strong>Интерфейс</strong></span>
+        <select id="setUiMode" class="pg-lang-select">
+          <option value="auto" ${set.uiMode === 'auto' || !set.uiMode ? 'selected' : ''}>Авто (по размеру экрана)</option>
+          <option value="mobile" ${set.uiMode === 'mobile' ? 'selected' : ''}>Телефонный</option>
+          <option value="desktop" ${set.uiMode === 'desktop' ? 'selected' : ''}>Компьютерный</option>
+        </select>
+      </label>
+      <p style="color:var(--muted);font-size:13px;line-height:1.6;margin:-6px 0 0">Телефонный — одна колонка, всё влезает и удобно тапать. Компьютерный — все панели рядом, как на большом мониторе. Настройка применяется сразу во всей Академии.</p>
+      <label style="display:flex;gap:12px;align-items:center">
         <span style="min-width:170px"><strong>Размер шрифта редактора</strong></span>
         <select id="setFontSize" class="pg-lang-select">
           ${[12, 13, 14, 15, 16, 18, 20].map(n => `<option value="${n}" ${n === (set.fontSize || 14) ? 'selected' : ''}>${n} px</option>`).join('')}
@@ -639,6 +648,11 @@ function renderSettings() {
 
   $('#setGuide').addEventListener('change', (e) => { updateSettings({ guide: e.target.checked }); toast('Настройка сохранена.', 'ok'); });
   $('#setFontSize').addEventListener('change', (e) => { updateSettings({ fontSize: Number(e.target.value) }); toast('Размер шрифта применяется в уроках и песочнице.', 'ok'); });
+  $('#setUiMode')?.addEventListener('change', (e) => {
+    updateSettings({ uiMode: e.target.value });
+    applyUiMode();
+    toast(e.target.value === 'mobile' ? 'Телефонный интерфейс включён.' : e.target.value === 'desktop' ? 'Компьютерный интерфейс включён.' : 'Интерфейс: авто по размеру экрана.', 'ok');
+  });
   $('#setAdmin').addEventListener('change', (e) => {
     localStorage.setItem(ADMIN_FLAG, e.target.checked ? '1' : '0');
     renderSide();

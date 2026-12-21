@@ -29,7 +29,7 @@ const jsFiles = [
   'public/js/content/python.js', 'public/js/content/html.js',
   'public/js/content/css.js', 'public/js/content/javascript.js',
   'public/js/content/python-part2.js', 'public/js/content/sql.js',
-  'public/js/content/challenges.js', 'public/js/content/premium.js', 'public/js/wallet.js', 'public/js/shop.js', 'public/js/shop-data.js', 'public/js/content/threejs.js', 'public/js/sqlrunner.js',
+  'public/js/content/challenges.js', 'public/js/content/premium.js', 'public/js/wallet.js', 'public/js/shop.js', 'public/js/shop-data.js', 'public/js/content/threejs.js', 'public/js/easy-match.js', 'public/js/sqlrunner.js',
   'public/js/supabase-sync.js', 'public/js/daily-challenge.js',
   'public/js/project-page.js',
   'public/js/rail/rail.js', 'public/js/rail/rail-workspace.js',
@@ -319,6 +319,24 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   const coverHead = existsSync(coverPath) ? readFileSync(coverPath, 'utf8').slice(0, 120) : '';
   check('threejs: обложка карусели — рисованный SVG, не сгенерированная картинка', coverHead.trimStart().startsWith('<svg'));
   check('threejs: уроки гонок с демо-сборкой', three.RACING_LESSONS.length === 5 && three.RACING_LESSONS.every(l => l.demo.length >= 3));
+}
+
+// ─── 16. Упрощённый режим и режимы интерфейса ───────────────────────────────
+{
+  const lessonSrcE = readFileSync(new URL('../public/js/lesson.js', import.meta.url), 'utf8');
+  check('easy: кнопка и призрак с решением в практике', lessonSrcE.includes('easyModeBtn') && lessonSrcE.includes('toggleEasyMode') && lessonSrcE.includes('renderEasyGhost'));
+  check('easy: гейт полного совпадения перед проверкой', lessonSrcE.includes("if (easyModeOn)") && lessonSrcE.includes('m?.exact') && lessonSrcE.includes('blockPaste'));
+  const matchMod = await import(new URL('../public/js/easy-match.js', import.meta.url));
+  const mp = matchMod.matchProgress("print('Привет')\nprint(2)", "print('Привет')\nprint(2)");
+  check('easy: матч полных совпадений', mp.exact === true && mp.matched === 2);
+  const mp2 = matchMod.matchProgress('a\nb\nc', 'a\nX');
+  check('easy: матч частичный с первой ошибкой', mp2.exact === false && mp2.matched === 1 && mp2.firstMismatch === 1);
+  const storeSrcE = readFileSync(new URL('../public/js/academy-store.js', import.meta.url), 'utf8');
+  check('ui: режимы mobile/desktop в хранилище', storeSrcE.includes('applyUiMode') && storeSrcE.includes('uiMode') && storeSrcE.includes('nexora:settings'));
+  const dashSrcE = readFileSync(new URL('../public/js/dashboard.js', import.meta.url), 'utf8');
+  check('ui: выбор интерфейса в настройках кабинета', dashSrcE.includes('setUiMode') && dashSrcE.includes('value="mobile"') && dashSrcE.includes('value="desktop"'));
+  const cssSrcE = readFileSync(new URL('../public/css/academy.css', import.meta.url), 'utf8');
+  check('ui: стили призрака и двух интерфейсов', cssSrcE.includes('.easy-ghost') && cssSrcE.includes('body.ui-mobile') && cssSrcE.includes('body.ui-desktop') && cssSrcE.includes('.easy-line.matched'));
 }
 
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');

@@ -9,8 +9,9 @@ import {
   setDraft, getDraft, getNote, setNote, getSettings, updateSettings,
   statRun, enrollCourse, finishCourseIfDone, unlockAchievement, toggleBookmark,
   levelInfo, computeStreak, recordActivity, currentUser, openAuth,
-  buyCourse, ownsCourse, getNexBalance
+  buyCourse, ownsCourse, getNexBalance, applyUiMode
 } from './core-academy.js';
+import { matchProgress, normalizeLines, trimBlankEdges } from './easy-match.js';
 import { openWallet } from './wallet.js';
 import {
   getLesson, lessonsOfCourse, courseModules, courseStats,
@@ -50,6 +51,10 @@ let guide = null;
 let guideStarted = false;
 let runner = null;
 let hintLevel = 0;
+let easyModeOn = false;
+let easyTarget = null; // {file, code}
+let easyLastMatch = null;
+let easyDoneToastShown = false;
 let dirtyFiles = new Set();
 let practiceDoneAwarded = false;
 
@@ -660,6 +665,7 @@ const onEditorChange = (file) => () => {
   dirtyFiles.add(file);
   debounceSave(saveDraftNow);
   // NEX ждёт первое действие ученика
+  if (easyModeOn && easyTarget && file === easyTarget.file) renderEasyGhost();
   if (ed.getValue() !== starterValues[file]) guide?.notify('code');
   if (isWeb) debouncePreview();
 };
@@ -690,9 +696,17 @@ function ensureEditors() {
         <button type="button" class="run-btn" id="runBtn" data-guide="run-button">${icon('play', 16)} Запустить</button>
       </span>
     </div>
+    <div id="easyGhost" class="easy-ghost" hidden></div>
     <div id="editorHosts" style="display:flex;flex-direction:column;flex:1;min-height:300px"></div>`;
 
   const hostsWrap = $('#editorHosts');
+  const blockPaste = (e) => {
+    if (!easyModeOn) return;
+    e.preventDefault();
+    toast('Упрощённый режим: печатаем руками по подсказке — вставка запрещена.', 'warn');
+  };
+  hostsWrap.addEventListener('paste', blockPaste, true);
+  hostsWrap.addEventListener('drop', blockPaste, true);
   for (const f of files) {
     const div = document.createElement('div');
     div.className = 'editor-host';
@@ -747,6 +761,7 @@ function switchFile(file) {
   $$('#fileTabs .file-tab').forEach(b => b.classList.toggle('active', b.dataset.file === file));
   editors.get(file)?.focus();
   editors.get(file)?.requestMeasure?.();
+  if (easyModeOn) renderEasyGhost();
   if (!isPython) refreshPreview();
 }
 
@@ -956,15 +971,84 @@ function refreshPreview() {
   setWebPreview(previewIframe, currentFiles());
 }
 
+// ─── Упрощённый режим: полупрозрачное решение, которое печатают руками ─────
+function easySolutionInfo() {
+  const t = lesson.task || {};
+  if (isPython || isSql) {
+    return t.solution ? { file: lessonFiles()[0], code: String(t.solution) } : null;
+  }
+  const sf = t.solutionFiles || {};
+  if (sf['script.js']) return { file: 'script.js', code: String(sf['script.js']) };
+  const keys = Object.keys(sf);
+  return keys.length ? { file: keys[0], code: String(sf[keys[0]]) } : null;
+}
+
+function easyMatchNow() {
+  if (!easyTarget) return null;
+  const ed = editors.get(easyTarget.file);
+  return matchProgress(easyTarget.code, ed ? ed.getValue() : '');
+}
+
+function renderEasyGhost() {
+  const ghost = $('#easyGhost');
+  if (!ghost || !easyTarget) return;
+  const m = easyMatchNow();
+  easyLastMatch = m;
+  const lines = trimBlankEdges(normalizeLines(easyTarget.code));
+  const pct = m.total ? Math.round((m.matched / m.total) * 100) : 0;
+  const wrongFile = activeFile !== easyTarget.file;
+  ghost.innerHTML = `
+    <div class="easy-ghost-head">
+      <span>${icon('eye', 15)} Подсказка-призрак · файл <b>${esc(easyTarget.file)}</b>${wrongFile ? ` · <span class="easy-warn">открой вкладку ${esc(easyTarget.file)}</span>` : ''}</span>
+      <span class="easy-progress-text">${m.matched}/${m.total} строк · ${pct}%</span>
+    </div>
+    <div class="easy-progress"><i style="width:${pct}%"></i></div>
+    <pre class="easy-code">${lines.map((l, i) => `<span class="easy-line ${m.lineStates[i] ? 'matched' : ''} ${i === m.firstMismatch ? 'current' : ''}"><i>${i + 1}</i>${esc(l || ' ')}</span>`).join('')}</pre>
+    <div class="easy-ghost-foot">${m.exact ? 'Решение напечатано полностью — жми «Проверить задание»!' : 'Печатай точно по призраку, строка в строку. Совпавшие строки зеленеют.'}</div>`;
+  $('#checkBtn')?.classList.toggle('easy-ready', !!m.exact);
+  if (m.exact && !easyDoneToastShown) {
+    easyDoneToastShown = true;
+    toast('Решение напечатано полностью! Теперь нажми «Проверить задание» — урок засчитается.', 'ok');
+  }
+  if (!m.exact) easyDoneToastShown = false;
+}
+
+function toggleEasyMode() {
+  const info = easySolutionInfo();
+  const btn = $('#easyModeBtn');
+  if (!info) { toast('В этом задании нет готового решения для упрощённого режима.', 'warn'); return; }
+  easyModeOn = !easyModeOn;
+  if (easyModeOn) {
+    easyTarget = info;
+    easyDoneToastShown = false;
+    const ed = editors.get(info.file);
+    const cur = ed ? ed.getValue() : '';
+    if (ed && (cur.trim() === '' || cur.trim() === (starterFor(info.file) || '').trim())) ed.setValue('');
+    const ghost = $('#easyGhost');
+    if (ghost) ghost.hidden = false;
+    renderEasyGhost();
+    toast(`Упрощённый режим включён: печатай решение по полупрозрачной подсказке в файл ${info.file}. Вставка отключена.`, 'info');
+    ed?.focus();
+  } else {
+    const ghost = $('#easyGhost');
+    if (ghost) ghost.hidden = true;
+    $('#checkBtn')?.classList.remove('easy-ready');
+  }
+  btn?.classList.toggle('active', easyModeOn);
+  btn?.setAttribute('aria-pressed', String(easyModeOn));
+}
+
 // ─── Кнопки под редактором ──────────────────────────────────────────────────
 function buildPracticeActions() {
   $('#practiceActions').innerHTML = `
+    <button type="button" class="btn btn-ghost easy-toggle-btn" id="easyModeBtn" aria-pressed="false">${icon('eye', 16)} Упрощённый режим</button>
     <button type="button" class="btn btn-ghost" id="hintBtn">${icon('lightbulb', 16)} Подсказка</button>
     <button type="button" class="btn btn-ghost" id="resetBtn2">${icon('refresh', 16)} Сбросить код</button>
     <button type="button" class="btn btn-ghost" id="saveBtn">${icon('save', 16)} Сохранить</button>
     <span class="saved-note" id="draftIndicator"></span>
     <span class="spacer"></span>
     <button type="button" class="check-btn" id="checkBtn">${icon('check', 17)} Проверить задание</button>`;
+  $('#easyModeBtn').addEventListener('click', toggleEasyMode);
   $('#hintBtn').addEventListener('click', showNextHint);
   $('#resetBtn2').addEventListener('click', resetCode);
   $('#saveBtn').addEventListener('click', () => { saveDraftNow(); toast('Черновик сохранён — продолжишь с этого места при возврате.', 'ok'); });
@@ -1182,6 +1266,15 @@ function normalizeOutput(s) {
 }
 
 async function checkTask() {
+  if (easyModeOn) {
+    const m = easyMatchNow();
+    if (!m?.exact) {
+      toast(`Сначала допечатай решение до конца: сейчас совпало ${m?.matched || 0}/${m?.total || 0} строк. В упрощённом режиме урок засчитывается только при полном совпадении.`, 'warn');
+      renderEasyGhost();
+      try { $('#easyGhost')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch { /* noop */ }
+      return;
+    }
+  }
   const btn = $('#checkBtn');
   if (btn) { btn.disabled = true; }
   hideCheckPanel();
@@ -1637,6 +1730,7 @@ function showPaywall() {
 }
 
 function init() {
+  applyUiMode();
   renderTopbar();
   if (!currentUser()) { showAuthGate(); return; }
   if (course?.paid && !ownsCourse(course.slug, loadState())) { showPaywall(); return; }
