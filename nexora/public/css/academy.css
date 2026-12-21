@@ -733,3 +733,7 @@
   font-size: 14px; line-height: 1.55; outline: none;
 }
 .dc-code:focus { border-color: rgba(0,255,136,.45); }
+
+/* Бейдж NEW у пункта NEXORA RAIL (все страницы академии) */
+.nav-new{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:linear-gradient(135deg,#00FF88,#00C978);color:#03210F;font-size:10px;font-weight:800;letter-spacing:.06em;vertical-align:2px}
+.main-nav a.rail-link{color:#8AFFCB;font-weight:800}

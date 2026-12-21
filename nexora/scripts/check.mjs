@@ -32,6 +32,11 @@ const jsFiles = [
   'public/js/content/challenges.js', 'public/js/sqlrunner.js',
   'public/js/supabase-sync.js', 'public/js/daily-challenge.js',
   'public/js/project-page.js',
+  'public/js/rail/rail.js', 'public/js/rail/rail-workspace.js',
+  'public/js/rail/rail-runner.js', 'public/js/rail/rail-engine.js',
+  'public/js/rail/rail-audio.js', 'public/js/rail/rail-store.js',
+  'public/js/rail/rail-content.js', 'public/js/rail/train-art.js',
+  'public/js/rail/workers/python-rail-worker.js',
   'public/js/workers/python-worker.js', 'public/js/bot-engine.js',
   'server.mjs'
 ];
@@ -129,7 +134,7 @@ check('превью: пользовательский </script> экраниро
 check('превью: style.css подставлен', srcdoc.includes('h1{color:red}'));
 
 // 6. Importmap редактора: валиден, файлы на месте
-for (const page of ['public/lesson.html', 'public/playground.html']) {
+for (const page of ['public/lesson.html', 'public/playground.html', 'public/rail.html']) {
   const text = readFileSync(new URL(`../${page}`, import.meta.url), 'utf8');
   const m = text.match(/<script type="importmap">([\s\S]*?)<\/script>/);
   let ok = false; let detail = 'нет importmap';
@@ -146,7 +151,7 @@ for (const page of ['public/lesson.html', 'public/playground.html']) {
 }
 
 // 7. В интерфейсе нет платных элементов старой платформы
-const uiFiles = ['public/index.html', 'public/courses.html', 'public/course.html', 'public/dashboard.html', 'public/playground.html', 'public/lesson.html', 'public/js/config.js', 'public/js/home.js'];
+const uiFiles = ['public/index.html', 'public/courses.html', 'public/course.html', 'public/dashboard.html', 'public/playground.html', 'public/lesson.html', 'public/js/config.js', 'public/js/home.js', 'public/rail.html'];
 const banned = ['NEXORA PAY', 'NEXORA BOT', 'NEXORA WEB', 'NEXORA QR', 'Оплатить', 'пополн']; // «тариф» допустим только в фразе «нет тарифов»
 let clean = true;
 for (const f of uiFiles) {
@@ -161,6 +166,53 @@ const core = await import(new URL('../public/js/core.js', import.meta.url));
 const zip = core.buildZip([{ name: 'index.html', content: '<h1>ok</h1>' }]);
 const zipHead = Buffer.from(await zip.arrayBuffer()).slice(0, 2).toString();
 check('ZIP: сигнатура PK', zipHead === 'PK');
+
+
+// 9. NEXORA RAIL: контент и маршруты
+const railContent = await import(new URL('../public/js/rail/rail-content.js', import.meta.url));
+const railEngine = await import(new URL('../public/js/rail/rail-engine.js', import.meta.url));
+check('rail: 50 миссий', railContent.RAIL_MISSIONS.length === 50, String(railContent.RAIL_MISSIONS.length));
+check('rail: номера 1..50 по порядку', railContent.RAIL_MISSIONS.every((m, i) => m.num === i + 1));
+check('rail: 15 станций', railContent.STATIONS.length === 15);
+check('rail: 20 достижений', railContent.RAIL_ACHIEVEMENTS.length === 20);
+check('rail: 10 званий', railContent.RANKS.length === 10);
+const railIds = new Set(railContent.RAIL_MISSIONS.map(m => m.id));
+check('rail: id миссий уникальны', railIds.size === 50);
+check('rail: у каждой миссии есть теория, старт, решение, подсказки и проверки',
+  railContent.RAIL_MISSIONS.every(m => m.theory?.length && m.starter && m.solution && m.hints?.length && m.checks?.length));
+check('rail: у каждой миссии есть шаги гида NEX',
+  railContent.RAIL_MISSIONS.every(m => m.guide?.length >= 3));
+const badSolutions = railContent.RAIL_MISSIONS.filter(m => !m.solution.includes('nexrail'));
+check('rail: все решения импортируют nexrail', badSolutions.length === 0, badSolutions.map(m => m.id).join(','));
+// эталонные решения миссий 1 и 3 проходят декларативную проверку движка
+{
+  const m3 = railContent.byNum(3);
+  const st = railEngine.applyEvents(m3.initial, [
+    { action: 'add_wagons', payload: { count: 3 } },
+    { action: 'set_color', payload: { color: 'blue' } }
+  ]);
+  const verdict = railEngine.evaluateChecks(st, [
+    { action: 'add_wagons', payload: { count: 3 } },
+    { action: 'set_color', payload: { color: 'blue' } }
+  ], '3\n', m3.checks);
+  check('rail: миссия 3 (эталон) проходит проверки движка', verdict.passed, verdict.failed.join('; '));
+  const dirty = railEngine.validateEvents([
+    { action: 'eval', payload: { code: 'alert(1)' } },
+    { action: 'set_speed', payload: { value: 999 } }
+  ]);
+  check('rail: движок отклоняет неизвестные события и плохие значения', dirty.events.length === 0);
+}
+const trainArt = await import(new URL('../public/js/rail/train-art.js', import.meta.url));
+check('rail: 12 моделей поездов', trainArt.TRAIN_MODELS.length === 12);
+check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 8);
+{
+  const railHtml = readFileSync(new URL('../public/rail.html', import.meta.url), 'utf8');
+  check('rail: страница рейла подключена', railHtml.includes('/js/rail/rail.js') && railHtml.includes('/css/rail.css'));
+  const nexrailPy = readFileSync(new URL('../public/js/rail/nexrail.py', import.meta.url), 'utf8');
+  check('rail: модуль nexrail на месте', nexrailPy.includes('class Train') && nexrailPy.includes('export_events'));
+  const serverSrc = readFileSync(new URL('../server.mjs', import.meta.url), 'utf8');
+  check('rail: сервер отдаёт /rail/* и admin-rail API', serverSrc.includes("path.startsWith('/rail/')") && serverSrc.includes('/api/admin-rail'));
+}
 
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);

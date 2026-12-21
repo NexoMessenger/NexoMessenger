@@ -38,6 +38,8 @@ const NAV = [
   { id: 'catalog', label: 'Каталог курсов', icon: 'grid', href: '/courses' },
   { id: 'practice', label: 'Практика', icon: 'code', href: '/playground' },
   { id: 'sandbox', label: 'Песочница', icon: 'terminal', href: '/playground' },
+  { group: 'ЖЕЛЕЗНОДОРОЖНАЯ АКАДЕМИЯ' },
+  { id: 'rail', label: 'NEXORA RAIL', icon: 'train' },
   { group: 'ОБУЧЕНИЕ' },
   { id: 'projects', label: 'Мои проекты', icon: 'folder' },
   { id: 'code', label: 'Сохранённый код', icon: 'fileText' },
@@ -295,6 +297,7 @@ function renderOverview() {
       ${widget('trophy', 'Достижения', `${s.achievements.length}/${ACHIEVEMENTS.length}`, 'собери все награды Академии')}
     </div>
     ${nextLessonCard()}
+    <div id="ovRail" style="margin-top:16px"></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:16px">
       <div class="glass" style="padding:20px">
         <h3 style="margin:0 0 10px">${icon('target', 17)} Задания дня</h3>
@@ -330,6 +333,7 @@ function renderOverview() {
     ${recentAch.length ? `<h2 style="margin:26px 0 12px">Последние достижения</h2>
       <div class="chip-row">${recentAch.map(a => `<span class="meta-chip">${icon(a.icon, 14)} ${esc(a.name)}</span>`).join('')}</div>` : ''}`;
   mountOverviewWidgets();
+  mountRailOverview();
 }
 
 function renderContinue() {
@@ -765,7 +769,8 @@ function renderAdmin() {
       <div id="adError" style="color:#ff8fa3;margin-top:10px"></div>
     </div>
     <h2 style="margin:0 0 12px">Уроки платформы</h2>
-    <div id="adLessonList"></div>`;
+    <div id="adLessonList"></div>
+    <div id="adRailHost"></div>`;
 
   const langOfCourse = (slug) => slug === 'python' ? 'python' : slug === 'html' ? 'html' : slug === 'css' ? 'css' : 'js';
   const fileOfCourse = (slug) => slug === 'python' ? 'main.py' : slug === 'html' ? 'index.html' : slug === 'css' ? 'style.css' : 'script.js';
@@ -888,7 +893,231 @@ function renderAdmin() {
     renderAdmin();
   });
 
+  initRailAdmin();
   renderList();
+}
+
+// ─── NEXORA RAIL: виджет обзора, раздел кабинета и админка миссий ────────────
+// Рельсовый контент и прогресс грузятся динамически: на обычном кабинете они
+// не нужны и не должны утяжелять старт.
+
+async function mountRailOverview() {
+  const host = $('#ovRail');
+  if (!host) return;
+  try {
+    const [content, rstore] = await Promise.all([
+      import('./rail/rail-content.js'),
+      import('./rail/rail-store.js')
+    ]);
+    if (!document.contains(host)) return;
+    const s = rstore.loadRail();
+    const done = content.RAIL_MISSIONS.filter(m => s.missions[m.id]?.done).length;
+    const next = content.RAIL_MISSIONS.find(m => !s.missions[m.id]?.done);
+    const rank = content.rankFor(done);
+    host.innerHTML = `<div class="glass" style="padding:20px;border-color:rgba(0,255,136,.35)">
+      <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
+        <span style="width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:rgba(0,255,136,.14);border:1px solid rgba(0,255,136,.4);color:var(--mint)">${icon('train', 24)}</span>
+        <div style="flex:1;min-width:200px">
+          <h3 style="margin:0">NEXORA RAIL <span class="nav-new">NEW</span></h3>
+          <p style="margin:3px 0 0;color:var(--muted)">Железнодорожная академия: ${done}/50 миссий · звание «${esc(rank.name)}»</p>
+        </div>
+        ${next ? `<a class="btn btn-primary" href="/rail/lesson/${next.id}">Миссия ${next.num}: ${esc(next.title)} →</a>` : '<a class="btn btn-primary" href="/rail">Магистраль покорена!</a>'}
+        <a class="btn btn-ghost" href="/rail">В рейл</a>
+      </div>
+      <div class="progress-track" style="margin-top:14px"><span class="progress-fill" style="width:${Math.round(done / 50 * 100)}%;display:block"></span></div>
+    </div>`;
+  } catch { /* виджет необязателен */ }
+}
+
+async function renderRail() {
+  const host = $('#dashMain');
+  host.innerHTML = `<div class="glass" style="padding:26px;text-align:center">Загружаем железнодорожную академию…</div>`;
+  let content, rstore;
+  try {
+    [content, rstore] = await Promise.all([
+      import('./rail/rail-content.js'),
+      import('./rail/rail-store.js')
+    ]);
+  } catch {
+    host.innerHTML = `<div class="glass" style="padding:26px"><h1 style="margin-top:0">NEXORA RAIL</h1><p style="color:var(--muted)">Не удалось загрузить раздел. <a href="/rail" style="color:var(--mint)">Открыть рейл напрямую →</a></p></div>`;
+    return;
+  }
+  if (currentSection() !== 'rail') return;
+  const s = rstore.loadRail();
+  const done = content.RAIL_MISSIONS.filter(m => s.missions[m.id]?.done).length;
+  const next = content.RAIL_MISSIONS.find(m => !s.missions[m.id]?.done);
+  const rank = content.rankFor(done);
+  const gotAch = content.RAIL_ACHIEVEMENTS.filter(a => s.achievements[a.id]?.done).length;
+  const linkCard = (href, ic, title, sub) => `<a href="${href}" class="lesson-row" style="text-decoration:none">
+      <span class="lr-ico">${icon(ic, 17)}</span>
+      <span class="lr-main"><strong>${esc(title)}</strong><small>${esc(sub)}</small></span>
+      <span style="color:var(--mint);font-weight:800">→</span></a>`;
+  host.innerHTML = `
+    <h1 style="margin:0 0 4px;font-size:30px">Железнодорожная академия <span class="nav-new">NEW</span></h1>
+    <p style="color:var(--muted);margin:0 0 18px">NEXORA RAIL: настоящий Python управляет виртуальными поездами. Прогресс: ${done}/50 миссий · звание «${esc(rank.name)}» · перевезено пассажиров: ${(s.stats.passengers || 0).toLocaleString('ru-RU')}.</p>
+    <div class="glass" style="padding:20px;margin-bottom:16px;border-color:rgba(0,255,136,.35)">
+      <h3 style="margin:0 0 6px">${next ? `Продолжить: миссия ${next.num} «${esc(next.title)}»` : 'Все миссии пройдены!'}</h3>
+      <p style="color:var(--muted);margin:0 0 12px">${next ? `${esc(content.stationById(next.station).name)} · тема «${esc(next.topic)}» · +${next.xp} XP` : 'Загляни в свободный симулятор и собери свой идеальный рейс.'}</p>
+      ${next ? `<a class="btn btn-primary btn-lg" href="/rail/lesson/${next.id}">К миссии →</a>` : ''}
+      <a class="btn btn-ghost btn-lg" href="/rail">Главная рейла</a>
+    </div>
+    <div class="saved-list">
+      ${linkCard('/rail/map', 'map', 'Карта NEXORA', `15 станций · посещено ${(s.stats.stationsVisited || []).length}`)}
+      ${linkCard('/rail/missions', 'target', 'Все миссии', `${done}/50 пройдено`)}
+      ${linkCard('/rail/trains', 'train', 'Мои поезда', `${s.trains.length} в коллекции · активный: ${esc(rstore.activeTrain().name || '—')}`)}
+      ${linkCard('/rail/depot', 'settings', 'Локомотивное депо', '12 моделей, цвета и настройка')}
+      ${linkCard('/rail/simulator', 'play', 'Свободный симулятор', 'Код, ручное управление и автопокатушка')}
+      ${linkCard('/rail/achievements', 'trophy', 'Достижения', `${gotAch} из ${content.RAIL_ACHIEVEMENTS.length} медалей`)}
+      ${linkCard('/rail/statistics', 'zap', 'Статистика', `${(s.stats.distance || 0).toLocaleString('ru-RU')} м проехано`)}
+      ${linkCard('/rail/settings', 'sliders', 'Настройки рейла', 'Звук, голос, графика')}
+    </div>
+    <div class="glass" style="padding:20px;margin-top:16px">
+      <h3 style="margin:0 0 12px">Модули</h3>
+      ${content.RAIL_MODULES.map(mod => {
+        const list = content.missionsOfModule(mod.num);
+        const d = list.filter(m => s.missions[m.id]?.done).length;
+        return `<div style="display:flex;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)">
+          <strong style="min-width:34px;color:var(--mint)">М${mod.num}</strong>
+          <span style="flex:1"><strong>${esc(mod.title)}</strong> <small style="color:var(--muted)">${esc(mod.desc)}</small></span>
+          <span class="progress-track" style="width:140px"><span class="progress-fill" style="width:${d / 5 * 100}%;display:block"></span></span>
+          <span style="min-width:44px;text-align:right;font-weight:700">${d}/5</span></div>`;
+      }).join('')}
+    </div>`;
+}
+
+// Админка миссий RAIL: правки поверх встроенного контента (localStorage + API)
+const RAIL_ADMIN_KEY = 'nexora_rail_admin_v1';
+function loadRailAdminOverrides() {
+  try {
+    const v = store.get(RAIL_ADMIN_KEY, []);
+    return Array.isArray(v) ? v : [];
+  } catch { return []; }
+}
+async function saveRailAdminOverrides(list) {
+  try { store.set(RAIL_ADMIN_KEY, list); } catch { /* память */ }
+  try {
+    await fetch('/api/admin-rail', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(list)
+    });
+  } catch { /* демо-API недоступен: остаёмся на localStorage */ }
+}
+
+async function initRailAdmin() {
+  const host = $('#adRailHost');
+  if (!host) return;
+  let content;
+  try { content = await import('./rail/rail-content.js'); }
+  catch { host.innerHTML = ''; return; }
+  if (!document.contains(host)) return;
+  let overrides = loadRailAdminOverrides();
+  const byIdOv = () => new Map(overrides.map(o => [o.id, o]));
+  host.innerHTML = `
+    <div class="glass" style="padding:22px;margin-bottom:18px;border-color:rgba(0,255,136,.3)">
+      <h3 style="margin:0 0 6px">Миссии NEXORA RAIL</h3>
+      <p style="color:var(--muted);margin:0 0 14px">Правки поверх встроенных 50 миссий: заголовок, задание, теория (абзацы через пустую строку), стартовый код, решение, подсказки (по одной в строке), XP, станция и декларации проверок (JSON; разрешённые типы: wagons, color, speed, distance, passengers, doors, lights, weather, weatherIn, time, location, wagonType, output, outputEquals, announce, event, order, trainName, trainNameSet, trainNumber, trainNumberSet, everMoved, moving). Произвольный код в проверках запрещён.</p>
+      <label style="display:block;font-size:13px;font-weight:700;color:var(--muted)">МИССИЯ
+        <select id="raMission" class="pg-lang-select" style="width:100%;margin-top:6px">
+          ${content.RAIL_MISSIONS.map(m => `<option value="${m.id}">${m.num}. ${esc(m.title)}</option>`).join('')}
+        </select></label>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:12px">
+        <label>Заголовок<input id="raTitle" class="pg-title-input" style="width:100%;margin-top:6px"></label>
+        <label>XP<input id="raXp" type="number" min="0" max="500" class="pg-title-input" style="width:100%;margin-top:6px"></label>
+        <label>Станция<select id="raStation" class="pg-lang-select" style="width:100%;margin-top:6px">
+          ${content.STATIONS.map(st => `<option value="${st.id}">${esc(st.name)}</option>`).join('')}</select></label>
+      </div>
+      <label style="display:block;margin-top:14px;font-size:13px;font-weight:700;color:var(--muted)">ЗАДАНИЕ</label>
+      <textarea id="raTask" class="notes-area" style="min-height:70px;margin-top:6px"></textarea>
+      <label style="display:block;margin-top:14px;font-size:13px;font-weight:700;color:var(--muted)">ТЕОРИЯ (абзацы)</label>
+      <textarea id="raTheory" class="notes-area" style="min-height:90px;margin-top:6px"></textarea>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px">
+        <label>СТАРТОВЫЙ КОД<textarea id="raStarter" class="notes-area" style="min-height:100px;margin-top:6px;font-family:'JetBrains Mono',monospace;font-size:13px"></textarea></label>
+        <label>РЕШЕНИЕ<textarea id="raSolution" class="notes-area" style="min-height:100px;margin-top:6px;font-family:'JetBrains Mono',monospace;font-size:13px"></textarea></label>
+      </div>
+      <label style="display:block;margin-top:14px;font-size:13px;font-weight:700;color:var(--muted)">ПОДСКАЗКИ (по одной в строке)</label>
+      <textarea id="raHints" class="notes-area" style="min-height:70px;margin-top:6px"></textarea>
+      <label style="display:block;margin-top:14px;font-size:13px;font-weight:700;color:var(--muted)">ПРОВЕРКИ (JSON-массив)</label>
+      <textarea id="raChecks" class="notes-area" style="min-height:80px;margin-top:6px;font-family:'JetBrains Mono',monospace;font-size:12.5px" placeholder='[{"kind":"wagons","op":"==","value":3,"fail":"Нужно 3 вагона"}]'></textarea>
+      <div style="margin-top:16px;display:flex;gap:12px;flex-wrap:wrap">
+        <button type="button" class="btn btn-primary" id="raSave">${icon('save', 16)} Сохранить правку миссии</button>
+        <button type="button" class="btn btn-ghost" id="raResetAll">Сбросить все правки RAIL</button>
+        <button type="button" class="btn btn-ghost" id="raResetOne">Сбросить эту миссию</button>
+        <a class="btn btn-ghost" href="/rail/missions">Открыть рейл</a>
+      </div>
+      <div id="raStatus" style="color:#ff8fa3;margin-top:10px"></div>
+      <div id="raList" style="margin-top:14px"></div>
+    </div>`;
+
+  const fld = (sel) => host.querySelector(sel);
+  const theoryToText = (m) => (m.theory || []).filter(b => b.type === 'text').map(b => b.content).join('\n\n');
+  function fill(id) {
+    const base = content.byId(id);
+    const ov = byIdOv().get(id) || {};
+    if (!base) return;
+    fld('#raTitle').value = ov.title ?? base.title;
+    fld('#raXp').value = ov.xp ?? base.xp;
+    fld('#raStation').value = ov.station ?? base.station;
+    fld('#raTask').value = ov.task ?? base.task;
+    fld('#raTheory').value = ov.theoryText ?? theoryToText(base);
+    fld('#raStarter').value = ov.starter ?? base.starter;
+    fld('#raSolution').value = ov.solution ?? base.solution;
+    fld('#raHints').value = (ov.hints ?? base.hints ?? []).join('\n');
+    fld('#raChecks').value = JSON.stringify(ov.checks ?? base.checks ?? [], null, 1);
+    renderRaList();
+  }
+  function renderRaList() {
+    const list = $('#raList');
+    if (!list) return;
+    list.innerHTML = overrides.length
+      ? `<div style="font-weight:800;margin-bottom:6px">Правки активны: ${overrides.length}</div>` + overrides.map(o => {
+          const m = content.byId(o.id);
+          return `<div style="padding:5px 0;border-bottom:1px solid var(--line)"><strong>${m ? m.num : '?'}</strong> · ${esc(o.title || m?.title || o.id)} <small style="color:var(--muted)">(изменена в админке)</small></div>`;
+        }).join('')
+      : '<p style="color:var(--muted);margin:0">Правок нет — миссии работают как встроенные.</p>';
+  }
+  fld('#raMission').addEventListener('change', (e) => fill(e.target.value));
+  fld('#raSave').addEventListener('click', async () => {
+    const id = fld('#raMission').value;
+    let checks;
+    try { checks = JSON.parse(fld('#raChecks').value || '[]'); }
+    catch { fld('#raStatus').textContent = 'Проверки: невалидный JSON.'; return; }
+    if (!Array.isArray(checks)) { fld('#raStatus').textContent = 'Проверки должны быть массивом.'; return; }
+    const ov = {
+      id,
+      title: fld('#raTitle').value.trim(),
+      xp: Math.max(0, Math.min(500, Number(fld('#raXp').value) || 0)),
+      station: fld('#raStation').value,
+      task: fld('#raTask').value.trim(),
+      theoryText: fld('#raTheory').value.trim(),
+      starter: fld('#raStarter').value,
+      solution: fld('#raSolution').value,
+      hints: fld('#raHints').value.split('\n').map(x => x.trim()).filter(Boolean),
+      checks
+    };
+    overrides = [...overrides.filter(x => x.id !== id), ov];
+    await saveRailAdminOverrides(overrides);
+    fld('#raStatus').style.color = 'var(--mint)';
+    fld('#raStatus').textContent = 'Правка сохранена. Обнови страницу рейла — миссия подхватит изменения.';
+    renderRaList();
+  });
+  fld('#raResetOne').addEventListener('click', async () => {
+    const id = fld('#raMission').value;
+    overrides = overrides.filter(x => x.id !== id);
+    await saveRailAdminOverrides(overrides);
+    fill(id);
+    toast('Правка миссии сброшена', 'ok');
+  });
+  fld('#raResetAll').addEventListener('click', async () => {
+    if (!await confirmDialog('Сбросить все правки RAIL?', 'Все миссии вернутся к встроенным значениям.', 'Сбросить')) return;
+    overrides = [];
+    await saveRailAdminOverrides(overrides);
+    fill(fld('#raMission').value);
+    toast('Правки RAIL сброшены', 'ok');
+  });
+  // стартовое заполнение
+  const first = content.RAIL_MISSIONS[0];
+  if (first) fill(first.id);
 }
 
 const RENDERERS = {
@@ -909,6 +1138,7 @@ const RENDERERS = {
   settings: renderSettings,
   notifications: renderNotifications,
   support: renderSupport,
+  rail: renderRail,
   admin: renderAdmin
 };
 

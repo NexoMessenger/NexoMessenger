@@ -107,7 +107,7 @@ function createFallbackEditor(parent, { value = '', fontSize = 14, onChange = nu
 }
 
 // ─── Настоящий CodeMirror 6 (ленивая загрузка) ──────────────────────────────
-async function createCMEditor(parent, { lang = 'python', value = '', fontSize = 14, onChange = null, onRun = null } = {}) {
+async function createCMEditor(parent, { lang = 'python', value = '', fontSize = 14, onChange = null, onRun = null, completions = null } = {}) {
   const [st, vw, cmd, lg, ac, se, hl] = await loadCoreCM();
   const langKey = LANG_FN[String(lang).toLowerCase()] || 'javascript';
   const langMod = await import(LANG_SPEC[langKey]);
@@ -196,7 +196,7 @@ async function createCMEditor(parent, { lang = 'python', value = '', fontSize = 
     lg.bracketMatching(),
     ac.closeBrackets(),
     se.search({ top: true }),
-    ac.autocompletion({ activateOnTyping: true, maxRenderedOptions: 8 }),
+    ac.autocompletion({ activateOnTyping: true, maxRenderedOptions: 10, ...(completions ? { override: [completions] } : {}) }),
     se.highlightSelectionMatches(),
     cmd.history(),
     vw.keymap.of([

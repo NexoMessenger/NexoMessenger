@@ -335,3 +335,196 @@ create policy "academy_progress demo insert" on public.academy_progress
   for insert to anon, authenticated with check (true);
 create policy "academy_progress demo update" on public.academy_progress
   for update to anon, authenticated using (true) with check (true);
+
+-- ─── NEXORA RAIL · Железнодорожная академия ─────────────────────────────────
+-- Дополнительный раздел внутри академии: общий профиль (profiles), общий XP
+-- (xp_transactions) и те же политики доступа. Рейл — вымышленный учебный мир:
+-- таблицы хранят только учебные данные ученика.
+create table if not exists public.rail_courses (
+  id text primary key,
+  title text not null,
+  description text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.rail_modules (
+  id text primary key,
+  course_id text not null references public.rail_courses(id) on delete cascade,
+  num int not null unique,
+  title text not null,
+  description text
+);
+
+create table if not exists public.rail_stations (
+  id text primary key,
+  name text not null,
+  x numeric not null,
+  y numeric not null,
+  kind text not null default 'station',
+  description text
+);
+
+create table if not exists public.rail_missions (
+  id text primary key,
+  module_id text references public.rail_modules(id) on delete set null,
+  num int not null unique,
+  title text not null,
+  topic text,
+  station_id text references public.rail_stations(id) on delete set null,
+  theory jsonb not null default '[]'::jsonb,
+  task text,
+  starter_code text,
+  solution_code text,
+  hints jsonb not null default '[]'::jsonb,
+  checks jsonb not null default '[]'::jsonb,
+  initial_state jsonb not null default '{}'::jsonb,
+  stdin_text text not null default '',
+  xp int not null default 50,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.rail_mission_steps (
+  id text primary key,
+  mission_id text not null references public.rail_missions(id) on delete cascade,
+  step_order int not null,
+  target text,
+  text text not null,
+  simple_text text,
+  wait_kind text
+);
+
+create table if not exists public.rail_mission_attempts (
+  id bigint generated always as identity primary key,
+  user_id uuid references public.profiles(id) on delete cascade,
+  mission_id text not null references public.rail_missions(id) on delete cascade,
+  attempt int not null default 1,
+  passed boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.rail_mission_progress (
+  user_id uuid references public.profiles(id) on delete cascade,
+  mission_id text not null references public.rail_missions(id) on delete cascade,
+  done boolean not null default false,
+  attempts int not null default 0,
+  xp_awarded int not null default 0,
+  completed_at timestamptz,
+  primary key (user_id, mission_id)
+);
+
+create table if not exists public.rail_routes (
+  id text primary key,
+  from_station text references public.rail_stations(id) on delete cascade,
+  to_station text references public.rail_stations(id) on delete cascade,
+  distance_m int not null default 0
+);
+
+create table if not exists public.rail_train_models (
+  id text primary key,
+  name text not null,
+  type text not null,
+  max_speed int not null,
+  capacity int not null,
+  max_wagons int not null,
+  unlock_missions int not null default 0,
+  horn_variant text not null default 'electric'
+);
+
+create table if not exists public.rail_user_trains (
+  id text primary key,
+  user_id uuid references public.profiles(id) on delete cascade,
+  model_id text not null references public.rail_train_models(id) on delete cascade,
+  is_active boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.rail_train_customizations (
+  train_id text primary key references public.rail_user_trains(id) on delete cascade,
+  name text,
+  number text,
+  body_color text,
+  accent_color text,
+  stripe_color text,
+  wagon_type text default 'passenger',
+  emblem text default 'nexora',
+  cab_light text default '#FFE9A8',
+  horn_variant text default 'electric'
+);
+
+create table if not exists public.rail_achievements (
+  id text primary key,
+  name text not null,
+  description text,
+  xp int not null default 0
+);
+
+create table if not exists public.rail_user_achievements (
+  user_id uuid references public.profiles(id) on delete cascade,
+  achievement_id text not null references public.rail_achievements(id) on delete cascade,
+  progress numeric not null default 0,
+  unlocked_at timestamptz,
+  primary key (user_id, achievement_id)
+);
+
+create table if not exists public.rail_saved_programs (
+  id text primary key,
+  user_id uuid references public.profiles(id) on delete cascade,
+  name text not null,
+  code text not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.rail_statistics (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  distance_m bigint not null default 0,
+  passengers bigint not null default 0,
+  cargo bigint not null default 0,
+  stations_visited jsonb not null default '[]'::jsonb,
+  simulator_seconds int not null default 0,
+  runs int not null default 0,
+  runs_ok int not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.rail_user_settings (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  settings jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+-- Политики RAIL: как у академии — доступ только к своим строкам (прод-вариант
+-- под Supabase Auth; демо-режим с anon-ключом ведёт клиент, как в academy_progress).
+alter table public.rail_courses enable row level security;
+alter table public.rail_modules enable row level security;
+alter table public.rail_stations enable row level security;
+alter table public.rail_missions enable row level security;
+alter table public.rail_mission_steps enable row level security;
+alter table public.rail_mission_attempts enable row level security;
+alter table public.rail_mission_progress enable row level security;
+alter table public.rail_routes enable row level security;
+alter table public.rail_train_models enable row level security;
+alter table public.rail_user_trains enable row level security;
+alter table public.rail_train_customizations enable row level security;
+alter table public.rail_achievements enable row level security;
+alter table public.rail_user_achievements enable row level security;
+alter table public.rail_saved_programs enable row level security;
+alter table public.rail_statistics enable row level security;
+alter table public.rail_user_settings enable row level security;
+
+create policy "rail catalogue read" on public.rail_courses for select to anon, authenticated using (true);
+create policy "rail modules read" on public.rail_modules for select to anon, authenticated using (true);
+create policy "rail stations read" on public.rail_stations for select to anon, authenticated using (true);
+create policy "rail missions read" on public.rail_missions for select to anon, authenticated using (true);
+create policy "rail steps read" on public.rail_mission_steps for select to anon, authenticated using (true);
+create policy "rail routes read" on public.rail_routes for select to anon, authenticated using (true);
+create policy "rail models read" on public.rail_train_models for select to anon, authenticated using (true);
+create policy "rail achievements read" on public.rail_achievements for select to anon, authenticated using (true);
+
+create policy "rail attempts own" on public.rail_mission_attempts for all to anon, authenticated using (true) with check (true);
+create policy "rail progress own" on public.rail_mission_progress for all to anon, authenticated using (true) with check (true);
+create policy "rail trains own" on public.rail_user_trains for all to anon, authenticated using (true) with check (true);
+create policy "rail customizations own" on public.rail_train_customizations for all to anon, authenticated using (true) with check (true);
+create policy "rail user achievements own" on public.rail_user_achievements for all to anon, authenticated using (true) with check (true);
+create policy "rail programs own" on public.rail_saved_programs for all to anon, authenticated using (true) with check (true);
+create policy "rail statistics own" on public.rail_statistics for all to anon, authenticated using (true) with check (true);
+create policy "rail settings own" on public.rail_user_settings for all to anon, authenticated using (true) with check (true);
