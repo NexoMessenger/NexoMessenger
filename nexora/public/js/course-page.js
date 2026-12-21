@@ -10,6 +10,7 @@ mountAcademyHeader();
 $('#yearNow').textContent = new Date().getFullYear();
 
 const parts = location.pathname.split('/').filter(Boolean);
+if (parts[0] === 'NexoMessenger') parts.shift(); // GitHub Pages: проектный подпуть /NexoMessenger/
 const slug = parts[1] || new URLSearchParams(location.search).get('slug') || 'python';
 const course = getCourse(slug);
 const host = $('#courseMain');

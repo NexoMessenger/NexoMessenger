@@ -28,6 +28,7 @@ const $id = (s) => document.querySelector(s);
 
 // ─── URL: /learn/python/python-001 (0: learn, 1: course, 2: lesson) ─────────
 const parts = location.pathname.split('/').filter(Boolean);
+if (parts[0] === 'NexoMessenger') parts.shift(); // GitHub Pages: проектный подпуть /NexoMessenger/
 const params = new URLSearchParams(location.search);
 const courseSlug = parts[1] || params.get('course') || 'python';
 const lessonId = parts[2] || params.get('lesson') || 'python-001';

@@ -1,0 +1,723 @@
+// ─── NEXORA ACADEMY · Хранилище обучения ────────────────────────────────────
+// Прогресс ученика: XP, уровни, серии дней, пройденные уроки/тесты, черновики
+// кода, заметки, проекты песочницы, достижения и уведомления.
+// В демо-режиме всё хранится локально (localStorage) по ключу пользователя;
+// схема production-БД — database/academy-schema.sql.
+
+import { store, currentUser, icon, esc, uid } from './core.js';
+
+const KEY = 'nexora_academy_v1';
+
+export const LEVEL_NAMES = [
+  'Новичок', 'Ученик', 'Исследователь', 'Начинающий разработчик', 'Junior',
+  'Создатель', 'Разработчик', 'Эксперт', 'Мастер кода', 'Легенда NEXORA'
+];
+const LEVEL_XP = [0, 100, 250, 450, 700, 1000, 1400, 1900, 2500, 3200];
+
+export function levelInfo(xp = 0) {
+  let level = 1;
+  for (let i = 0; i < LEVEL_XP.length; i++) if (xp >= LEVEL_XP[i]) level = i + 1;
+  const cur = LEVEL_XP[level - 1];
+  const next = LEVEL_XP[level] ?? null;
+  return {
+    level,
+    name: LEVEL_NAMES[level - 1],
+    xp,
+    into: xp - cur,
+    need: next === null ? 0 : next - cur,
+    toNext: next === null ? 0 : Math.max(0, next - xp),
+    pct: next === null ? 100 : Math.min(100, Math.round(((xp - cur) / (next - cur)) * 100))
+  };
+}
+
+export const ACHIEVEMENTS = [
+  { id: 'first-code', name: 'Первая строка кода', desc: 'Написать и запустить первую программу', icon: 'code' },
+  { id: 'first-program', name: 'Первая программа', desc: 'Успешно выполнить первую программу', icon: 'terminal' },
+  { id: 'first-test', name: 'Первый тест', desc: 'Пройти первый мини-тест', icon: 'target' },
+  { id: 'perfect-test', name: 'Без единой ошибки', desc: 'Пройти тест на 100%', icon: 'star' },
+  { id: 'persistent', name: 'Упорный ученик', desc: 'Серия обучения 3 дня', icon: 'flame' },
+  { id: 'streak-7', name: 'Неделя подряд', desc: 'Серия обучения 7 дней', icon: 'flame' },
+  { id: 'streak-30', name: 'Месяц без пропусков', desc: 'Серия обучения 30 дней', icon: 'trophy' },
+  { id: 'lessons-10', name: 'Десять уроков', desc: 'Пройти 10 уроков', icon: 'book' },
+  { id: 'lessons-50', name: 'Пятьдесят уроков', desc: 'Пройти 50 уроков', icon: 'book' },
+  { id: 'lessons-100', name: 'Сто уроков', desc: 'Пройти 100 уроков', icon: 'graduation' },
+  { id: 'first-project', name: 'Первый собственный проект', desc: 'Сохранить проект в песочнице или завершить проектный урок', icon: 'sparkles' },
+  { id: 'master-python', name: 'Мастер Python', desc: 'Завершить курс Python', icon: 'award' },
+  { id: 'master-html', name: 'Мастер HTML', desc: 'Завершить курс HTML', icon: 'award' },
+  { id: 'master-css', name: 'Мастер CSS', desc: 'Завершить курс CSS', icon: 'award' },
+  { id: 'master-js', name: 'Мастер JavaScript', desc: 'Завершить курс JavaScript', icon: 'award' },
+  { id: 'first-course', name: 'Первый курс', desc: 'Завершить первый курс', icon: 'graduation' },
+  { id: 'night-owl', name: 'Ночной кодер', desc: 'Заниматься кодом после 23:00', icon: 'star' },
+  { id: 'early-bird', name: 'Жаворонок', desc: 'Начать учебный день до 7 утра', icon: 'zap' }
+];
+export const ACHIEVEMENT_MAP = Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, a]));
+
+function userKey() {
+  try { return currentUser()?.email || 'guest'; } catch { return 'guest'; }
+}
+
+function defaultState() {
+  return {
+    xp: 0,
+    awarded: {},
+    completed: {},   // lessonId -> {theory,practice,quiz,done,at}
+    quizResults: {}, // lessonId -> {correct,total,pct,at}
+    enrollments: {}, // slug -> {startedAt, finishedAt}
+    drafts: {},      // lessonId -> code
+    notes: {},       // lessonId -> text
+    activity: {},    // 'YYYY-MM-DD' -> число учебных действий
+    projects: [],    // песочница: {id,name,lang,files,updatedAt}
+    bookmarks: [],
+    achievements: [],
+    notifications: [],
+    videoProgress: {}, // lessonId -> секунд
+    settings: { guide: true, voice: false, voiceRate: 0.98, fontSize: 14, weeklyGoal: 100, uiMode: 'auto' },
+    activityMinutes: {}, // 'YYYY-MM-DD' -> минут учебных действий (для цели недели)
+    hours: [],           // часы суток, в которые ученик занимался
+    daily: null,         // задания дня: {date, items:[{id,label,kind,target,reward,progress,done}]}
+    reviews: {},         // повторение: 'lessonId:idx' -> {level, due, last}
+    stats: { runs: 0, checks: 0, errors: 0, minutes: 0 },
+    wallet: {
+      balance: 100, flags: {}, owned: {},
+      ledger: [{ id: uid('nx'), at: Date.now(), delta: 100, balance: 100, kind: 'welcome', reason: 'Стартовый бонус нового аккаунта' }]
+    },
+    shop: { owned: {}, equipped: { frame: null, background: null } },
+    createdAt: Date.now()
+  };
+}
+
+export function loadState() {
+  const d = defaultState();
+  try {
+    const all = store.get(KEY, {});
+    const k = userKey();
+    const cur = (all && typeof all === 'object' && !Array.isArray(all)) ? all[k] : null;
+    if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return d;
+    const settings = (cur.settings && typeof cur.settings === 'object' && !Array.isArray(cur.settings)) ? cur.settings : {};
+    const merged = { ...d, ...cur, settings: { ...d.settings, ...settings } };
+    merged.wallet = normalizeWallet(merged.wallet);
+    merged.shop = normalizeShop(merged.shop);
+    return merged;
+  } catch {
+    return d;
+  }
+}
+// ─── Кошелёк NEX: валюта платформы ──────────────────────────────────────────
+// NEX Coin — внутренняя валюта NEXORA: монеты начисляются за обучение
+// (уроки, задания дня, достижения, миссии RAIL) и тратятся на PRO-курсы.
+// Пополнение за деньги (карты/СБП) подключается в wallet.js — пакеты там же.
+// В демо-режиме баланс живёт в том же localStorage-состоянии ученика.
+
+export const NEX_REWARDS = { theory: 5, practice: 15, project: 30, quiz: 10, course: 100, achievement: 15, railMission: 5 };
+export const WELCOME_BONUS_NEX = 100;
+// Демо-промокоды: каждый активируется один раз на аккаунт.
+export const PROMO_CODES = { NEXSTART: 300, FIRST100: 100 };
+
+function normalizeWallet(w) {
+  const base = { balance: WELCOME_BONUS_NEX, flags: {}, owned: {}, ledger: [] };
+  if (!w || typeof w !== 'object' || Array.isArray(w)) return base;
+  return {
+    balance: Number.isFinite(Number(w.balance)) ? Math.max(0, Math.floor(Number(w.balance))) : WELCOME_BONUS_NEX,
+    flags: (w.flags && typeof w.flags === 'object' && !Array.isArray(w.flags)) ? w.flags : {},
+    owned: (w.owned && typeof w.owned === 'object' && !Array.isArray(w.owned)) ? w.owned : {},
+    ledger: Array.isArray(w.ledger) ? w.ledger : []
+  };
+}
+
+function ensureWallet(s) {
+  s.wallet = normalizeWallet(s.wallet);
+  return s.wallet;
+}
+
+/** Записать операцию в историю и изменить баланс (мутирует переданное состояние, не сохраняет). */
+function creditNex(s, amount, reason, kind = 'bonus', notify = true) {
+  const w = ensureWallet(s);
+  const delta = Math.trunc(Number(amount) || 0);
+  if (!delta) return 0;
+  w.balance = Math.max(0, (w.balance || 0) + delta);
+  w.ledger.unshift({ id: uid('nx'), at: Date.now(), delta, balance: w.balance, kind, reason: String(reason || kind) });
+  if (w.ledger.length > 300) w.ledger.length = 300;
+  if (notify) pushNotification(s, `${delta > 0 ? '+' : ''}${delta} NEX — ${reason}`, 'nex');
+  return delta;
+}
+
+function dispatchNex(s, gained = 0) {
+  try {
+    window.dispatchEvent(new CustomEvent('nexora:nex', { detail: { gained, balance: getNexBalance(s) } }));
+  } catch { /* вне браузера */ }
+}
+
+export function getNexBalance(state = null) {
+  const s = state || loadState();
+  return normalizeWallet(s.wallet).balance;
+}
+
+/** Начислить NEX один раз по флагу (идемпотентно, как addXP). */
+export function addNex(amount, flag, label = '', kind = 'bonus') {
+  const s = loadState();
+  const w = ensureWallet(s);
+  if (flag && w.flags[flag]) return { gained: 0, balance: w.balance, state: s };
+  if (flag) w.flags[flag] = Date.now();
+  const gained = creditNex(s, amount, label || kind, kind);
+  saveState(s);
+  if (gained) dispatchNex(s, gained);
+  return { gained, balance: w.balance, state: s };
+}
+
+export function listNexLedger(n = 40, state = null) {
+  const s = state || loadState();
+  return normalizeWallet(s.wallet).ledger.slice(0, Math.max(1, n));
+}
+
+export function ownsCourse(slug, state = null) {
+  const s = state || loadState();
+  return !!normalizeWallet(s.wallet).owned[slug];
+}
+
+export function ownedCourseSlugs(state = null) {
+  const s = state || loadState();
+  return Object.keys(normalizeWallet(s.wallet).owned);
+}
+
+/** Купить PRO-курс за NEX. Возвращает {ok, balance, reason}: 'owned' | 'not-enough' | 'bad-price'. */
+export function buyCourse(slug, price, courseName = '') {
+  const s = loadState();
+  const w = ensureWallet(s);
+  const cost = Math.floor(Number(price) || 0);
+  if (!(cost > 0)) return { ok: false, balance: w.balance, reason: 'bad-price' };
+  if (w.owned[slug]) return { ok: true, balance: w.balance, reason: 'owned' };
+  if (w.balance < cost) return { ok: false, balance: w.balance, reason: 'not-enough', need: cost - w.balance };
+  w.owned[slug] = { boughtAt: Date.now(), price: cost };
+  creditNex(s, -cost, `Покупка курса «${courseName || slug}»`, 'purchase', false);
+  pushNotification(s, `Курс «${courseName || slug}» куплен за ${cost} NEX`, 'nex');
+  if (!s.enrollments[slug]) s.enrollments[slug] = { startedAt: Date.now(), finishedAt: null, paidNex: cost };
+  saveState(s);
+  dispatchNex(s, -cost);
+  return { ok: true, balance: w.balance, reason: 'bought' };
+}
+
+/** Активировать промокод (один раз на аккаунт). */
+export function claimPromo(rawCode) {
+  const code = String(rawCode || '').trim().toUpperCase();
+  const amount = PROMO_CODES[code];
+  if (!amount) return { ok: false, reason: 'unknown', gained: 0 };
+  const r = addNex(amount, `promo:${code}`, `Промокод ${code}`, 'promo');
+  if (!r.gained) return { ok: false, reason: 'used', gained: 0, balance: r.balance };
+  return { ok: true, gained: r.gained, balance: r.balance };
+}
+
+// ─── Магазин косметики: рамки аватарки и фоны профиля за NEX ────────────────
+// Каталог — shop-data.js. Owned/equipped живут в состоянии ученика:
+// s.shop = { owned: {itemId: {boughtAt, price, slot}}, equipped: {frame, background} }.
+
+function normalizeShop(sh) {
+  const base = { owned: {}, equipped: { frame: null, background: null } };
+  if (!sh || typeof sh !== 'object' || Array.isArray(sh)) return base;
+  const owned = (sh.owned && typeof sh.owned === 'object' && !Array.isArray(sh.owned)) ? sh.owned : {};
+  const eq = (sh.equipped && typeof sh.equipped === 'object' && !Array.isArray(sh.equipped)) ? sh.equipped : {};
+  return {
+    owned,
+    equipped: {
+      frame: typeof eq.frame === 'string' && owned[eq.frame] ? eq.frame : null,
+      background: typeof eq.background === 'string' && owned[eq.background] ? eq.background : null
+    }
+  };
+}
+
+function ensureShop(s) {
+  s.shop = normalizeShop(s.shop);
+  return s.shop;
+}
+
+export function cosmeticState(state = null) {
+  const s = state || loadState();
+  return normalizeShop(s.shop);
+}
+
+export function getEquippedCosmetic(slot, state = null) {
+  return cosmeticState(state).equipped[slot] || null;
+}
+
+function dispatchShop(s) {
+  try {
+    window.dispatchEvent(new CustomEvent('nexora:shop', { detail: { balance: getNexBalance(s), shop: normalizeShop(s.shop) } }));
+  } catch { /* вне браузера */ }
+}
+
+/** Купить товар магазина за NEX (и сразу надеть). Повторная покупка только надевает. */
+export function buyCosmetic(itemId, price, name = '', slot = '') {
+  const s = loadState();
+  const sh = ensureShop(s);
+  const w = ensureWallet(s);
+  const cost = Math.floor(Number(price) || 0);
+  if (sh.owned[itemId]) {
+    if (slot) sh.equipped[slot] = itemId;
+    saveState(s);
+    dispatchShop(s);
+    return { ok: true, balance: w.balance, reason: 'owned' };
+  }
+  if (!(cost > 0)) return { ok: false, balance: w.balance, reason: 'bad-price' };
+  if (w.balance < cost) return { ok: false, balance: w.balance, reason: 'not-enough', need: cost - w.balance };
+  sh.owned[itemId] = { boughtAt: Date.now(), price: cost, slot: slot || '' };
+  creditNex(s, -cost, `Магазин: «${name || itemId}»`, 'shop', false);
+  pushNotification(s, `В магазине куплено: «${name || itemId}» (−${cost} NEX)`, 'nex');
+  if (slot) sh.equipped[slot] = itemId;
+  saveState(s);
+  dispatchNex(s, -cost);
+  dispatchShop(s);
+  return { ok: true, balance: w.balance, reason: 'bought' };
+}
+
+/** Надеть товар (id) или снять (null) в слоте frame/background. */
+export function equipCosmetic(slot, itemId = null) {
+  const s = loadState();
+  const sh = ensureShop(s);
+  if (itemId && !sh.owned[itemId]) return { ok: false, reason: 'not-owned' };
+  sh.equipped[slot] = itemId || null;
+  saveState(s);
+  dispatchShop(s);
+  return { ok: true };
+}
+
+export function shopFrameClass(state = null) {
+  const id = getEquippedCosmetic('frame', state);
+  return id ? `frame-${String(id).replace(/^frame-/, '')}` : '';
+}
+
+export function saveState(s) {
+  try {
+    let all = store.get(KEY, {});
+    if (!all || typeof all !== 'object' || Array.isArray(all)) all = {};
+    all[userKey()] = s;
+    store.set(KEY, all);
+    queueCloudPush(s);
+  } catch { /* хранилище недоступно — приложение продолжит с состоянием в памяти */ }
+}
+
+function todayKey(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function computeStreak(state) {
+  const days = new Set(Object.keys(state.activity || {}));
+  let streak = 0;
+  const cursor = new Date();
+  // серия жива, если сегодня ещё нет активности, но вчера была
+  if (!days.has(todayKey(cursor))) cursor.setDate(cursor.getDate() - 1);
+  while (days.has(todayKey(cursor))) {
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
+export function recordActivity(minutes = 1) {
+  const s = loadState();
+  const day = todayKey();
+  s.activity[day] = (s.activity[day] || 0) + 1;
+  s.activityMinutes = (s.activityMinutes && typeof s.activityMinutes === 'object') ? s.activityMinutes : {};
+  s.activityMinutes[day] = (s.activityMinutes[day] || 0) + minutes;
+  s.hours = Array.isArray(s.hours) ? s.hours : [];
+  const h = new Date().getHours();
+  if (!s.hours.includes(h)) s.hours.push(h);
+  s.stats.minutes += minutes;
+  autoAchievements(s);
+  saveState(s);
+  bumpQuest('minutes', minutes);
+  try {
+    const goal = s.settings?.weeklyGoal || 100;
+    if (weeklyMinutesOf(s) >= goal) addXP(25, `weekly:${weekKey()}`, 'Недельная цель достигнута');
+  } catch { /* награда за неделю не критична */ }
+  return computeStreak(s);
+}
+
+function pushNotification(state, text, kind = 'info') {
+  state.notifications.unshift({ id: uid('ntf'), text, kind, at: Date.now(), read: false });
+  state.notifications = state.notifications.slice(0, 50);
+}
+
+export function unlockAchievement(id, stateIn = null) {
+  const meta = ACHIEVEMENT_MAP[id];
+  if (!meta) return false;
+  const s = stateIn || loadState();
+  if (s.achievements.includes(id)) return false;
+  s.achievements.push(id);
+  pushNotification(s, `Достижение получено: «${meta.name}»`, 'achievement');
+  creditNex(s, NEX_REWARDS.achievement, `Достижение «${meta.name}»`, 'achievement');
+  if (!stateIn) saveState(s);
+  window.dispatchEvent(new CustomEvent('nexora:achievement', { detail: { id, achievement: meta } }));
+  return true;
+}
+
+function autoAchievements(s) {
+  const doneCount = Object.values(s.completed).filter(c => c.done).length;
+  if (s.stats.runs > 0) unlockAchievement('first-code', s);
+  if (Object.values(s.completed).some(c => c.practice)) unlockAchievement('first-program', s);
+  if (Object.keys(s.quizResults).length > 0) unlockAchievement('first-test', s);
+  if (Object.values(s.quizResults).some(q => q.pct >= 100)) unlockAchievement('perfect-test', s);
+  const streak = computeStreak(s);
+  if (streak >= 3) unlockAchievement('persistent', s);
+  if (streak >= 7) unlockAchievement('streak-7', s);
+  if (streak >= 30) unlockAchievement('streak-30', s);
+  if (doneCount >= 10) unlockAchievement('lessons-10', s);
+  if (doneCount >= 50) unlockAchievement('lessons-50', s);
+  if (doneCount >= 100) unlockAchievement('lessons-100', s);
+  if ((s.projects || []).length > 0) unlockAchievement('first-project', s);
+  const hours = Array.isArray(s.hours) ? s.hours : [];
+  if (hours.some(h => h >= 23 || h < 5)) unlockAchievement('night-owl', s);
+  if (hours.some(h => h <= 7)) unlockAchievement('early-bird', s);
+}
+
+export function isDoubleXpActive(date = new Date()) {
+  const day = date.getDay();
+  const hour = date.getHours();
+  return (day === 5 && hour >= 18) || day === 6 || day === 0;
+}
+
+/** Начислить XP один раз по флагу (идемпотентно). В выходные окно ×2 действует только на первые начисления по флагу. */
+export function addXP(amount, flag, label = '') {
+  const s = loadState();
+  if (flag && s.awarded[flag]) return { gained: 0, state: s };
+  if (flag) s.awarded[flag] = Date.now();
+  const doubled = !!flag && isDoubleXpActive();
+  const gained = Math.max(0, Math.round(amount || 0)) * (doubled ? 2 : 1);
+  s.xp += gained;
+  if (gained > 0 && label) pushNotification(s, `+${gained} XP — ${label}${doubled ? ' (×2 выходные)' : ''}`, 'xp');
+  if (flag && (String(flag).startsWith('rail-mission-') || String(flag).startsWith('rail-quiz-'))) {
+    creditNex(s, NEX_REWARDS.railMission, 'Миссия NEXORA RAIL пройдена', 'rail');
+  }
+  autoAchievements(s);
+  saveState(s);
+  const info = levelInfo(s.xp);
+  window.dispatchEvent(new CustomEvent('nexora:xp', { detail: { gained, xp: s.xp, level: info.level } }));
+  return { gained, state: s };
+}
+
+export function statRun(ok = true) {
+  const s = loadState();
+  s.stats.runs++;
+  if (!ok) s.stats.errors++;
+  saveState(s);
+  autoAchievements(s);
+  saveState(s);
+  bumpQuest('runs');
+}
+
+export function completeLessonPart(lessonId, part, opts = {}) {
+  const s = loadState();
+  const cur = s.completed[lessonId] || {};
+  const firstTimePart = !cur[part];
+  cur[part] = true;
+  cur.at = Date.now();
+  if (cur.theory && cur.practice && cur.quiz) cur.done = true;
+  s.completed[lessonId] = cur;
+  recordActivity(3);
+  const fresh = loadState();
+  fresh.completed[lessonId] = cur;
+  let nexGained = 0;
+  if (firstTimePart) {
+    const reward = part === 'practice' && opts?.project ? NEX_REWARDS.project : (NEX_REWARDS[part] || 0);
+    if (reward > 0) {
+      const partLabel = part === 'theory' ? 'теория урока' : part === 'practice' ? 'практика урока' : 'мини-тест урока';
+      nexGained = creditNex(fresh, reward, `${partLabel} ${lessonId}`, 'lesson');
+    }
+  }
+  autoAchievements(fresh);
+  saveState(fresh);
+  if (nexGained) dispatchNex(fresh, nexGained);
+  window.dispatchEvent(new CustomEvent('nexora:progress', { detail: { lessonId, part } }));
+  bumpQuest(part);
+  return fresh;
+}
+
+// ─── Задания дня, цель недели, повторение, облако ──────────────────────────
+// Всё опционально и не должно ронять обучение: каждая операция в try/catch.
+
+const QUEST_POOL = [
+  { id: 'practice1', label: 'Выполни практическое задание урока', kind: 'practice', target: 1, reward: 20 },
+  { id: 'quiz1', label: 'Пройди мини-тест урока', kind: 'quiz', target: 1, reward: 15 },
+  { id: 'theory1', label: 'Прочитай теорию урока', kind: 'theory', target: 1, reward: 10 },
+  { id: 'runs3', label: 'Запусти код 3 раза', kind: 'runs', target: 3, reward: 15 },
+  { id: 'minutes10', label: 'Учись 10 минут сегодня', kind: 'minutes', target: 10, reward: 20 },
+  { id: 'open1', label: 'Открой любой урок', kind: 'open', target: 1, reward: 10 }
+];
+
+function hashStr(str) {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+function ensureDailyOn(s) {
+  const today = todayKey();
+  if (s.daily && s.daily.date === today && Array.isArray(s.daily.items) && s.daily.items.length) return s.daily;
+  const start = hashStr(today) % QUEST_POOL.length;
+  const picks = [0, 2, 4].map(off => QUEST_POOL[(start + off) % QUEST_POOL.length]);
+  s.daily = { date: today, items: picks.map(q => ({ ...q, progress: 0, done: false })) };
+  return s.daily;
+}
+
+/** Задания на сегодня (создаются один раз в дату, детерминированно). */
+export function dailyQuests() {
+  const s = loadState();
+  ensureDailyOn(s);
+  saveState(s);
+  return s.daily;
+}
+
+/** Продвинуть задание дня по виду действия (practice/quiz/theory/runs/minutes/open). */
+export function bumpQuest(kind, n = 1) {
+  try {
+    const s = loadState();
+    const daily = ensureDailyOn(s);
+    const item = daily.items.find(i => i.kind === kind);
+    if (!item || item.done) { saveState(s); return; }
+    item.progress = Math.min(item.target, item.progress + n);
+    let rewardGained = 0;
+    if (item.progress >= item.target) {
+      item.done = true;
+      const flag = `daily:${daily.date}:${item.id}`;
+      if (!s.awarded[flag]) {
+        s.awarded[flag] = Date.now();
+        s.xp += item.reward;
+        rewardGained = item.reward;
+        creditNex(s, Math.max(1, Math.round(item.reward / 2)), `Задание дня «${item.label}»`, 'quest');
+      }
+      pushNotification(s, `Задание дня выполнено: «${item.label}» (+${item.reward} XP)`, 'xp');
+    }
+    saveState(s);
+    if (rewardGained > 0) {
+      window.dispatchEvent(new CustomEvent('nexora:xp', { detail: { gained: rewardGained, xp: s.xp } }));
+    }
+    window.dispatchEvent(new CustomEvent('nexora:daily', { detail: { kind, done: item.done } }));
+  } catch { /* задания дня не критичны */ }
+}
+
+function weekKey(d = new Date()) {
+  const x = new Date(d);
+  const shift = (x.getDay() + 6) % 7; // понедельник — начало недели
+  x.setDate(x.getDate() - shift);
+  return todayKey(x);
+}
+
+function weeklyMinutesOf(s) {
+  const map = (s.activityMinutes && typeof s.activityMinutes === 'object') ? s.activityMinutes : {};
+  let sum = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    sum += Number(map[todayKey(d)] || 0);
+  }
+  return sum;
+}
+
+/** Сколько минут ученик занимался за последние 7 дней (для цели недели). */
+export function weeklyMinutes(state) {
+  return weeklyMinutesOf(state || loadState());
+}
+
+/** Расписание повторения карточки: интервалы 1/2/4/7 дней по уровню знания. */
+export function scheduleReview(lessonId, idx, remembered) {
+  const s = loadState();
+  s.reviews = (s.reviews && typeof s.reviews === 'object') ? s.reviews : {};
+  const key = `${lessonId}:${idx}`;
+  const cur = (s.reviews[key] && typeof s.reviews[key] === 'object') ? s.reviews[key] : { level: 0 };
+  cur.level = remembered ? Math.min(3, (cur.level || 0) + 1) : 0;
+  cur.last = Date.now();
+  const d = new Date();
+  d.setDate(d.getDate() + [1, 2, 4, 7][cur.level]);
+  cur.due = todayKey(d);
+  s.reviews[key] = cur;
+  saveState(s);
+  return cur;
+}
+
+let cloudModP = null;
+function queueCloudPush(s) {
+  try {
+    cloudModP ??= import('./supabase-sync.js');
+    cloudModP.then(m => m.pushSoon(s)).catch(() => {});
+  } catch { /* облако опционально */ }
+}
+
+export function saveQuizResult(lessonId, result) {
+  const s = loadState();
+  s.quizResults[lessonId] = { ...result, at: Date.now() };
+  autoAchievements(s);
+  saveState(s);
+}
+
+export function enrollCourse(slug) {
+  const s = loadState();
+  if (!s.enrollments[slug]) {
+    s.enrollments[slug] = { startedAt: Date.now(), finishedAt: null };
+    pushNotification(s, 'Вы записались на курс', 'info');
+    saveState(s);
+  }
+  return s.enrollments[slug];
+}
+
+export function finishCourseIfDone(slug, totalLessons) {
+  const s = loadState();
+  const done = Object.keys(s.completed).filter(id => s.completed[id].done).length;
+  // done считаем по всем курсам в вызывающем коде через completedLessonsOfCourse; здесь — флаг вручную
+  void done; void totalLessons;
+  if (s.enrollments[slug] && !s.enrollments[slug].finishedAt) {
+    s.enrollments[slug].finishedAt = Date.now();
+    pushNotification(s, 'Курс завершён! Сертификат доступен в кабинете.', 'achievement');
+    creditNex(s, NEX_REWARDS.course, `Курс завершён: ${slug}`, 'course');
+    unlockAchievement('first-course', s);
+    if (slug === 'python') unlockAchievement('master-python', s);
+    if (slug === 'html') unlockAchievement('master-html', s);
+    if (slug === 'css') unlockAchievement('master-css', s);
+    if (slug === 'javascript') unlockAchievement('master-js', s);
+    saveState(s);
+    return true;
+  }
+  return false;
+}
+
+export function setDraft(lessonId, code) {
+  const s = loadState();
+  s.drafts[lessonId] = code;
+  saveState(s);
+}
+export function getDraft(lessonId) {
+  return loadState().drafts[lessonId] || null;
+}
+export function setNote(lessonId, text) {
+  const s = loadState();
+  s.notes[lessonId] = text;
+  saveState(s);
+}
+export function getNote(lessonId) {
+  return loadState().notes[lessonId] || '';
+}
+export function getSettings() {
+  return loadState().settings;
+}
+export function updateSettings(patch) {
+  const s = loadState();
+  s.settings = { ...s.settings, ...patch };
+  saveState(s);
+  try { window.dispatchEvent(new CustomEvent('nexora:settings', { detail: { settings: s.settings } })); } catch { /* вне браузера */ }
+  return s.settings;
+}
+
+/** Режим интерфейса: 'auto' (по размеру экрана), 'mobile' (телефон) или 'desktop' (компьютер). */
+export function applyUiMode(state = null) {
+  const mode = (state || loadState()).settings?.uiMode || 'auto';
+  try {
+    document.body.classList.toggle('ui-mobile', mode === 'mobile');
+    document.body.classList.toggle('ui-desktop', mode === 'desktop');
+  } catch { /* нет DOM */ }
+  return mode;
+}
+export function listNotifications() {
+  return loadState().notifications;
+}
+export function unreadCount() {
+  return loadState().notifications.filter(n => !n.read).length;
+}
+export function markNotificationsRead() {
+  const s = loadState();
+  s.notifications.forEach(n => { n.read = true; });
+  saveState(s);
+}
+export function toggleBookmark(lessonId) {
+  const s = loadState();
+  const i = s.bookmarks.indexOf(lessonId);
+  if (i >= 0) s.bookmarks.splice(i, 1); else s.bookmarks.push(lessonId);
+  saveState(s);
+  return s.bookmarks.includes(lessonId);
+}
+
+let headerListenersBound = false;
+export function bindStoreHeaderListeners() {
+  if (headerListenersBound) return;
+  headerListenersBound = true;
+  try {
+    if (!window.__nexoraStoreBound) {
+      window.__nexoraStoreBound = true;
+      window.addEventListener('nexora:settings', () => applyUiMode());
+    }
+  } catch { /* вне браузера */ }
+}
+// Слушатель настроек — сразу при загрузке модуля (работает и на страницах без шапки).
+bindStoreHeaderListeners();
+
+export function mountAcademyHeader() {
+  bindStoreHeaderListeners();
+  applyUiMode();
+  const hosts = document.querySelectorAll('[data-auth-area]');
+  if (!hosts.length) return;
+  const user = currentUser();
+  hosts.forEach(host => {
+    if (!user) return; // гостю остаются кнопки core.js «Войти / Регистрация»
+    const s = loadState();
+    const info = levelInfo(s.xp);
+    const streak = computeStreak(s);
+    const unread = s.notifications.filter(n => !n.read).length;
+    const initial = (user.name || 'У').trim().charAt(0).toUpperCase();
+    const avatar = user.avatar
+      ? `<img class="ah-avatar-img" src="${esc(user.avatar)}" alt="">`
+      : `<span class="ah-avatar-init">${esc(initial)}</span>`;
+    host.innerHTML = `
+      <span class="ah-chip" title="Серия дней обучения">${icon('flame', 15)} ${streak}</span>
+      <button type="button" class="ah-chip ah-chip-nex" id="ahNexBtn" title="Кошелёк NEX — монеты платформы. Нажми, чтобы открыть">${icon('coin', 15)} ${getNexBalance(s).toLocaleString('ru-RU')} NEX</button>
+      <span class="ah-chip ah-chip-xp" title="Опыт (XP)">${icon('zap', 15)} ${s.xp.toLocaleString('ru-RU')} XP</span>
+      <span class="ah-chip ah-chip-lvl" title="Уровень: ${esc(info.name)}">Lv ${info.level}</span>
+      <span class="ah-menu-wrap">
+        <button type="button" class="ah-icon-btn" id="ah-bell" aria-label="Уведомления">${icon('bell', 18)}${unread ? `<span class="ah-badge">${unread}</span>` : ''}</button>
+        <span class="ah-dropdown" id="ah-bell-drop" hidden>
+          <span class="ah-drop-title">Уведомления</span>
+          ${s.notifications.slice(0, 8).map(n => `<span class="ah-notif ${n.read ? '' : 'unread'}">${esc(n.text)}<small>${new Date(n.at).toLocaleDateString('ru-RU')}</small></span>`).join('') || '<span class="ah-notif">Пока пусто — достижения появятся здесь.</span>'}
+        </span>
+      </span>
+      <span class="ah-menu-wrap">
+        <button type="button" class="ah-avatar-btn avatar-frame ${getEquippedCosmetic('frame', s) ? 'frame-equipped' : ''} ${shopFrameClass(s)}" id="ah-avatar" aria-label="Меню профиля">${avatar}</button>
+        <span class="ah-dropdown" id="ah-user-drop" hidden>
+          <span class="ah-drop-head"><strong>${esc(user.name)}</strong><small>${esc(user.email)}</small></span>
+          <a href="dashboard.html">Мой кабинет</a>
+          <a href="courses.html">Мои курсы</a>
+          <a href="dashboard.html#wallet">Кошелёк NEX</a>
+          <a href="dashboard.html#shop">Магазин</a>
+          <button type="button" data-logout>Выйти</button>
+        </span>
+      </span>`;
+  });
+  // дропдауны (один раз на документ)
+  if (mountAcademyHeader._bound) return;
+  mountAcademyHeader._bound = true;
+  const closeAll = (except) => document.querySelectorAll('.ah-dropdown').forEach(d => { if (d !== except) d.hidden = true; });
+  document.addEventListener('click', e => {
+    const bell = e.target.closest('#ah-bell');
+    const av = e.target.closest('#ah-avatar');
+    if (bell) {
+      const drop = document.getElementById('ah-bell-drop');
+      const willOpen = drop?.hidden;
+      closeAll(drop);
+      if (drop) drop.hidden = !willOpen;
+      if (willOpen) {
+        setTimeout(() => { markNotificationsRead(); mountAcademyHeader(); }, 600);
+      }
+      return;
+    }
+    if (av) {
+      const drop = document.getElementById('ah-user-drop');
+      const willOpen = drop?.hidden;
+      closeAll(drop);
+      if (drop) drop.hidden = !willOpen;
+      return;
+    }
+    if (!e.target.closest('.ah-menu-wrap')) closeAll(null);
+    if (e.target.closest('#ahNexBtn')) {
+      import('./wallet.js').then(m => m.openWallet()).catch(() => {});
+    }
+  });
+  window.addEventListener('nexora:xp', () => mountAcademyHeader());
+  window.addEventListener('nexora:nex', () => mountAcademyHeader());
+  window.addEventListener('nexora:shop', () => mountAcademyHeader());
+  window.addEventListener('nexora:achievement', () => mountAcademyHeader());
+  window.addEventListener('nexora:auth', () => mountAcademyHeader());
+}
