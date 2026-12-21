@@ -270,7 +270,9 @@ function buildSimFrame(parent, ctx, { mission = null, free = false } = {}) {
           ${[0.5, 1, 2, 4].map(s => `<button type="button" data-speed="${s}" class="${s === 1 ? 'on' : ''}">${s}×</button>`).join('')}
         </div>
       </div>
-    </div>`;
+      <button type="button" class="hud-hide-btn" data-hud-hide title="Свернуть панель показателей">${icon('chevronDown', 14)}</button>
+    </div>
+    <button type="button" class="rail-hud-show" data-hud-show title="Показать панель показателей">${icon('chevronUp', 13)} Панель</button>`;
   parent.appendChild(frame);
 
   const canvas = frame.querySelector('canvas');
@@ -281,7 +283,7 @@ function buildSimFrame(parent, ctx, { mission = null, free = false } = {}) {
     onSnapshot: (snap) => {
       const set = (key, val, cls) => {
         const el = frame.querySelector(`[data-hud="${key}"]`);
-        if (el) { el.textContent = val; if (cls !== undefined) el.classList.toggle('warn', !!cls); }
+        if (el) { el.textContent = val; if (key === 'next') el.title = val; if (cls !== undefined) el.classList.toggle('warn', !!cls); }
       };
       set('speed', `${snap.speed} км/ч`, snap.speed > 100);
       set('distance', `${snap.distance.toLocaleString('ru-RU')} м`);
@@ -308,6 +310,8 @@ function buildSimFrame(parent, ctx, { mission = null, free = false } = {}) {
     frame.querySelectorAll('[data-speed]').forEach(b => b.classList.toggle('on', Number(b.dataset.speed) === s));
     return s;
   };
+  frame.querySelector('[data-hud-hide]')?.addEventListener('click', () => frame.classList.add('hud-off'));
+  frame.querySelector('[data-hud-show]')?.addEventListener('click', () => frame.classList.remove('hud-off'));
   frame.querySelector('[data-hud="speedbar"]').addEventListener('click', (e) => {
     const b = e.target.closest('[data-speed]');
     if (!b) return;
