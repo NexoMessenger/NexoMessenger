@@ -5,6 +5,7 @@ import { PYTHON_LESSONS } from './python.js';
 import { HTML_LESSONS } from './html.js';
 import { CSS_LESSONS } from './css.js';
 import { JS_LESSONS } from './javascript.js';
+import { SQL_LESSONS } from './sql.js';
 import { store } from '../core.js';
 
 const ADMIN_KEY = 'nexora_admin_lessons_v1';
@@ -20,12 +21,12 @@ export function saveAdminLessons(list) {
   store.set(ADMIN_KEY, list);
 }
 
-function buildRegistry() {
+function buildRegistry(serverAdmin = []) {
   const map = new Map();
-  for (const l of [...PYTHON_LESSONS, ...HTML_LESSONS, ...CSS_LESSONS, ...JS_LESSONS]) {
+  for (const l of [...PYTHON_LESSONS, ...HTML_LESSONS, ...CSS_LESSONS, ...JS_LESSONS, ...SQL_LESSONS]) {
     map.set(l.id, l);
   }
-  for (const l of adminLessons()) {
+  for (const l of [...adminLessons(), ...(Array.isArray(serverAdmin) ? serverAdmin : [])]) {
     if (l && l.id) map.set(l.id, l);
   }
   return map;
@@ -33,6 +34,23 @@ function buildRegistry() {
 
 let REGISTRY = buildRegistry();
 export function refreshRegistry() { REGISTRY = buildRegistry(); return REGISTRY; }
+
+// Демо-сервер может хранить админ-уроки централизованно (кабинет шлёт POST
+// /api/admin-lessons). Подмешиваем серверный список один раз при загрузке
+// и уведомляем страницы событием nexora:content — они перерендерятся.
+try {
+  if (typeof fetch === 'function' && typeof location !== 'undefined' && String(location.protocol).startsWith('http')) {
+    fetch('/api/admin-lessons')
+      .then(r => (r.ok ? r.json() : null))
+      .then(list => {
+        if (Array.isArray(list) && list.length) {
+          REGISTRY = buildRegistry(list);
+          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('nexora:content'));
+        }
+      })
+      .catch(() => {});
+  }
+} catch { /* без сети работает локальный список */ }
 
 export function getLesson(id) {
   const l = REGISTRY.get(id);

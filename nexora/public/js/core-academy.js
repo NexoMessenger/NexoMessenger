@@ -16,5 +16,6 @@ export {
   setDraft, getDraft, setNote, getNote,
   getSettings, updateSettings,
   listNotifications, unreadCount, markNotificationsRead,
-  toggleBookmark, mountAcademyHeader
+  toggleBookmark, mountAcademyHeader,
+  bumpQuest, dailyQuests, weeklyMinutes, scheduleReview
 } from './academy-store.js';

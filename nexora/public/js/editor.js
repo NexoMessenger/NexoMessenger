@@ -12,9 +12,10 @@ const LANG_SPEC = {
   html: '@codemirror/lang-html',
   css: '@codemirror/lang-css',
   javascript: '@codemirror/lang-javascript',
-  js: '@codemirror/lang-javascript'
+  js: '@codemirror/lang-javascript',
+  sql: '@codemirror/lang-sql'
 };
-const LANG_FN = { python: 'python', py: 'python', html: 'html', css: 'css', javascript: 'javascript', js: 'javascript' };
+const LANG_FN = { python: 'python', py: 'python', html: 'html', css: 'css', javascript: 'javascript', js: 'javascript', sql: 'sql' };
 
 export const EDITOR_THEME_COLORS = {
   bg: '#090E0B', text: '#E7F8EE', string: '#A4F5A7', keyword: '#55DCFF',

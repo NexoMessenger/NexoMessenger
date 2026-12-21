@@ -9,6 +9,8 @@ export const DEFAULT_CONFIG = {
   brand: 'NEXORA ACADEMY',
   demoMode: true,
   apiBase: '', // production API (необязательно; прогресс хранится локально в демо)
+  supabaseUrl: '', // ← URL Supabase-проекта для облачной синхронизации прогресса (или ключи в кабинете → Настройки)
+  supabaseAnonKey: '', // ← anon/public ключ Supabase
   pyodideBase: 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/',
   guideName: 'NEX',
   // Совместимость со старыми страницами (юридические разделы и т.п.)

@@ -28,6 +28,10 @@ const jsFiles = [
   'public/js/content/courses.js', 'public/js/content/index.js',
   'public/js/content/python.js', 'public/js/content/html.js',
   'public/js/content/css.js', 'public/js/content/javascript.js',
+  'public/js/content/python-part2.js', 'public/js/content/sql.js',
+  'public/js/content/challenges.js', 'public/js/sqlrunner.js',
+  'public/js/supabase-sync.js', 'public/js/daily-challenge.js',
+  'public/js/project-page.js',
   'public/js/workers/python-worker.js', 'public/js/bot-engine.js',
   'server.mjs'
 ];
@@ -48,7 +52,8 @@ const py = await import(new URL('../public/js/content/python.js', import.meta.ur
 const html = await import(new URL('../public/js/content/html.js', import.meta.url));
 const css = await import(new URL('../public/js/content/css.js', import.meta.url));
 const js = await import(new URL('../public/js/content/javascript.js', import.meta.url));
-const all = [...py.PYTHON_LESSONS, ...html.HTML_LESSONS, ...css.CSS_LESSONS, ...js.JS_LESSONS];
+const sqlC = await import(new URL('../public/js/content/sql.js', import.meta.url));
+const all = [...py.PYTHON_LESSONS, ...html.HTML_LESSONS, ...css.CSS_LESSONS, ...js.JS_LESSONS, ...sqlC.SQL_LESSONS];
 check('контент: уроков всего ≥ 20', all.length >= 20, String(all.length));
 
 const ids = new Set(all.map(l => l.id));
@@ -68,6 +73,7 @@ function lessonShape(l) {
   if ((l.lang === 'python' || l.course === 'python') && !l.task?.tests?.length) errs.push('у python-урока нет тестов');
   if (l.course === 'python' && !l.task?.tests?.every(t => typeof t.expectedOutput === 'string')) errs.push('нет expectedOutput');
   if (['html', 'css', 'javascript'].includes(l.course) && !l.task?.checks?.length) errs.push('у веб-урока нет checks');
+  if (l.course === 'sql' && (!l.task?.seed || !l.task?.tests?.every(t => Array.isArray(t.expectedRows)))) errs.push('у sql-урока нет seed/expectedRows');
   if (l.nextLesson && !ids.has(l.nextLesson)) errs.push(`nextLesson не существует: ${l.nextLesson}`);
   return errs;
 }
@@ -78,7 +84,7 @@ for (const l of all) {
 }
 check('контент: структура всех уроков', shapeOk);
 
-const chains = { python: py.PYTHON_LESSONS, html: html.HTML_LESSONS, css: css.CSS_LESSONS, javascript: js.JS_LESSONS };
+const chains = { python: py.PYTHON_LESSONS, html: html.HTML_LESSONS, css: css.CSS_LESSONS, javascript: js.JS_LESSONS, sql: sqlC.SQL_LESSONS };
 for (const [slug, list] of Object.entries(chains)) {
   const sorted = [...list].sort((a, b) => a.order - b.order);
   let chainOk = true;

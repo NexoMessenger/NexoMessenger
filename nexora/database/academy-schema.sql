@@ -314,3 +314,24 @@ select
 from public.profiles p
 left join public.xp_transactions x on x.user_id = p.id
 group by p.id, p.display_name;
+
+-- ─── Демо-синхронизация прогресса одним JSON-блобом ────────────────────────
+-- Клиент (public/js/supabase-sync.js) сохраняет всё состояние ученика сюда,
+-- когда в config.js заданы supabaseUrl/supabaseAnonKey. Для рабочей версии
+-- с настоящего Auth замените user_email на auth.uid() и политики ниже.
+create table if not exists public.academy_progress (
+  user_email text primary key,
+  state jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.academy_progress enable row level security;
+
+-- Демо-политики: anon-ключ может читать/писать строки (доступ по email ученика
+-- контролирует клиент). Для production ужесточите под Supabase Auth.
+create policy "academy_progress demo select" on public.academy_progress
+  for select to anon, authenticated using (true);
+create policy "academy_progress demo insert" on public.academy_progress
+  for insert to anon, authenticated with check (true);
+create policy "academy_progress demo update" on public.academy_progress
+  for update to anon, authenticated using (true) with check (true);

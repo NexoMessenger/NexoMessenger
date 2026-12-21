@@ -5,12 +5,13 @@
 // раздаёт Cloudflare Pages, а API — Worker из workers/api.js.
 
 import { createServer } from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, writeFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('./public/', import.meta.url));
 const port = Number(process.env.PORT || 8080);
+const adminLessonsPath = fileURLToPath(new URL('./data/admin-lessons.json', import.meta.url));
 
 const MIME = {
   '.html': 'text/html;charset=utf-8',
@@ -26,7 +27,8 @@ const MIME = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
-  '.ttf': 'font/ttf'
+  '.ttf': 'font/ttf',
+  '.wasm': 'application/wasm'
 };
 
 const server = createServer(async (req, res) => {
@@ -35,12 +37,41 @@ const server = createServer(async (req, res) => {
     let path = decodeURIComponent(url.pathname);
     if (path === '/') path = '/index.html';
 
+    // ─── Демо-API: централизованное хранение админ-уроков (data/admin-lessons.json) ──
+    if (path === '/api/admin-lessons') {
+      if (req.method === 'GET') {
+        const raw = await readFile(adminLessonsPath, 'utf8').catch(() => '[]');
+        res.writeHead(200, { 'content-type': 'application/json;charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(raw);
+      }
+      if (req.method === 'POST') {
+        let body = '';
+        for await (const chunk of req) {
+          body += chunk;
+          if (body.length > 2_000_000) break;
+        }
+        let list = null;
+        try { list = JSON.parse(body); } catch { /* битый JSON */ }
+        if (!Array.isArray(list)) {
+          res.writeHead(400, { 'content-type': 'application/json;charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: 'нужен JSON-массив уроков' }));
+        }
+        await mkdir(new URL('./data/', import.meta.url), { recursive: true }).catch(() => {});
+        await writeFile(adminLessonsPath, JSON.stringify(list, null, 2), 'utf8');
+        res.writeHead(200, { 'content-type': 'application/json;charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(JSON.stringify({ ok: true, count: list.length }));
+      }
+      res.writeHead(405, { 'content-type': 'text/plain;charset=utf-8' });
+      return res.end('Method Not Allowed');
+    }
+
 
     // ─── NEXORA ACADEMY · красивые маршруты ────────────────────────────────
     if (path === '/courses' || path === '/courses/') path = '/courses.html';
     else if (path.startsWith('/course/')) path = '/course.html';
     else if (path.startsWith('/learn/')) path = '/lesson.html';
     else if (path === '/playground' || path === '/playground/') path = '/playground.html';
+    else if (path.startsWith('/project/')) path = '/project.html';
     const filePath = normalize(join(root, path));
     if (!filePath.startsWith(root)) {
       res.writeHead(403, { 'content-type': 'text/plain;charset=utf-8' });

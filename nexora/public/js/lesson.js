@@ -5,7 +5,7 @@
 
 import {
   $, $$, esc, icon, toast, confirmDialog, copyText,
-  loadState, addXP, completeLessonPart, saveQuizResult,
+  loadState, addXP, completeLessonPart, saveQuizResult, bumpQuest,
   setDraft, getDraft, getNote, setNote, getSettings, updateSettings,
   statRun, enrollCourse, finishCourseIfDone, unlockAchievement, toggleBookmark,
   levelInfo, computeStreak, recordActivity, currentUser
@@ -16,6 +16,7 @@ import {
 } from './content/index.js';
 import { getCourse, LEVEL_LABELS } from './content/courses.js';
 import { createEditor } from './editor.js';
+import { runSql, sqlRowsEqual, formatSqlRows } from './sqlrunner.js';
 import { PyRunner, PYTHON_ERROR_EXPLAIN, errorTypeName, errorLineNumber } from './pyrunner.js';
 import { buildWebSrcdoc, runWebChecks, setWebPreview, mountWebPreviewConsole } from './web-preview.js';
 import { NexGuide } from './guide.js';
@@ -31,11 +32,12 @@ const lesson = getLesson(lessonId);
 const course = getCourse(courseSlug);
 
 const isPython = lesson?.lang === 'python' || (!lesson?.lang && lesson?.course === 'python');
-const isWeb = !!lesson && !isPython;
+const isSql = lesson?.lang === 'sql' || lesson?.course === 'sql';
+const isWeb = !!lesson && !isPython && !isSql;
 const fileLang = (name) =>
-  name.endsWith('.py') ? 'python' : name.endsWith('.html') ? 'html' : name.endsWith('.css') ? 'css' : 'javascript';
+  name.endsWith('.py') ? 'python' : name.endsWith('.html') ? 'html' : name.endsWith('.css') ? 'css' : name.endsWith('.sql') ? 'sql' : 'javascript';
 const fileLabel = (name) =>
-  name.endsWith('.py') ? 'python' : name.endsWith('.html') ? 'html5' : name.endsWith('.css') ? 'css3' : 'javascript';
+  name.endsWith('.py') ? 'python' : name.endsWith('.html') ? 'html5' : name.endsWith('.css') ? 'css3' : name.endsWith('.sql') ? 'sqlite' : 'javascript';
 
 let state = loadState();
 let editors = new Map();       // filename -> editor
@@ -507,11 +509,12 @@ function showNextHint() {
 // ─── Практика: редакторы ────────────────────────────────────────────────────
 function lessonFiles() {
   if (isPython) return [lesson.fileName || 'main.py'];
+  if (isSql) return ['query.sql'];
   return lesson.files || ['index.html'];
 }
 
 function starterFor(file) {
-  if (isPython) return lesson.starterCode || '';
+  if (isPython || isSql) return lesson.starterCode || '';
   return lesson.starterFiles?.[file] || '';
 }
 
@@ -520,7 +523,7 @@ function loadDraftValues() {
   const vals = {};
   for (const f of lessonFiles()) vals[f] = starterFor(f);
   if (!raw) return vals;
-  if (isPython) { vals[lessonFiles()[0]] = raw; return vals; }
+  if (isPython || isSql) { vals[lessonFiles()[0]] = raw; return vals; }
   try {
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object') {
@@ -531,7 +534,7 @@ function loadDraftValues() {
 }
 
 function saveDraftNow() {
-  if (isPython) {
+  if (isPython || isSql) {
     const ed = editors.get(lessonFiles()[0]);
     if (ed) setDraft(lesson.id, ed.getValue());
   } else {
@@ -647,6 +650,7 @@ function buildSymbolBar() {
     ['{', '{}'], ['}', '}'], [':', ':'], [';', ';'], ['"', '"'],
     ["'", "'"], ['=', '='], ['+', '+'], ['-', '-'], ['_', '_'], ['/', '/']
   ];
+  if (isSql) symbols.push(['*', '*']);
   bar.innerHTML = symbols.map(([label]) => `<button type="button" data-sym="${esc(label)}">${esc(label)}</button>`).join('');
   bar.querySelectorAll('[data-sym]').forEach(btn => btn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -682,9 +686,66 @@ let webConsoleHost = null;
 let webErrorsHost = null;
 let webErrBadge = null;
 
+function renderSqlTable(res) {
+  const host = $('#sqlResult');
+  if (!host) return;
+  if (!res || !res.rows?.length) {
+    host.innerHTML = '';
+    const d = document.createElement('div');
+    d.className = 'sql-empty';
+    d.textContent = !res
+      ? 'Напиши запрос и нажми «Запустить» — здесь появится таблица результата.'
+      : 'Запрос выполнен, но строк не вернул (пустой результат).';
+    host.appendChild(d);
+    return;
+  }
+  const table = document.createElement('table');
+  table.className = 'sql-table';
+  const thead = document.createElement('thead');
+  const htr = document.createElement('tr');
+  for (const col of res.columns) {
+    const th = document.createElement('th');
+    th.textContent = col;
+    htr.appendChild(th);
+  }
+  thead.appendChild(htr);
+  table.appendChild(thead);
+  const tbody = document.createElement('tbody');
+  for (const row of res.rows) {
+    const tr = document.createElement('tr');
+    for (const cell of row) {
+      const td = document.createElement('td');
+      td.textContent = (cell === null || cell === undefined) ? 'NULL' : String(cell);
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  host.innerHTML = '';
+  host.appendChild(table);
+}
+
 function buildResultPane() {
   const host = $('#resultPane');
-  if (isPython) {
+  if (isSql) {
+    const tables = [...new Set([...(lesson.task?.seed || '').matchAll(/CREATE TABLE (?:IF NOT EXISTS )?[\"'`]?([\w]+)/gi)].map(m => m[1]))];
+    host.innerHTML = `
+      <div class="result-pane-head" data-guide="terminal">
+        <span class="pane-label">Результат</span>
+        <span class="term-status"><span class="dot" id="termDot"></span><span id="termStatus">Готов к запуску</span></span>
+        <span class="pane-head-actions">
+          <button type="button" class="icon-mini-btn" id="sqlClearBtn" title="Очистить результат">${icon('trash', 15)}</button>
+        </span>
+      </div>
+      <div class="sql-result" id="sqlResult">
+        <div class="sql-empty">Напиши запрос и нажми «Запустить» — здесь появится таблица результата.</div>
+      </div>
+      <div class="stdin-panel">
+        <label>База данных урока</label>
+        <div style="color:var(--muted);font-size:13px;line-height:1.55">Таблицы: <strong style="color:var(--text)">${esc(tables.join(', ') || 'students')}</strong> уже загружены. Каждый запуск начинается с чистой копии базы — запрос не испортит данные.</div>
+      </div>`;
+    $('#sqlClearBtn').addEventListener('click', () => renderSqlTable(null));
+  } else if (isPython) {
     host.innerHTML = `
       <div class="result-pane-head" data-guide="terminal">
         <span class="pane-label">Результат</span>
@@ -889,6 +950,7 @@ function showPythonErrorCard(res) {
 // ─── Запуск кода ────────────────────────────────────────────────────────────
 async function runCode() {
   if (isPython) return runPython();
+  if (isSql) return runSqlLesson();
   // Веб: «Запустить» — обновить превью и показать результат
   recordActivity(1);
   statRun(true);
@@ -975,6 +1037,33 @@ async function runPython() {
   void secs;
 }
 
+async function runSqlLesson() {
+  const ed = editors.get(activeFile);
+  if (!ed) return;
+  setTermStatus('run', 'Выполняем запрос…');
+  try {
+    const res = await runSql(lesson.task?.seed || '', ed.getValue());
+    renderSqlTable(res);
+    setTermStatus('ok', `Готово · строк: ${res.rows.length}`);
+    recordActivity(1);
+    statRun(true);
+    guide?.notify('run-ok');
+  } catch (e) {
+    renderSqlTable(null);
+    setTermStatus('err', 'Ошибка в запросе');
+    const host = $('#sqlResult');
+    if (host) {
+      const d = document.createElement('div');
+      d.className = 'sql-empty sql-err';
+      d.textContent = `Ошибка SQL: ${String(e?.message || e)}`;
+      host.innerHTML = '';
+      host.appendChild(d);
+    }
+    statRun(false);
+    guide?.reactError('Запрос остановился с ошибкой. Прочитай сообщение в панели результата и сверься с конспектом: имена таблиц и колонок должны совпадать буква в букву.');
+  }
+}
+
 // ─── Проверка задания ───────────────────────────────────────────────────────
 function normalizeOutput(s) {
   return String(s ?? '')
@@ -991,7 +1080,7 @@ async function checkTask() {
   if (btn) { btn.disabled = true; }
   hideCheckPanel();
   try {
-    const results = isPython ? await checkPython() : await checkWeb();
+    const results = isPython ? await checkPython() : isSql ? await checkSql() : await checkWeb();
     renderCheckResults(results);
     const allPass = results.length > 0 && results.every(r => r.pass);
     if (allPass) onPracticeSuccess();
@@ -1033,6 +1122,31 @@ async function checkPython() {
 function lastLine(s) {
   const lines = String(s || '').trim().split('\n');
   return lines[lines.length - 1] || '';
+}
+
+async function checkSql() {
+  const ed = editors.get(activeFile);
+  const query = ed?.getValue() || '';
+  const tests = lesson.task?.tests || [];
+  const results = [];
+  setTermStatus('run', 'Проверяем запрос…');
+  let lastRes = null;
+  for (let i = 0; i < tests.length; i++) {
+    const t = tests[i];
+    let res = null, err = null;
+    try { res = await runSql(lesson.task?.seed || '', query); lastRes = res; }
+    catch (e) { err = e; }
+    const pass = !!res && sqlRowsEqual(res.rows, t.expectedRows || [], t.ordered !== false);
+    results.push({
+      label: t.label || `Проверка результата ${i + 1}`,
+      pass,
+      expected: formatSqlRows(t.expectedRows),
+      actual: res ? formatSqlRows(res.rows) : `Запрос завершился ошибкой: ${lastLine(String(err?.message || err))}`
+    });
+  }
+  if (lastRes) renderSqlTable(lastRes);
+  setTermStatus('ok', 'Проверка завершена');
+  return results;
 }
 
 async function checkWeb() {
@@ -1406,6 +1520,7 @@ function init() {
   const hashTab = (location.hash || '').slice(1);
   if (TABS.some(t => t.id === hashTab)) activateTab(hashTab);
   recordActivity(1);
+  bumpQuest('open');
 }
 
 window.addEventListener('nexora:xp', refreshTopXp);

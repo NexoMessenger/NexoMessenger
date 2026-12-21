@@ -715,3 +715,21 @@
   .editor-fullscreen .cm-editor, .editor-fullscreen .fb-textarea { min-height: 0; }
   .result-pane .terminal { min-height: 260px; }
 }
+
+/* ─── SQL-результат (настоящий SQLite в уроке) ─────────────────────────── */
+.sql-result { flex: 1; overflow: auto; padding: 16px 18px; min-height: 220px; }
+.sql-empty { color: var(--muted); font-size: 14px; line-height: 1.6; }
+.sql-err { color: #ff8fa3; }
+.sql-table { border-collapse: collapse; font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13.5px; }
+.sql-table th, .sql-table td { border: 1px solid var(--line); padding: 7px 12px; text-align: left; }
+.sql-table th { background: rgba(0,255,136,.08); color: var(--mint); font-weight: 700; }
+.sql-table td { color: #cfe4d8; }
+
+/* ─── Задача дня ───────────────────────────────────────────────────────── */
+.dc-code {
+  width: 100%; min-height: 130px; resize: vertical; padding: 14px 16px;
+  border-radius: 14px; border: 1px solid var(--line); background: #090E0B;
+  color: #E7F8EE; caret-color: #8AFFCB; font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 14px; line-height: 1.55; outline: none;
+}
+.dc-code:focus { border-color: rgba(0,255,136,.45); }

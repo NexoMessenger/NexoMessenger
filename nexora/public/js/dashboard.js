@@ -9,19 +9,24 @@ import {
   currentUser, logoutUser, openAuth, loadState, saveState, levelInfo,
   computeStreak, ACHIEVEMENTS, ACHIEVEMENT_MAP, listNotifications,
   markNotificationsRead, getSettings, updateSettings, unreadCount,
-  store, fileToDataUrl, downloadText, downloadBlob, buildZip
+  store, fileToDataUrl, downloadText, downloadBlob, buildZip,
+  dailyQuests, weeklyMinutes, scheduleReview
 } from './core-academy.js';
 import { COURSES, getCourse } from './content/courses.js';
 import {
   lessonsOfCourse, courseStats, isLessonDone, getLesson, refreshRegistry
 } from './content/index.js';
 import { saveAdminLessons } from './content/index.js';
+import { mountDailyChallenge } from './daily-challenge.js';
+import { cloudConfigured, syncNow } from './supabase-sync.js';
+import { getConfig } from './config.js';
 
 initChrome();
 mountAcademyHeader();
 $('#yearNow').textContent = new Date().getFullYear();
 
 const user = currentUser();
+window.addEventListener('nexora:daily', () => mountOverviewWidgets());
 const ADMIN_FLAG = 'nexora_admin_demo';
 const isAdmin = () => localStorage.getItem(ADMIN_FLAG) === '1';
 
@@ -39,6 +44,7 @@ const NAV = [
   { id: 'notes', label: 'Мои заметки', icon: 'edit' },
   { id: 'bookmarks', label: 'Избранные уроки', icon: 'star' },
   { id: 'history', label: 'История обучения', icon: 'clock' },
+  { id: 'reviews', label: 'Повторение', icon: 'refresh' },
   { group: 'ДОСТИЖЕНИЯ' },
   { id: 'level', label: 'Мой уровень', icon: 'zap' },
   { id: 'achievements', label: 'Награды', icon: 'trophy' },
@@ -124,6 +130,115 @@ function nextLessonCard() {
   </div>`;
 }
 
+function collectDueCards(s) {
+  const today = dayKey(new Date());
+  const cards = [];
+  for (const c of COURSES) {
+    if (!c.implemented) continue;
+    for (const l of lessonsOfCourse(c.slug)) {
+      if (!isLessonDone(s, l.id) || !l.quiz?.length) continue;
+      l.quiz.forEach((q, idx) => {
+        const key = `${l.id}:${idx}`;
+        const due = s.reviews?.[key]?.due || today;
+        if (due <= today) cards.push({ key, lesson: l, course: c, q, idx, due, isNew: !s.reviews?.[key] });
+      });
+    }
+  }
+  return cards.sort((a, b) => (a.isNew === b.isNew ? 0 : a.isNew ? -1 : 1) || (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
+}
+
+let reviewIdx = 0;
+
+function mountOverviewWidgets() {
+  const qHost = $('#ovQuests');
+  if (qHost) {
+    const daily = dailyQuests();
+    qHost.innerHTML = daily.items.map(it => `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)">
+        <span style="display:flex;gap:9px;align-items:center"><span style="color:${it.done ? 'var(--green)' : 'var(--muted)'};font-weight:800">${it.done ? '✓' : '○'}</span><span>${esc(it.label)}</span></span>
+        <span style="color:var(--muted);font-size:13px;white-space:nowrap">${it.progress}/${it.target} · +${it.reward} XP</span>
+      </div>`).join('') + `<div style="margin-top:8px"><small style="color:var(--muted)">Новые задания — каждый день. Бонус начисляется автоматически при выполнении.</small></div>`;
+  }
+  const wHost = $('#ovWeekly');
+  if (wHost) {
+    const s = loadState();
+    const goal = s.settings?.weeklyGoal || 100;
+    const mins = weeklyMinutes(s);
+    const pct = Math.min(100, Math.round((mins / goal) * 100));
+    wHost.innerHTML = `
+      <div style="font-size:26px;font-weight:800">${mins} <small style="font-size:14px;color:var(--muted)">/ ${goal} мин за неделю</small></div>
+      <div class="progress-track" style="margin:10px 0"><span class="progress-fill" style="width:${pct}%;display:block"></span></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+        <span style="color:var(--muted);font-size:13px">Цель:</span>
+        ${[50, 100, 200].map(g => `<button type="button" class="${g === goal ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}" data-goal="${g}">${g} мин</button>`).join('')}
+      </div>
+      <small style="color:var(--muted)">Достигни цели недели — получишь +25 XP (один раз за неделю).</small>`;
+    $$('#ovWeekly [data-goal]').forEach(b => b.addEventListener('click', () => {
+      updateSettings({ weeklyGoal: Number(b.dataset.goal) });
+      mountOverviewWidgets();
+      toast('Цель недели обновлена.', 'ok');
+    }));
+  }
+  const rHost = $('#ovReviews');
+  if (rHost) {
+    const due = collectDueCards(loadState()).length;
+    rHost.innerHTML = due
+      ? `<div style="font-size:15px;margin-bottom:10px">Карточек к повторению: <strong style="color:var(--mint)">${due}</strong></div><a class="btn btn-primary btn-sm" href="#reviews">Повторить сейчас</a>`
+      : `<div style="color:var(--muted);line-height:1.6">На сегодня повторять нечего. Проходи уроки и мини-тесты — их вопросы появятся здесь карточками.</div>`;
+  }
+  const chHost = $('#ovChallenge');
+  if (chHost) mountDailyChallenge(chHost);
+}
+
+function renderReviews() {
+  const s = loadState();
+  const cards = collectDueCards(s);
+  const host = $('#dashMain');
+  if (!cards.length) {
+    const doneAny = Object.values(s.completed || {}).some(c => c.done);
+    host.innerHTML = `<h1 style="margin:0 0 18px;font-size:28px">Повторение</h1>
+      <div class="glass" style="padding:28px;max-width:640px;text-align:center">
+        <h3 style="margin:0 0 8px">${doneAny ? 'На сегодня всё повторено' : 'Сначала пройди первый урок'}</h3>
+        <p style="color:var(--muted);line-height:1.65;margin:0 auto 18px;max-width:480px">${doneAny
+          ? 'Следующие карточки появятся по расписанию: интервалы повторения растут (1, 2, 4, 7 дней), пока тема не закрепится надолго.'
+          : 'Карточки повторения собираются из мини-тестов пройденных уроков. Пройди урок целиком — и задания теста придут сюда на повторение.'}</p>
+        <a class="btn btn-primary" href="/courses">К каталогу курсов</a>
+      </div>`;
+    reviewIdx = 0;
+    return;
+  }
+  if (reviewIdx >= cards.length) reviewIdx = 0;
+  const card = cards[reviewIdx];
+  host.innerHTML = `<h1 style="margin:0 0 6px;font-size:28px">Повторение</h1>
+    <p style="color:var(--muted)">Карточка ${reviewIdx + 1} из ${cards.length} · ${esc(card.course.name)}: ${esc(card.lesson.title)}${card.isNew ? ' · новая' : ''}</p>
+    <div class="glass" style="padding:28px;max-width:640px;margin-top:16px">
+      <div style="font-size:19px;font-weight:700;line-height:1.5">${esc(card.q.question)}</div>
+      <div id="reviewAnswer" hidden style="margin-top:16px;padding:16px;border:1px solid rgba(0,255,136,.3);border-radius:14px;background:rgba(0,255,136,.05)">
+        <div style="font-weight:800;color:var(--mint);margin-bottom:6px">Ответ: ${esc(card.q.answers[card.q.correctIndex])}</div>
+        <div style="color:var(--muted);line-height:1.6">${esc(card.q.explanation || '')}</div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:20px;flex-wrap:wrap">
+        <button type="button" class="btn btn-ghost" id="reviewShow">Показать ответ</button>
+        <button type="button" class="btn btn-ghost" id="reviewForgot" hidden>Забыл(а) — повторить завтра</button>
+        <button type="button" class="btn btn-primary" id="reviewRemember" hidden>Помню</button>
+      </div>
+      <div style="margin-top:14px"><small style="color:var(--muted)">Честно оценивай себя: «Помню» откладывает карточку на 2–7 дней, «Забыл» возвращает её завтра. Так работает интервальное повторение.</small></div>
+    </div>`;
+  $('#reviewShow').addEventListener('click', () => {
+    $('#reviewAnswer').hidden = false;
+    $('#reviewShow').hidden = true;
+    $('#reviewForgot').hidden = false;
+    $('#reviewRemember').hidden = false;
+  });
+  const finish = (remembered) => {
+    scheduleReview(card.lesson.id, card.idx, remembered);
+    reviewIdx++;
+    renderReviews();
+  };
+  $('#reviewForgot').addEventListener('click', () => finish(false));
+  $('#reviewRemember').addEventListener('click', () => finish(true));
+}
+
 function renderOverview() {
   const u = currentUser();
   const s = loadState();
@@ -182,6 +297,21 @@ function renderOverview() {
     ${nextLessonCard()}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:16px">
       <div class="glass" style="padding:20px">
+        <h3 style="margin:0 0 10px">${icon('target', 17)} Задания дня</h3>
+        <div id="ovQuests"></div>
+      </div>
+      <div class="glass" style="padding:20px">
+        <h3 style="margin:0 0 10px">${icon('clock', 17)} Цель недели</h3>
+        <div id="ovWeekly"></div>
+      </div>
+      <div class="glass" style="padding:20px">
+        <h3 style="margin:0 0 10px">${icon('refresh', 17)} Повторение</h3>
+        <div id="ovReviews"></div>
+        <div id="ovChallenge" style="margin-top:16px"></div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:16px">
+      <div class="glass" style="padding:20px">
         <h3 style="margin:0 0 6px">Активность за 14 дней</h3>
         <div class="activity-chart">${chart}</div>
       </div>
@@ -199,6 +329,7 @@ function renderOverview() {
       </div>`}
     ${recentAch.length ? `<h2 style="margin:26px 0 12px">Последние достижения</h2>
       <div class="chip-row">${recentAch.map(a => `<span class="meta-chip">${icon(a.icon, 14)} ${esc(a.name)}</span>`).join('')}</div>` : ''}`;
+  mountOverviewWidgets();
 }
 
 function renderContinue() {
@@ -455,6 +586,7 @@ function updateUserRecord(email, patch) {
 
 function renderSettings() {
   const set = getSettings();
+  const cfg = getConfig();
   $('#dashMain').innerHTML = `<h1 style="margin:0 0 18px;font-size:28px">Настройки</h1>
     <div class="glass" style="padding:24px;max-width:640px;display:flex;flex-direction:column;gap:16px">
       <label style="display:flex;gap:12px;align-items:flex-start;cursor:pointer">
@@ -480,6 +612,18 @@ function renderSettings() {
         <button type="button" class="btn btn-ghost" id="exportProgress">${icon('download', 15)} Экспорт прогресса (JSON)</button>
         <button type="button" class="btn btn-ghost" id="resetProgress" style="color:#ff8fa3">${icon('trash', 15)} Сбросить прогресс</button>
       </div>
+      <div style="border-top:1px solid var(--line);padding-top:16px">
+        <strong>Облачная синхронизация (Supabase)</strong>
+        <p style="color:var(--muted);font-size:13.5px;line-height:1.6;margin:8px 0 12px">Сейчас: <strong style="color:${cloudConfigured() ? 'var(--green)' : 'var(--warn)'}">${cloudConfigured() ? 'включено — прогресс сохраняется в облако' : 'демо-режим — прогресс только на этом устройстве'}</strong>. Вставь URL проекта и anon-ключ из Supabase (таблица academy_progress — готовая схема в database/academy-schema.sql). Без аккаунта синхронизация выключена.</p>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <input type="url" id="sbUrl" class="pg-title-input" placeholder="https://xxxxx.supabase.co" value="${esc(cfg.supabaseUrl || '')}">
+          <input type="text" id="sbKey" class="pg-title-input" placeholder="anon public key" value="${esc(cfg.supabaseAnonKey || '')}" autocomplete="off">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+            <button type="button" class="btn btn-ghost" id="sbSave">Сохранить ключи</button>
+            <button type="button" class="btn btn-primary" id="sbSync" ${cloudConfigured() ? '' : 'disabled'}>${icon('refresh', 15)} Синхронизировать сейчас</button>
+          </div>
+        </div>
+      </div>
       <label style="display:flex;gap:12px;align-items:flex-start;cursor:pointer;border-top:1px solid var(--line);padding-top:16px">
         <input type="checkbox" id="setAdmin" ${isAdmin() ? 'checked' : ''} style="margin-top:3px;width:18px;height:18px;accent-color:var(--green)">
         <span><strong>Демо-админка курсов</strong><br><small style="color:var(--muted)">Показывает раздел «Редактор уроков» для управления материалами школы.</small></span>
@@ -497,6 +641,31 @@ function renderSettings() {
     localStorage.setItem(ADMIN_FLAG, e.target.checked ? '1' : '0');
     renderSide();
     toast(e.target.checked ? 'Демо-админка включена — раздел появился в меню слева.' : 'Демо-админка выключена.', 'ok');
+  });
+  $('#sbSave')?.addEventListener('click', () => {
+    const url = $('#sbUrl').value.trim();
+    const key = $('#sbKey').value.trim();
+    let ov = {};
+    try { ov = JSON.parse(localStorage.getItem('nexora_admin_override') || '{}') || {}; } catch { ov = {}; }
+    ov.supabaseUrl = url;
+    ov.supabaseAnonKey = key;
+    localStorage.setItem('nexora_admin_override', JSON.stringify(ov));
+    toast(url && key ? 'Ключи сохранены. Теперь нажми «Синхронизировать сейчас».' : 'Ключи очищены — облачная синхронизация выключена.', 'ok');
+    renderSettings();
+  });
+  $('#sbSync')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const res = await syncNow(loadState());
+    if (res.ok) {
+      saveState(res.state);
+      mountAcademyHeader();
+      renderSettings();
+      toast('Прогресс синхронизирован с облаком.', 'ok');
+    } else {
+      btn.disabled = false;
+      toast('Не удалось синхронизировать. Проверь ключи, таблицу academy_progress и интернет.', 'error');
+    }
   });
   $('#exportProgress').addEventListener('click', () => downloadText('nexora-progress.json', JSON.stringify(loadState(), null, 2), 'application/json'));
   $('#resetProgress').addEventListener('click', async () => {
@@ -545,6 +714,17 @@ function renderSupport() {
 }
 
 // ─── Демо-админка: редактор уроков ──────────────────────────────────────────
+function saveAdminLessonsAndSync(list) {
+  saveAdminLessons(list);
+  try {
+    fetch('/api/admin-lessons', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(list)
+    }).catch(() => {});
+  } catch { /* демо-сервер недоступен — список уже сохранён в localStorage */ }
+}
+
 function renderAdmin() {
   const host = $('#dashMain');
   const custom = store.get('nexora_admin_lessons_v1', []);
@@ -611,12 +791,12 @@ function renderAdmin() {
     $$('#adLessonList [data-adedit]').forEach(b => b.addEventListener('click', () => fillForm(getLesson(b.dataset.adedit))));
     $$('#adLessonList [data-adhide]').forEach(b => b.addEventListener('click', () => {
       const list = store.get('nexora_admin_lessons_v1', []).map(l => l.id === b.dataset.adhide ? { ...l, hidden: !l.hidden } : l);
-      saveAdminLessons(list); refreshRegistry(); renderAdmin();
+      saveAdminLessonsAndSync(list); refreshRegistry(); renderAdmin();
     }));
     $$('#adLessonList [data-addel]').forEach(b => b.addEventListener('click', async () => {
       if (!await confirmDialog('Удалить урок?', 'Урок, созданный в админке, будет удалён безвозвратно.', 'Удалить')) return;
       const list = store.get('nexora_admin_lessons_v1', []).filter(l => l.id !== b.dataset.addel);
-      saveAdminLessons(list); refreshRegistry(); renderAdmin();
+      saveAdminLessonsAndSync(list); refreshRegistry(); renderAdmin();
     }));
   }
 
@@ -700,7 +880,7 @@ function renderAdmin() {
     const list = store.get('nexora_admin_lessons_v1', []);
     const idx = list.findIndex(l => l.id === id);
     if (idx >= 0) list[idx] = lessonObj; else list.push(lessonObj);
-    saveAdminLessons(list);
+    saveAdminLessonsAndSync(list);
     refreshRegistry();
     err.textContent = '';
     toast(`Урок «${title}» сохранён и опубликован.`, 'ok');
@@ -720,6 +900,7 @@ const RENDERERS = {
   notes: renderNotes,
   bookmarks: renderBookmarks,
   history: renderHistory,
+  reviews: renderReviews,
   level: renderLevel,
   achievements: renderAchievements,
   rating: renderRating,

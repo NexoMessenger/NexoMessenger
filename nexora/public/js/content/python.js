@@ -2,9 +2,11 @@
 // Структура одного урока: теория (блоки), практика с автопроверкой,
 // пошаговые подсказки NEX, мини-тест и интерактивное объяснение (demo).
 
+import { PYTHON_LESSONS_PART2 } from './python-part2.js';
+
 const L = (lines) => lines.join('\n');
 
-export const PYTHON_LESSONS = [
+const PYTHON_LESSONS_BASE = [
   {
     id: 'python-001', course: 'python', module: 1, moduleTitle: 'Первые шаги', order: 1,
     title: 'Твоя первая программа', description: 'Научимся выводить информацию на экран командой print().',
@@ -462,14 +464,14 @@ export const PYTHON_LESSONS = [
     nextLesson: 'python-010'
   },
   {
-    id: 'python-010', course: 'python', module: 8, moduleTitle: 'Итоговый проект', order: 10,
-    title: 'Итоговый проект: угадай число', description: 'Мини-игра: программа загадала число 7 и подсказывает, больше оно или меньше.',
+    id: 'python-010', course: 'python', module: 8, moduleTitle: 'Мини-проект', order: 10,
+    title: 'Мини-игра: угадай число', description: 'Мини-игра: программа загадала число 7 и подсказывает, больше оно или меньше.',
     duration: 15, xp: 100, fileName: 'main.py', lang: 'python',
     theory: [
-      { type: 'text', content: 'Финальный проект собирает всё изученное: ввод, условия и случайное число можно добавить позже. Сегодня секретное число — 7, а игрок делает одну попытку.' },
+      { type: 'text', content: 'Мини-игра собирает ввод и условия. Случайное число мы добавим позже — сегодня секретное число 7, и у игрока одна попытка.' },
       { type: 'code', language: 'python', content: L(['secret = 7', 'guess = int(input())', 'if guess == secret:', '    print("Ты угадал!")', 'elif guess < secret:', '    print("Загаданное число больше")', 'else:', '    print("Загаданное число меньше")']) },
       { type: 'text', content: 'Сравнивать нужно по порядку: сначала равенство, потом «меньше», и только потом else — так каждая возможность обрабатывается ровно один раз.' },
-      { type: 'note', content: 'Сделал проект? Ты прошёл весь курс Python в Академии. Дальше — попробуй добавить цикл, чтобы игрок мог пытаться несколько раз!' }
+      { type: 'note', content: 'Сделал мини-игру? Дальше в курсе — словари, файлы, модули и классы. А цикл для нескольких попыток научишься делать совсем скоро.' }
     ],
     starterCode: '# Игра «Угадай число»: секретное число — 7\n',
     guide: [
@@ -517,6 +519,8 @@ export const PYTHON_LESSONS = [
       { caption: 'Логика игры целиком:', code: L(['secret = 7', 'guess = int(input())', 'if guess == secret:', '    print("Ты угадал!")']) },
       { caption: 'Идея для развития — цикл попыток:', code: L(['while True:', '    n = int(input())', '    if n == 7:', '        break']) }
     ],
-    nextLesson: null
+    nextLesson: 'python-011'
   }
 ];
+
+export const PYTHON_LESSONS = [...PYTHON_LESSONS_BASE, ...PYTHON_LESSONS_PART2];

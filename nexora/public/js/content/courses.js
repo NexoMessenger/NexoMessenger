@@ -67,9 +67,9 @@ export const COURSES = [
   },
   {
     slug: 'sql', name: 'SQL', logo: `${DEVICON}/mysql/mysql-original.svg`,
-    desc: 'Базы данных: запросы, таблицы и аналитика на живых учебных данных. Курс в разработке.',
+    desc: 'Базы данных: запросы SELECT, фильтрация, сортировка, агрегаты и соединения таблиц — настоящий SQLite прямо в браузере.',
     level: 'beginner', categories: ['data'], hours: 'скоро', xp: 0,
-    projects: 0, implemented: false, color: '#4479A1'
+    projects: 0, implemented: true, color: '#4479A1'
   },
   {
     slug: 'php', name: 'PHP', logo: `${DEVICON}/php/php-original.svg`,

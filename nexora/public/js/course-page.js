@@ -151,4 +151,5 @@ if (course.implemented) {
     .catch(() => { loadFailed = true; render(); });
 }
 window.addEventListener('nexora:xp', render);
+window.addEventListener('nexora:content', render);
 window.addEventListener('nexora:auth', () => { mountAcademyHeader(); render(); });

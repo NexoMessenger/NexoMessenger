@@ -260,6 +260,61 @@ function saveProject() {
   toast(`Проект «${name}» сохранён в кабинет.`, 'ok');
 }
 
+const PROJECT_IDEAS = [
+  {
+    name: 'Угадай число', lang: 'python',
+    desc: 'Игра: секретное число, подсказки «больше/меньше», цикл попыток.',
+    files: { 'main.py': '# Игра «Угадай число»\n# Загадай число (random с seed), затем цикл: читай ввод,\n# подсказывай «больше»/«меньше» и поздравь при угадывании.\n' }
+  },
+  {
+    name: 'Список покупок', lang: 'python',
+    desc: 'Дела и покупки: список, добавление, вывод с номерами через enumerate.',
+    files: { 'main.py': '# Список покупок\n# Создай список, добавь 3 товара через append,\n# выведи с номерами через enumerate.\n' }
+  },
+  {
+    name: 'Страница-визитка', lang: 'web',
+    desc: 'Личная страница: заголовок, текст, кнопка и немного стилей.',
+    files: { 'index.html': STARTERS.web['index.html'], 'style.css': STARTERS.web['style.css'], 'script.js': STARTERS.web['script.js'] }
+  },
+  {
+    name: 'Мини-кликер', lang: 'web',
+    desc: 'Игра на JavaScript: клик по кнопке увеличивает счёт на экране.',
+    files: {
+      'index.html': '<!DOCTYPE html>\n<html lang="ru">\n<head>\n<meta charset="UTF-8">\n<link rel="stylesheet" href="style.css">\n<title>Кликер</title>\n</head>\n<body>\n<h1>Очки: <span id="score">0</span></h1>\n<button id="btn">Клик!</button>\n<script src="script.js"></script>\n</body>\n</html>',
+      'style.css': 'body { font-family: system-ui, sans-serif; background: #0A0F0C; color: #F5FFF9; display: grid; place-items: center; min-height: 100vh; margin: 0; text-align: center; }\nbutton { padding: 14px 28px; font-size: 18px; border-radius: 12px; border: none; cursor: pointer; }\n',
+      'script.js': '// Допиши кликер: клик по кнопке #btn увеличивает значение #score\n'
+    }
+  }
+];
+
+function loadPreset(p) {
+  mode = p.lang;
+  $('#pgLang').value = p.lang;
+  $('#pgTitle').value = p.name;
+  currentProjectId = null;
+  activeFile = p.lang === 'python' ? 'main.py' : 'index.html';
+  buildEditorPane();
+  buildResultPane();
+  for (const f of filesForMode()) {
+    if (typeof p.files[f] === 'string') editors.get(f)?.setValue(p.files[f]);
+  }
+  if (mode === 'web') refreshWebPreview();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  toast(`Открыта идея «${p.name}» — допиши код по-своему.`, 'info');
+}
+
+function renderIdeas() {
+  const host = $('#pgIdeas');
+  if (!host) return;
+  host.innerHTML = PROJECT_IDEAS.map((p, i) => `
+    <div class="lesson-row">
+      <span class="lr-main"><strong>${esc(p.name)}</strong><small>${esc(p.desc)}</small></span>
+      <span class="meta-chip">${p.lang === 'python' ? 'Python' : 'Веб'}</span>
+      <button type="button" class="btn btn-primary btn-sm" data-idea="${i}">Открыть</button>
+    </div>`).join('');
+  $$('#pgIdeas [data-idea]').forEach(b => b.addEventListener('click', () => loadPreset(PROJECT_IDEAS[Number(b.dataset.idea)])));
+}
+
 function renderProjects() {
   const state = loadState();
   const host = $('#pgProjects');
@@ -319,7 +374,8 @@ async function newProject() {
 function encodeShare() {
   const payload = { name: $('#pgTitle').value.trim() || 'Проект', lang: mode, files: currentFiles() };
   const json = encodeURIComponent(JSON.stringify(payload));
-  return `${location.origin}/playground#code=${btoa(unescape(encodeURIComponent(json)))}`;
+  const slug = (payload.name || 'project').toLowerCase().replace(/[^\wа-яё-]+/gi, '-').replace(/^-+|-+$/g, '') || 'project';
+  return `${location.origin}/project/${encodeURIComponent(slug)}#code=${btoa(unescape(encodeURIComponent(json)))}`;
 }
 
 async function shareProject() {
@@ -429,6 +485,7 @@ function init() {
   try { buildResultPane(); } catch (e) { console.error(e); }
   buildSymbolBar();
   bindDivider();
+  renderIdeas();
   renderProjects();
   if (loadFromHash()) history.replaceState(null, '', location.pathname);
   if (!currentUser()) { /* гость: проекты хранятся локально */ }

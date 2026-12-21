@@ -134,4 +134,5 @@ $('#coursesEmptyReset')?.addEventListener('click', () => {
 });
 
 window.addEventListener('nexora:xp', renderGrid);
+window.addEventListener('nexora:content', renderGrid);
 window.addEventListener('nexora:auth', () => { mountAcademyHeader(); renderGrid(); });

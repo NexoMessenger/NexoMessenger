@@ -46,7 +46,9 @@ export const ACHIEVEMENTS = [
   { id: 'master-html', name: 'Мастер HTML', desc: 'Завершить курс HTML', icon: 'award' },
   { id: 'master-css', name: 'Мастер CSS', desc: 'Завершить курс CSS', icon: 'award' },
   { id: 'master-js', name: 'Мастер JavaScript', desc: 'Завершить курс JavaScript', icon: 'award' },
-  { id: 'first-course', name: 'Первый курс', desc: 'Завершить первый курс', icon: 'graduation' }
+  { id: 'first-course', name: 'Первый курс', desc: 'Завершить первый курс', icon: 'graduation' },
+  { id: 'night-owl', name: 'Ночной кодер', desc: 'Заниматься кодом после 23:00', icon: 'star' },
+  { id: 'early-bird', name: 'Жаворонок', desc: 'Начать учебный день до 7 утра', icon: 'zap' }
 ];
 export const ACHIEVEMENT_MAP = Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, a]));
 
@@ -69,7 +71,11 @@ function defaultState() {
     achievements: [],
     notifications: [],
     videoProgress: {}, // lessonId -> секунд
-    settings: { guide: true, voice: false, voiceRate: 0.98, fontSize: 14 },
+    settings: { guide: true, voice: false, voiceRate: 0.98, fontSize: 14, weeklyGoal: 100 },
+    activityMinutes: {}, // 'YYYY-MM-DD' -> минут учебных действий (для цели недели)
+    hours: [],           // часы суток, в которые ученик занимался
+    daily: null,         // задания дня: {date, items:[{id,label,kind,target,reward,progress,done}]}
+    reviews: {},         // повторение: 'lessonId:idx' -> {level, due, last}
     stats: { runs: 0, checks: 0, errors: 0, minutes: 0 },
     createdAt: Date.now()
   };
@@ -94,6 +100,7 @@ export function saveState(s) {
     if (!all || typeof all !== 'object' || Array.isArray(all)) all = {};
     all[userKey()] = s;
     store.set(KEY, all);
+    queueCloudPush(s);
   } catch { /* хранилище недоступно — приложение продолжит с состоянием в памяти */ }
 }
 
@@ -118,8 +125,19 @@ export function recordActivity(minutes = 1) {
   const s = loadState();
   const day = todayKey();
   s.activity[day] = (s.activity[day] || 0) + 1;
+  s.activityMinutes = (s.activityMinutes && typeof s.activityMinutes === 'object') ? s.activityMinutes : {};
+  s.activityMinutes[day] = (s.activityMinutes[day] || 0) + minutes;
+  s.hours = Array.isArray(s.hours) ? s.hours : [];
+  const h = new Date().getHours();
+  if (!s.hours.includes(h)) s.hours.push(h);
   s.stats.minutes += minutes;
+  autoAchievements(s);
   saveState(s);
+  bumpQuest('minutes', minutes);
+  try {
+    const goal = s.settings?.weeklyGoal || 100;
+    if (weeklyMinutesOf(s) >= goal) addXP(25, `weekly:${weekKey()}`, 'Недельная цель достигнута');
+  } catch { /* награда за неделю не критична */ }
   return computeStreak(s);
 }
 
@@ -154,6 +172,9 @@ function autoAchievements(s) {
   if (doneCount >= 50) unlockAchievement('lessons-50', s);
   if (doneCount >= 100) unlockAchievement('lessons-100', s);
   if ((s.projects || []).length > 0) unlockAchievement('first-project', s);
+  const hours = Array.isArray(s.hours) ? s.hours : [];
+  if (hours.some(h => h >= 23 || h < 5)) unlockAchievement('night-owl', s);
+  if (hours.some(h => h <= 7)) unlockAchievement('early-bird', s);
 }
 
 /** Начислить XP один раз по флагу (идемпотентно). */
@@ -178,6 +199,7 @@ export function statRun(ok = true) {
   saveState(s);
   autoAchievements(s);
   saveState(s);
+  bumpQuest('runs');
 }
 
 export function completeLessonPart(lessonId, part) {
@@ -193,7 +215,117 @@ export function completeLessonPart(lessonId, part) {
   autoAchievements(fresh);
   saveState(fresh);
   window.dispatchEvent(new CustomEvent('nexora:progress', { detail: { lessonId, part } }));
+  bumpQuest(part);
   return fresh;
+}
+
+// ─── Задания дня, цель недели, повторение, облако ──────────────────────────
+// Всё опционально и не должно ронять обучение: каждая операция в try/catch.
+
+const QUEST_POOL = [
+  { id: 'practice1', label: 'Выполни практическое задание урока', kind: 'practice', target: 1, reward: 20 },
+  { id: 'quiz1', label: 'Пройди мини-тест урока', kind: 'quiz', target: 1, reward: 15 },
+  { id: 'theory1', label: 'Прочитай теорию урока', kind: 'theory', target: 1, reward: 10 },
+  { id: 'runs3', label: 'Запусти код 3 раза', kind: 'runs', target: 3, reward: 15 },
+  { id: 'minutes10', label: 'Учись 10 минут сегодня', kind: 'minutes', target: 10, reward: 20 },
+  { id: 'open1', label: 'Открой любой урок', kind: 'open', target: 1, reward: 10 }
+];
+
+function hashStr(str) {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+function ensureDailyOn(s) {
+  const today = todayKey();
+  if (s.daily && s.daily.date === today && Array.isArray(s.daily.items) && s.daily.items.length) return s.daily;
+  const start = hashStr(today) % QUEST_POOL.length;
+  const picks = [0, 2, 4].map(off => QUEST_POOL[(start + off) % QUEST_POOL.length]);
+  s.daily = { date: today, items: picks.map(q => ({ ...q, progress: 0, done: false })) };
+  return s.daily;
+}
+
+/** Задания на сегодня (создаются один раз в дату, детерминированно). */
+export function dailyQuests() {
+  const s = loadState();
+  ensureDailyOn(s);
+  saveState(s);
+  return s.daily;
+}
+
+/** Продвинуть задание дня по виду действия (practice/quiz/theory/runs/minutes/open). */
+export function bumpQuest(kind, n = 1) {
+  try {
+    const s = loadState();
+    const daily = ensureDailyOn(s);
+    const item = daily.items.find(i => i.kind === kind);
+    if (!item || item.done) { saveState(s); return; }
+    item.progress = Math.min(item.target, item.progress + n);
+    let rewardGained = 0;
+    if (item.progress >= item.target) {
+      item.done = true;
+      const flag = `daily:${daily.date}:${item.id}`;
+      if (!s.awarded[flag]) {
+        s.awarded[flag] = Date.now();
+        s.xp += item.reward;
+        rewardGained = item.reward;
+      }
+      pushNotification(s, `Задание дня выполнено: «${item.label}» (+${item.reward} XP)`, 'xp');
+    }
+    saveState(s);
+    if (rewardGained > 0) {
+      window.dispatchEvent(new CustomEvent('nexora:xp', { detail: { gained: rewardGained, xp: s.xp } }));
+    }
+    window.dispatchEvent(new CustomEvent('nexora:daily', { detail: { kind, done: item.done } }));
+  } catch { /* задания дня не критичны */ }
+}
+
+function weekKey(d = new Date()) {
+  const x = new Date(d);
+  const shift = (x.getDay() + 6) % 7; // понедельник — начало недели
+  x.setDate(x.getDate() - shift);
+  return todayKey(x);
+}
+
+function weeklyMinutesOf(s) {
+  const map = (s.activityMinutes && typeof s.activityMinutes === 'object') ? s.activityMinutes : {};
+  let sum = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    sum += Number(map[todayKey(d)] || 0);
+  }
+  return sum;
+}
+
+/** Сколько минут ученик занимался за последние 7 дней (для цели недели). */
+export function weeklyMinutes(state) {
+  return weeklyMinutesOf(state || loadState());
+}
+
+/** Расписание повторения карточки: интервалы 1/2/4/7 дней по уровню знания. */
+export function scheduleReview(lessonId, idx, remembered) {
+  const s = loadState();
+  s.reviews = (s.reviews && typeof s.reviews === 'object') ? s.reviews : {};
+  const key = `${lessonId}:${idx}`;
+  const cur = (s.reviews[key] && typeof s.reviews[key] === 'object') ? s.reviews[key] : { level: 0 };
+  cur.level = remembered ? Math.min(3, (cur.level || 0) + 1) : 0;
+  cur.last = Date.now();
+  const d = new Date();
+  d.setDate(d.getDate() + [1, 2, 4, 7][cur.level]);
+  cur.due = todayKey(d);
+  s.reviews[key] = cur;
+  saveState(s);
+  return cur;
+}
+
+let cloudModP = null;
+function queueCloudPush(s) {
+  try {
+    cloudModP ??= import('./supabase-sync.js');
+    cloudModP.then(m => m.pushSoon(s)).catch(() => {});
+  } catch { /* облако опционально */ }
 }
 
 export function saveQuizResult(lessonId, result) {

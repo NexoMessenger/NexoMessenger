@@ -2,6 +2,7 @@
 
 import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, LEVEL_NAMES, ACHIEVEMENTS } from './core-academy.js';
 import { COURSES, LEVEL_LABELS } from './content/courses.js';
+import { mountDailyChallenge } from './daily-challenge.js';
 
 initChrome();
 mountAcademyHeader();
@@ -52,6 +53,8 @@ $('#homeCourses').innerHTML = COURSES.filter(c => c.implemented).map(c => {
 }).join('');
 }
 renderHomeCourses();
+mountDailyChallenge($('#dailyChallenge'));
+window.addEventListener('nexora:content', () => { renderLangStrip(); renderHomeCourses(); });
 import('./content/index.js').then(mod => {
   contentMod = mod;
   for (const c of COURSES) if (c.implemented) lessonsCount[c.slug] = mod.lessonsOfCourse(c.slug).length;
