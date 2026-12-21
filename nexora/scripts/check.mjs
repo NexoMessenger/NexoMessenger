@@ -383,5 +383,13 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('carousel: siteImg нормализует пути картинок под подпуть', carouselSrc.includes('function siteImg(') && carouselSrc.includes('siteImg(p.image'));
 }
 
+// ─── 20. Песочница: панель сниппетов ────────────────────────────────────────
+{
+  const pgSrc = readFileSync(new URL('../public/js/playground.js', import.meta.url), 'utf8');
+  const pgHtml = readFileSync(new URL('../public/playground.html', import.meta.url), 'utf8');
+  check('sandbox: кнопка сниппетов и панель в песочнице', pgHtml.includes('pgSnippetsBtn') && pgSrc.includes('pgSnippetPanel') && pgSrc.includes('SNIPPETS'));
+  check('sandbox: сниппеты вставляются в редактор', pgSrc.includes('insertAtCursor(sn.code)'));
+}
+
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);

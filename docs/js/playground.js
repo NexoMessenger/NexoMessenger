@@ -46,8 +46,57 @@ function devicon(name) {
 
 function filesForMode() { return mode === 'python' ? ['main.py'] : WEB_FILES; }
 
+// Готовые кусочки кода: клик — вставка в редактор в место курсора.
+const SNIPPETS = {
+  python: [
+    { title: 'Приветствие', code: 'print("Привет, мир!")\n' },
+    { title: 'Цикл for', code: 'for i in range(5):\n    print(i)\n' },
+    { title: 'Условие if / else', code: 'if True:\n    print("да")\nelse:\n    print("нет")\n' },
+    { title: 'Функция', code: 'def имя(a, b):\n    return a + b\n\nprint(имя(2, 3))\n' },
+    { title: 'Список и перебор', code: 'nums = [1, 2, 3]\nfor n in nums:\n    print(n * 2)\n' },
+    { title: 'Класс', code: 'class Hero:\n    def __init__(self, name):\n        self.name = name\n\n    def greet(self):\n        print("Привет, я " + self.name)\n' },
+    { title: 'Попытка и ошибка', code: 'try:\n    x = 10 / 0\nexcept ZeroDivisionError:\n    print("На ноль делить нельзя")\n' },
+    { title: 'Случайное число', code: 'import random\n\nprint(random.randint(1, 10))\n' }
+  ],
+  html: [
+    { title: 'Карточка', code: '<div class="card">\n  <h3>Заголовок</h3>\n  <p>Текст карточки</p>\n  <button>Кнопка</button>\n</div>\n' },
+    { title: 'Кнопка и счётчик', code: '<button id="btn">Нажми меня</button>\n<p id="out">Кликов: 0</p>\n' },
+    { title: 'Список', code: '<ul>\n  <li>Первый пункт</li>\n  <li>Второй пункт</li>\n</ul>\n' }
+  ],
+  css: [
+    { title: 'Центр экрана (flex)', code: 'body {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  min-height: 100vh;\n}\n' },
+    { title: 'Кнопка с hover', code: 'button {\n  padding: 12px 22px;\n  border-radius: 12px;\n  border: none;\n  cursor: pointer;\n  transition: transform .15s ease;\n}\nbutton:hover { transform: scale(1.06); }\n' },
+    { title: 'Анимация появления', code: '@keyframes fadeIn {\n  from { opacity: 0; transform: translateY(10px); }\n  to { opacity: 1; transform: none; }\n}\n.card { animation: fadeIn .5s ease both; }\n' }
+  ],
+  js: [
+    { title: 'Клик-счётчик', code: "let clicks = 0;\ndocument.getElementById('btn').addEventListener('click', () => {\n  clicks++;\n  document.getElementById('out').textContent = 'Кликов: ' + clicks;\n});\n" },
+    { title: 'Смена текста по клику', code: "const btn = document.querySelector('button');\nbtn.addEventListener('click', () => {\n  btn.textContent = 'Нажата!';\n});\n" },
+    { title: 'Таймер', code: "let sec = 0;\nsetInterval(() => {\n  sec++;\n  console.log(sec);\n}, 1000);\n" }
+  ]
+};
+
+function renderSnippets() {
+  const panel = $('#pgSnippetPanel');
+  const listBox = $('#pgSnippetList');
+  const hint = $('#pgSnippetHint');
+  if (!panel || !listBox) return;
+  const key = mode === 'python' ? 'python' : (activeFile.endsWith('.css') ? 'css' : activeFile.endsWith('.js') ? 'js' : 'html');
+  const items = SNIPPETS[key] || [];
+  if (hint) hint.textContent = 'вставляется в ' + activeFile;
+  listBox.innerHTML = items.map((sn, i) => `<button type="button" class="snippet-item" data-sn="${i}"><b>${esc(sn.title)}</b><pre>${esc(sn.code)}</pre></button>`).join('');
+  listBox.querySelectorAll('[data-sn]').forEach(btn => btn.addEventListener('click', () => {
+    const sn = items[Number(btn.dataset.sn)];
+    const ed = editors.get(activeFile);
+    if (!ed || !sn) return;
+    ed.insertAtCursor(sn.code);
+    ed.focus();
+    toast(`«${sn.title}» — вставлено в ${activeFile}`, 'ok');
+  }));
+}
+
 function buildEditorPane() {
   const pane = $('#pgEditorPane');
+  pane.style.position = 'relative';
   const files = filesForMode();
   pane.innerHTML = `
     <div class="editor-pane-head">
@@ -59,7 +108,11 @@ function buildEditorPane() {
         <button type="button" class="icon-mini-btn" id="pgFsBtn" title="На весь экран">${icon('maximize', 15)}</button>
       </span>
     </div>
-    <div id="pgEditorHosts" style="display:flex;flex-direction:column;flex:1;min-height:300px"></div>`;
+    <div id="pgEditorHosts" style="display:flex;flex-direction:column;flex:1;min-height:300px"></div>
+    <div id="pgSnippetPanel" class="pg-snippets" hidden>
+      <div class="pg-snippets-head"><strong>Сниппеты</strong><span id="pgSnippetHint"></span><button type="button" class="icon-mini-btn" id="pgSnippetsClose" title="Закрыть">${icon('x', 15)}</button></div>
+      <div id="pgSnippetList" class="pg-snippet-list"></div>
+    </div>`;
   const hosts = $('#pgEditorHosts');
   let settings = { fontSize: 14 };
   try { settings = getSettings(); } catch { /* настройки по умолчанию */ }
@@ -83,6 +136,7 @@ function buildEditorPane() {
       bindFocus(ed);
     } catch (e) { console.error('Не удалось создать редактор файла', f, e); }
   }
+  $('#pgSnippetsClose').addEventListener('click', () => { $('#pgSnippetPanel').hidden = true; });
   $$('#pgFileTabs .file-tab').forEach(b => b.addEventListener('click', () => switchFile(b.dataset.file)));
   $('#pgFsBtn').addEventListener('click', () => pane.classList.toggle('editor-fullscreen'));
 }
@@ -98,6 +152,7 @@ function switchFile(f) {
   $$('#pgFileTabs .file-tab').forEach(b => b.classList.toggle('active', b.dataset.file === f));
   editors.get(f)?.focus();
   editors.get(f)?.requestMeasure?.();
+  if (!$('#pgSnippetPanel')?.hidden) renderSnippets();
 }
 
 function currentFiles() {
@@ -455,12 +510,19 @@ function init() {
   $('#pgSave').innerHTML = `${icon('save', 16)} Сохранить`;
   $('#pgDownload').innerHTML = `${icon('download', 16)} Скачать код`;
   $('#pgShare').innerHTML = `${icon('external', 16)} Поделиться`;
+  $('#pgSnippetsBtn').innerHTML = `${icon('sparkles', 16)} Сниппеты`;
   $('#pgRun').innerHTML = `${icon('play', 16)} Запустить`;
   $('#pgStop').innerHTML = `${icon('stop', 15)} Остановить`;
 
   $('#pgNew').addEventListener('click', newProject);
   $('#pgSave').addEventListener('click', saveProject);
   $('#pgShare').addEventListener('click', shareProject);
+  $('#pgSnippetsBtn').addEventListener('click', () => {
+    const panel = $('#pgSnippetPanel');
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) renderSnippets();
+  });
   $('#pgStop').addEventListener('click', () => runner?.stop());
   $('#pgRun').addEventListener('click', runCurrent);
   $('#pgFontUp').addEventListener('click', () => setFont(2));
