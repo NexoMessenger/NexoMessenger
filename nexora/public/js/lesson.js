@@ -8,7 +8,7 @@ import {
   loadState, addXP, completeLessonPart, saveQuizResult, bumpQuest,
   setDraft, getDraft, getNote, setNote, getSettings, updateSettings,
   statRun, enrollCourse, finishCourseIfDone, unlockAchievement, toggleBookmark,
-  levelInfo, computeStreak, recordActivity, currentUser
+  levelInfo, computeStreak, recordActivity, currentUser, openAuth
 } from './core-academy.js';
 import {
   getLesson, lessonsOfCourse, courseModules, courseStats,
@@ -1478,8 +1478,25 @@ function createGuide() {
 }
 
 // ─── Сборка страницы ────────────────────────────────────────────────────────
+function showAuthGate() {
+  $('#lockPanel').hidden = false;
+  $('#lessonContent').hidden = true;
+  $('#lockPanel').innerHTML = `<div class="glass" style="padding:38px 30px;max-width:560px;margin:48px auto;text-align:center">
+    <div style="color:var(--green);display:grid;place-items:center;margin-bottom:12px">${icon('lock', 36)}</div>
+    <h2 style="margin:0 0 10px">Сначала быстро зарегистрируйся</h2>
+    <p style="color:var(--muted);line-height:1.65;margin:0 0 20px">Уроки открываются после регистрации — это займёт меньше минуты: придумай пароль и введи код из письма. Прогресс, XP, проекты и сертификаты будут надёжно храниться за тобой.</p>
+    <button type="button" class="btn btn-primary" id="authGateBtn" style="padding:13px 28px;font-size:15px">${icon('sparkles', 17)} Создать аккаунт</button>
+    <p style="color:var(--muted);font-size:13.5px;margin:16px 0 0">Уже есть аккаунт? <button type="button" class="linklike" id="authGateLogin">Войти</button></p>
+  </div>`;
+  $('#authGateBtn')?.addEventListener('click', () => openAuth('register'));
+  $('#authGateLogin')?.addEventListener('click', () => openAuth('login'));
+  document.addEventListener('nexora:auth', () => { if (currentUser()) location.reload(); });
+  setTimeout(() => openAuth('register'), 400);
+}
+
 function init() {
   renderTopbar();
+  if (!currentUser()) { showAuthGate(); return; }
   renderSidebar();
 
   const locked = isLocked(loadState(), lesson);

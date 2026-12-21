@@ -485,59 +485,228 @@ export function ensureAuthModal() {
   dlg.id = 'auth-dialog';
   dlg.className = 'modal';
   dlg.innerHTML = `
-    <form class="modal-card" id="auth-form" method="dialog">
+    <form class="modal-card auth-card" id="auth-form" method="dialog">
       <button type="button" class="modal-close" data-close aria-label="Закрыть">${icon('x', 18)}</button>
       <div class="auth-logo">${icon('sparkles', 22)}</div>
-      <h3 id="auth-title">Вход в NEXORA ACADEMY</h3>
-      <p class="muted small" id="auth-note">Демо-режим: аккаунт хранится только в этом браузере. В production — серверная авторизация.</p>
-      <div class="field" id="auth-name-field">
-        <label for="auth-name">Имя</label>
-        <input id="auth-name" type="text" autocomplete="name" placeholder="Как к вам обращаться" />
+
+      <div id="auth-view-main">
+        <h3 id="auth-title">Вход в NEXORA ACADEMY</h3>
+        <p class="muted small" id="auth-note">Демо-режим: аккаунт хранится только в этом браузере.</p>
+        <div class="field" id="auth-name-field" hidden>
+          <label for="auth-name">Имя</label>
+          <input id="auth-name" type="text" autocomplete="name" placeholder="Как к вам обращаться" />
+        </div>
+        <div class="field">
+          <label for="auth-email">Email</label>
+          <input id="auth-email" type="email" required autocomplete="email" placeholder="you@example.com" />
+        </div>
+        <div class="field">
+          <label for="auth-password">Пароль</label>
+          <input id="auth-password" type="password" required autocomplete="current-password" placeholder="Минимум 6 символов" />
+          <div id="auth-pw-meter" hidden>
+            <div class="pw-bar"><i id="auth-pw-fill"></i></div>
+            <span id="auth-pw-label"></span>
+          </div>
+        </div>
+        <p class="form-error" id="auth-error" hidden></p>
+        <button type="submit" class="btn btn-primary btn-block" id="auth-submit">${icon('lock', 16)} Войти</button>
+        <p class="small muted center" id="auth-switch"></p>
       </div>
-      <div class="field">
-        <label for="auth-email">Email</label>
-        <input id="auth-email" type="email" required autocomplete="email" placeholder="you@example.com" />
+
+      <div id="auth-view-code" hidden>
+        <h3>Проверь почту</h3>
+        <p class="muted small">Отправили 6-значный код на <strong id="auth-code-email" style="color:var(--text)"></strong>.<br>Демо-режим: код подставится сам — просто смотри, как цифры загораются.</p>
+        <div class="otp-row" id="auth-otp">
+          ${[0, 1, 2, 3, 4, 5].map(() => '<input class="otp-box" type="text" maxlength="1" inputmode="numeric" autocomplete="one-time-code" aria-label="Цифра кода">').join('')}
+        </div>
+        <p class="otp-status" id="auth-otp-status"></p>
+        <p class="form-error" id="auth-code-error" hidden></p>
+        <div class="auth-code-actions">
+          <button type="button" class="nex-text-btn" id="auth-code-resend">Отправить код ещё раз</button>
+          <button type="button" class="nex-text-btn" id="auth-code-back">Назад</button>
+        </div>
       </div>
-      <div class="field">
-        <label for="auth-password">Пароль</label>
-        <input id="auth-password" type="password" required autocomplete="current-password" placeholder="Минимум 6 символов" />
-      </div>
-      <p class="form-error" id="auth-error" hidden></p>
-      <button type="submit" class="btn btn-primary btn-block" id="auth-submit">${icon('lock', 16)} Войти</button>
-      <p class="small muted center" id="auth-switch"></p>
     </form>`;
   document.body.appendChild(dlg);
+  if (typeof dlg.showModal !== 'function') dlg.showModal = () => dlg.setAttribute('open', '');
+  if (typeof dlg.close !== 'function') dlg.close = () => dlg.removeAttribute('open');
+
+  const mainView = $('#auth-view-main');
+  const codeView = $('#auth-view-code');
+  const err = $('#auth-error');
+  const pwInput = $('#auth-password');
+  const pwMeter = $('#auth-pw-meter');
+  const pwFill = $('#auth-pw-fill');
+  const pwLabel = $('#auth-pw-label');
+  const otpBoxes = $$('#auth-otp .otp-box');
+  const otpStatus = $('#auth-otp-status');
+  const codeError = $('#auth-code-error');
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   let mode = 'login';
+  let pending = null;
+  let otpTimers = [];
+  const clearOtpTimers = () => { otpTimers.forEach(clearTimeout); otpTimers = []; };
+  const later = (fn, ms) => { otpTimers.push(setTimeout(fn, ms)); };
+
+  function scorePassword(pw) {
+    if (pw.length < 6) return { level: 'weak', text: 'Слабый пароль — минимум 6 символов' };
+    let score = 1;
+    if (pw.length >= 10) score++;
+    if (/\d/.test(pw)) score++;
+    if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
+    if (/[^A-Za-z0-9]/.test(pw)) score++;
+    if (score <= 2) return { level: 'weak', text: 'Слабый пароль' };
+    if (score <= 3) return { level: 'medium', text: 'Нормальный пароль' };
+    return { level: 'strong', text: 'Отличный пароль' };
+  }
+
+  function renderMeter() {
+    const pw = pwInput.value;
+    if (mode !== 'register' || !pw) { pwMeter.hidden = true; return; }
+    const res = scorePassword(pw);
+    pwMeter.hidden = false;
+    pwMeter.dataset.level = res.level;
+    pwFill.className = res.level;
+    pwLabel.textContent = res.text;
+  }
+  pwInput.addEventListener('input', renderMeter);
+
   const render = () => {
-    $('#auth-title').textContent = mode === 'login' ? 'Вход в NEXORA ACADEMY' : 'Регистрация в NEXORA ACADEMY';
+    $('#auth-title').textContent = mode === 'login' ? 'Вход в NEXORA ACADEMY' : 'Создай аккаунт';
     $('#auth-name-field').hidden = mode === 'login';
-    $('#auth-submit').innerHTML = `${icon('lock', 16)} ${mode === 'login' ? 'Войти' : 'Создать аккаунт'}`;
+    pwInput.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+    $('#auth-submit').innerHTML = `${icon('lock', 16)} ${mode === 'login' ? 'Войти' : 'Зарегистрироваться'}`;
     $('#auth-switch').innerHTML = mode === 'login'
-      ? 'Нет аккаунта? <button type="button" class="linklike" data-switch="register">Зарегистрироваться</button>'
+      ? 'Нет аккаунта? <button type="button" class="linklike" data-switch="register">Создайте новый</button>'
       : 'Уже есть аккаунт? <button type="button" class="linklike" data-switch="login">Войти</button>';
-    $('#auth-error').hidden = true;
+    err.hidden = true;
+    renderMeter();
   };
-  dlg.addEventListener('click', e => {
-    const sw = e.target.closest('[data-switch]');
-    if (sw) { mode = sw.dataset.switch; render(); return; }
-    if (e.target.closest('[data-close]')) dlg.close();
+  const showMain = () => { clearOtpTimers(); codeView.hidden = true; mainView.hidden = false; };
+  const showCode = () => { mainView.hidden = true; codeView.hidden = false; };
+
+  function genCode() { return String(Math.floor(100000 + Math.random() * 900000)); }
+
+  function resetOtpBoxes() {
+    otpBoxes.forEach(b => { b.value = ''; b.classList.remove('filled', 'ok', 'bad'); b.disabled = false; });
+    codeError.hidden = true;
+    otpStatus.textContent = '';
+    otpStatus.classList.remove('good');
+  }
+
+  function verifyTyped() {
+    if (!pending) return;
+    const typed = otpBoxes.map(b => b.value).join('');
+    if (typed.length < 6) return;
+    if (typed === pending.code) {
+      otpBoxes.forEach(b => b.classList.add('ok'));
+      otpStatus.textContent = 'Код верный!';
+      otpStatus.classList.add('good');
+      later(() => finishRegistration(), reducedMotion ? 200 : 750);
+    } else {
+      otpBoxes.forEach(b => b.classList.add('bad'));
+      codeError.textContent = 'Код не совпал. Демо-режим подставляет верный сам — нажми «Отправить код ещё раз».';
+      codeError.hidden = false;
+      otpStatus.textContent = 'Код не подходит';
+      later(() => { resetOtpBoxes(); otpBoxes[0]?.focus(); }, 850);
+    }
+  }
+
+  function playAutofill() {
+    clearOtpTimers();
+    resetOtpBoxes();
+    if (!pending) return;
+    otpBoxes.forEach(b => { b.disabled = true; });
+    const code = pending.code;
+    if (reducedMotion) {
+      otpBoxes.forEach((b, i) => { b.value = code[i]; b.classList.add('filled', 'ok'); b.disabled = false; });
+      otpStatus.textContent = 'Код подтверждён';
+      otpStatus.classList.add('good');
+      later(() => finishRegistration(), 300);
+      return;
+    }
+    otpStatus.textContent = 'Вводим код…';
+    code.split('').forEach((digit, i) => {
+      later(() => {
+        const box = otpBoxes[i];
+        if (!box) return;
+        box.value = digit;
+        box.classList.add('filled');
+        later(() => box.classList.add('ok'), 170);
+        if (i === code.length - 1) {
+          later(() => {
+            otpBoxes.forEach(b => { b.disabled = false; });
+            verifyTyped();
+          }, 340);
+        }
+      }, 320 + i * 340);
+    });
+  }
+
+  async function finishRegistration() {
+    if (!pending) return;
+    const data = pending;
+    pending = null;
+    try {
+      await registerUser(data);
+      dlg.close();
+      toast('Аккаунт создан, код подтверждён. Добро пожаловать в NEXORA ACADEMY!');
+      updateHeaderAuth();
+      document.dispatchEvent(new CustomEvent('nexora:auth'));
+    } catch (ex) {
+      pending = null;
+      showMain();
+      mode = 'register';
+      render();
+      err.textContent = ex.message;
+      err.hidden = false;
+    }
+  }
+
+  function startCodeFlow(data) {
+    pending = { ...data, code: genCode() };
+    $('#auth-code-email').textContent = data.email;
+    showCode();
+    playAutofill();
+  }
+
+  otpBoxes.forEach((box, i) => {
+    box.addEventListener('input', () => {
+      box.value = box.value.replace(/\D/g, '').slice(-1);
+      box.classList.toggle('filled', !!box.value);
+      box.classList.remove('bad');
+      if (box.value && i < otpBoxes.length - 1) otpBoxes[i + 1].focus();
+      if (otpBoxes.every(b => b.value)) verifyTyped();
+    });
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Backspace' && !box.value && i > 0) otpBoxes[i - 1].focus();
+    });
+    box.addEventListener('paste', (e) => {
+      const text = (e.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+      if (text.length < 2) return;
+      e.preventDefault();
+      [...text].forEach((dgt, j) => { if (otpBoxes[j]) { otpBoxes[j].value = dgt; otpBoxes[j].classList.add('filled'); } });
+      otpBoxes[Math.min(text.length, 5)]?.focus();
+      if (text.length === 6) verifyTyped();
+    });
   });
+
   $('#auth-form').addEventListener('submit', async e => {
     e.preventDefault();
-    const err = $('#auth-error');
+    if (!codeView.hidden) return;
     err.hidden = true;
     const payload = {
       name: $('#auth-name').value,
-      email: $('#auth-email').value,
-      password: $('#auth-password').value
+      email: $('#auth-email').value.trim(),
+      password: pwInput.value
     };
     try {
       if (payload.password.length < 6) throw new Error('Пароль должен быть не короче 6 символов.');
-      if (mode === 'register') await registerUser(payload);
-      else await loginUser(payload);
+      if (mode === 'register') { startCodeFlow(payload); return; }
+      await loginUser(payload);
       dlg.close();
-      toast(mode === 'register' ? 'Аккаунт создан. Добро пожаловать в NEXORA ACADEMY!' : 'С возвращением!');
+      toast('С возвращением!');
       updateHeaderAuth();
       document.dispatchEvent(new CustomEvent('nexora:auth'));
     } catch (ex) {
@@ -545,6 +714,19 @@ export function ensureAuthModal() {
       err.hidden = false;
     }
   });
+
+  dlg.addEventListener('click', e => {
+    const sw = e.target.closest('[data-switch]');
+    if (sw) { mode = sw.dataset.switch; showMain(); render(); return; }
+    if (e.target.closest('[data-close]')) dlg.close();
+  });
+  $('#auth-code-resend').addEventListener('click', () => {
+    if (!pending) return;
+    pending.code = genCode();
+    playAutofill();
+  });
+  $('#auth-code-back').addEventListener('click', () => { showMain(); mode = 'register'; render(); });
+  dlg.addEventListener('close', () => { clearOtpTimers(); });
   render();
 }
 

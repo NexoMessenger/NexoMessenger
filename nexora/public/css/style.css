@@ -985,6 +985,73 @@ dialog.modal::backdrop { background: rgba(2, 5, 3, 0.72); backdrop-filter: blur(
   margin-bottom: 8px;
 }
 
+/* Шкала силы пароля: красная → жёлтая → зелёная с неоновым свечением */
+#auth-pw-meter[hidden] { display: none; }
+#auth-pw-meter { margin-top: 8px; }
+.pw-bar {
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.pw-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 99px;
+  transition: width .35s ease, background .3s ease, box-shadow .3s ease;
+}
+.pw-bar i.weak   { width: 28%;  background: #FF5268; box-shadow: 0 0 12px rgba(255, 82, 104, .85); }
+.pw-bar i.medium { width: 60%;  background: #FFCC55; box-shadow: 0 0 12px rgba(255, 204, 85, .85); }
+.pw-bar i.strong { width: 100%; background: #00FF88; box-shadow: 0 0 14px rgba(0, 255, 136, .9); }
+#auth-pw-label { display: block; margin-top: 5px; font-size: 12px; font-weight: 700; color: var(--muted); }
+#auth-pw-meter[data-level="weak"] #auth-pw-label { color: #FF8FA3; }
+#auth-pw-meter[data-level="medium"] #auth-pw-label { color: #FFCC55; }
+#auth-pw-meter[data-level="strong"] #auth-pw-label { color: #00FF88; }
+
+/* Код из письма: шесть ячеек, цифры «вставляются» и загораются зелёным по очереди */
+.otp-row { display: flex; gap: 10px; justify-content: center; margin: 18px 0 8px; }
+.otp-box {
+  width: 48px;
+  height: 58px;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 800;
+  font-family: inherit;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  outline: none;
+  transition: border-color .25s ease, box-shadow .25s ease, background .25s ease;
+}
+.otp-box:focus { border-color: rgba(0, 255, 136, .7); box-shadow: 0 0 0 3px rgba(0, 255, 136, .15); }
+.otp-box.filled { animation: otpPop .3s ease; }
+.otp-box.ok {
+  border-color: #00FF88;
+  background: rgba(0, 255, 136, 0.14);
+  box-shadow: 0 0 16px rgba(0, 255, 136, .55);
+  color: #8AFFCB;
+}
+.otp-box.bad { border-color: #FF5268; background: rgba(255, 82, 104, 0.12); animation: otpShake .4s ease; }
+@keyframes otpPop {
+  0% { transform: scale(.7); }
+  60% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+@keyframes otpShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+.otp-status { text-align: center; font-size: 13px; color: var(--muted); min-height: 19px; margin: 4px 0 0; }
+.otp-status.good { color: #00FF88; font-weight: 700; }
+.auth-code-actions { display: flex; justify-content: space-between; margin-top: 10px; }
+@media (prefers-reduced-motion: reduce) {
+  .otp-box.filled, .otp-box.bad { animation: none; }
+  .pw-bar i { transition: none; }
+}
+
 #toasts {
   position: fixed;
   right: 16px;

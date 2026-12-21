@@ -233,5 +233,17 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('promo: двойной XP только на первые начисления', storeSrc.includes('isDoubleXpActive') && storeSrc.includes('s.awarded[flag]'));
 }
 
+// ─── 11. Авторизация: вход первым, шкала пароля, код, гейт уроков ─────────
+{
+  const coreSrc = readFileSync(new URL('../public/js/core.js', import.meta.url), 'utf8');
+  check('auth: модалка с видом кода и авто-вводом', coreSrc.includes('auth-view-code') && coreSrc.includes('playAutofill'));
+  check('auth: по умолчанию вход, внизу «Создайте новый»', coreSrc.includes('Создайте новый'));
+  check('auth: шкала силы пароля (scorePassword)', coreSrc.includes('scorePassword') && coreSrc.includes('auth-pw-fill'));
+  const cssSrc = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
+  check('auth: стили шкалы (weak/medium/strong) и OTP-ячеек', cssSrc.includes('.pw-bar i.strong') && cssSrc.includes('.pw-bar i.weak') && cssSrc.includes('.otp-box.ok'));
+  const lessonSrc = readFileSync(new URL('../public/js/lesson.js', import.meta.url), 'utf8');
+  check('auth: уроки закрыты для гостя (гейт регистрации)', lessonSrc.includes('showAuthGate') && lessonSrc.includes('if (!currentUser()) { showAuthGate(); return; }'));
+}
+
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);
