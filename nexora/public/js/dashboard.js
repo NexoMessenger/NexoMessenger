@@ -537,6 +537,7 @@ function renderCertificates() {
     const stats = courseStats(c.slug);
     return stats.lessons > 0 && lessonsOfCourse(c.slug).every(l => isLessonDone(s, l.id));
   });
+  const others = COURSES.filter(c => c.implemented && !finished.includes(c));
   $('#dashMain').innerHTML = `<h1 style="margin:0 0 18px;font-size:28px">Сертификаты</h1>` + (finished.length
     ? finished.map(c => {
         const date = s.enrollments[c.slug]?.finishedAt || Date.now();
@@ -550,7 +551,16 @@ function renderCertificates() {
           <button type="button" class="btn btn-ghost" onclick="window.print()">${icon('download', 16)} Распечатать / PDF</button>
         </div>`;
       }).join('')
-    : `<div class="glass" style="padding:26px;text-align:center"><p style="color:var(--muted);margin-top:0">Сертификат выдаётся после завершения всех уроков курса. Ближе всего ты к курсу:</p><a class="btn btn-primary" href="/courses">Выбрать курс</a></div>`);
+    : `<div class="glass" style="padding:26px;text-align:center"><p style="color:var(--muted);margin:0">Сертификаты можно скачивать уже сейчас по любому курсу — завершение курса для этого не обязательно. Выбери курс ниже.</p></div>`)
+    + (others.length ? `<div class="glass" style="padding:22px;margin-top:18px">
+      <h3 style="margin:0 0 6px">Сертификат по любому курсу</h3>
+      <p style="color:var(--muted);line-height:1.65;font-size:14px;margin:0 0 8px">Скачивание и просмотр доступны без завершения курса. Для незавершённых страница проверки по QR покажет пометку «учебный образец».</p>
+      ${others.map(c => {
+        const list = lessonsOfCourse(c.slug);
+        const dn = list.filter(l => isLessonDone(s, l.id)).length;
+        return `<div class="cert-any-row"><span><strong>${esc(c.name)}</strong> <small>пройдено ${dn}/${list.length} уроков</small></span><a class="btn btn-ghost btn-sm" href="/cert.html?course=${esc(c.slug)}">${icon('graduation', 14)} Сертификат</a></div>`;
+      }).join('')}
+    </div>` : '');
 }
 
 function renderProfile() {

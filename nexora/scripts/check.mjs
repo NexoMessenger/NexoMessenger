@@ -363,8 +363,10 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('cert: подмена подписи ловится', dec2 === null || dec2.valid === false);
   const dashSrcC = readFileSync(new URL('../public/js/dashboard.js', import.meta.url), 'utf8');
   check('cert: кабинет ведёт на страницу сертификата', dashSrcC.includes('/cert.html?course='));
+  check('cert: сертификаты доступны без завершения курса', dashSrcC.includes('Сертификат по любому курсу'));
   const courseSrcC = readFileSync(new URL('../public/js/course-page.js', import.meta.url), 'utf8');
   check('cert: баннер после 100% курса', courseSrcC.includes('cert-banner') && courseSrcC.includes('/cert.html?course='));
+  check('cert: кнопка сертификата на странице курса всегда', (courseSrcC.match(/\/cert\.html\?course=/g) || []).length >= 2);
   const certHtml = readFileSync(new URL('../public/cert.html', import.meta.url), 'utf8');
   const verifyHtml = readFileSync(new URL('../public/verify.html', import.meta.url), 'utf8');
   check('cert: страницы cert/verify + QR-вендор', certHtml.includes('certCanvas') && certHtml.includes('qrcode.min.js') && verifyHtml.includes('verifyMain'));

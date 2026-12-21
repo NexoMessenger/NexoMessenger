@@ -119,6 +119,7 @@ function render() {
           </div>` : `
           ${nextLesson ? `<a class="btn btn-primary" href="/NexoMessenger/learn/${course.slug}/${nextLesson.id}">${icon('play', 16)} ${done ? 'Продолжить обучение' : 'Начать обучение'}: ${esc(nextLesson.title)}</a>` : ''}
           <a class="btn btn-ghost" href="/NexoMessenger/courses">Все курсы</a>
+          <a class="btn btn-ghost" href="/NexoMessenger/cert.html?course=${esc(course.slug)}">${icon('graduation', 16)} Сертификат</a>
           ${enrolled ? '<span class="meta-chip">' + icon('check', 14) + ' Ты уже записан на курс</span>' : ''}`}
         </div>
       </div>

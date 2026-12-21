@@ -179,16 +179,6 @@ function drawCertificate(payload, verifyUrl, number) {
   c.font = '400 28px Manrope, sans-serif';
   c.fillText(`Пройдено уроков: ${payload.ls} · Набрано опыта: ${payload.xp} XP`, W / 2, 770);
 
-  if (!payload.fin) {
-    c.save();
-    c.translate(W / 2, H / 2);
-    c.rotate(-0.24);
-    c.font = '900 92px Manrope, sans-serif';
-    c.fillStyle = 'rgba(255,204,85,0.16)';
-    c.fillText('ОБРАЗЕЦ', 0, 0);
-    c.restore();
-  }
-
   // Низ: подпись | мета | QR | печать
   c.textAlign = 'left';
   c.save();
