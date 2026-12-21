@@ -331,6 +331,8 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('easy: матч полных совпадений', mp.exact === true && mp.matched === 2);
   const mp2 = matchMod.matchProgress('a\nb\nc', 'a\nX');
   check('easy: матч частичный с первой ошибкой', mp2.exact === false && mp2.matched === 1 && mp2.firstMismatch === 1);
+  const mp3 = matchMod.matchProgress("name = input()\nprint(1)", "name = input()\n\nprint(1)\n");
+  check('easy: пустые строки не ломают матч', mp3.exact === true && mp3.matched === 2);
   const storeSrcE = readFileSync(new URL('../public/js/academy-store.js', import.meta.url), 'utf8');
   check('ui: режимы mobile/desktop в хранилище', storeSrcE.includes('applyUiMode') && storeSrcE.includes('uiMode') && storeSrcE.includes('nexora:settings'));
   const dashSrcE = readFileSync(new URL('../public/js/dashboard.js', import.meta.url), 'utf8');

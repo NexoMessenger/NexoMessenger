@@ -11,7 +11,7 @@ import {
   levelInfo, computeStreak, recordActivity, currentUser, openAuth,
   buyCourse, ownsCourse, getNexBalance, applyUiMode
 } from './core-academy.js';
-import { matchProgress, normalizeLines, trimBlankEdges } from './easy-match.js';
+import { matchProgress, normalizeLines, contentLines } from './easy-match.js';
 import { openWallet } from './wallet.js';
 import {
   getLesson, lessonsOfCourse, courseModules, courseStats,
@@ -995,7 +995,7 @@ function renderEasyGhost() {
   if (!ghost || !easyTarget) return;
   const m = easyMatchNow();
   easyLastMatch = m;
-  const lines = trimBlankEdges(normalizeLines(easyTarget.code));
+  const lines = contentLines(easyTarget.code);
   const pct = m.total ? Math.round((m.matched / m.total) * 100) : 0;
   const wrongFile = activeFile !== easyTarget.file;
   ghost.innerHTML = `

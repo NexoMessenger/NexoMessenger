@@ -25,7 +25,7 @@ export class PyRunner {
   }
 
   _spawn() {
-    const worker = new Worker(new URL('./workers/python-worker.js', import.meta.url), { type: 'classic' });
+    const worker = new Worker(new URL('./workers/python-worker.js?v=2', import.meta.url), { type: 'classic' });
     this.worker = worker;
     worker.onmessage = (ev) => this._onMessage(ev.data || {});
     worker.onerror = () => {

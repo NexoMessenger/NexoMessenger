@@ -6,6 +6,13 @@ export function normalizeLines(code) {
   return String(code || '').replace(/\r\n/g, '\n').split('\n').map(l => l.replace(/\s+$/, ''));
 }
 
+/** Все непустые строки кода: пустые строки семантически ничего не значат,
+ * поэтому матч их игнорирует (раньше резались только края — пустая строка
+ * в середине ломала позиционное сравнение и блокировала проверку). */
+export function contentLines(code) {
+  return normalizeLines(code).filter(l => l.trim() !== '');
+}
+
 export function trimBlankEdges(lines) {
   const out = lines.slice();
   while (out.length && out[0].trim() === '') out.shift();
@@ -18,8 +25,8 @@ export function trimBlankEdges(lines) {
  * @returns {{total:number, matched:number, exact:boolean, lineStates:boolean[], firstMismatch:number}}
  */
 export function matchProgress(solution, current) {
-  const sol = trimBlankEdges(normalizeLines(solution));
-  const cur = trimBlankEdges(normalizeLines(current));
+  const sol = contentLines(solution);
+  const cur = contentLines(current);
   const lineStates = sol.map((line, i) => cur[i] !== undefined && cur[i] === line);
   const matched = lineStates.filter(Boolean).length;
   const exact = sol.length === cur.length && matched === sol.length;
