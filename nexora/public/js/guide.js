@@ -68,6 +68,7 @@ export class NexGuide {
     this.typing = null;
     this.active = false;
     this.collapsed = false;
+    this.userHidden = false;
     this._build();
     if (!this.enabled) this.fab.hidden = false;
     this._reposition = () => this._placeSpotlight();
@@ -97,6 +98,7 @@ export class NexGuide {
           <button type="button" class="btn btn-ghost btn-sm" data-act="back">${icon('arrowLeft', 14)} Назад</button>
           <button type="button" class="btn btn-ghost btn-sm" data-act="simpler">Объясни проще</button>
           <button type="button" class="btn btn-ghost btn-sm" data-act="hint">Ещё подсказка</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="hide">${icon('eyeOff', 14)} Скрыть подсказки</button>
           <button type="button" class="btn btn-primary btn-sm" data-act="next">Далее ${icon('arrowRight', 14)}</button>
         </div>
         <div class="nex-actions nex-actions-sub">
@@ -131,6 +133,7 @@ export class NexGuide {
       else if (act === 'collapse') this.collapse();
       else if (act === 'skip') this.finishTour();
       else if (act === 'disable') this.disable();
+      else if (act === 'hide') this.hideHints();
     });
     this.textEl.addEventListener('click', () => this._finishTyping());
   }
@@ -148,7 +151,7 @@ export class NexGuide {
   }
 
   start() {
-    if (!this.enabled || !this.steps.length) return;
+    if (!this.enabled || this.userHidden || !this.steps.length) return;
     this.active = true;
     this.card.hidden = false;
     this.fab.hidden = true;
@@ -156,6 +159,7 @@ export class NexGuide {
   }
 
   showStep(i) {
+    if (this.userHidden) return;
     if (i < 0 || i >= this.steps.length) { this.finishTour(); return; }
     this.index = i;
     this.hintLevel = 0;
@@ -179,7 +183,7 @@ export class NexGuide {
   }
 
   notify(kind) {
-    if (!this.active) return;
+    if (!this.active || this.userHidden) return;
     const step = this.steps[this.index];
     if (!step?.wait) return;
     const matches =
@@ -191,11 +195,11 @@ export class NexGuide {
     this.nextBtn.disabled = false;
     this.nextBtn.innerHTML = `Далее ${icon('arrowRight', 14)}`;
     this._setState('joyful');
-    setTimeout(() => { if (this.active && !this.waitingFor) this._advance(); }, 900);
+    setTimeout(() => { if (this.active && !this.waitingFor && !this.userHidden) this._advance(); }, 900);
   }
 
   reactSuccess(text = 'Задание выполнено! Отличная работа — урок засчитан, XP начислен.') {
-    if (!this.enabled) return;
+    if (!this.enabled || this.userHidden) return;
     this.active = true;
     this.card.hidden = false;
     this.fab.hidden = true;
@@ -209,7 +213,7 @@ export class NexGuide {
   }
 
   reactError(text) {
-    if (!this.enabled) return;
+    if (!this.enabled || this.userHidden) return;
     this.active = true;
     this.card.hidden = false;
     this.fab.hidden = true;
@@ -219,6 +223,7 @@ export class NexGuide {
   }
 
   finishTour() {
+    this.userHidden = false;
     this.active = false;
     this.waitingFor = null;
     this.card.hidden = true;
@@ -231,9 +236,25 @@ export class NexGuide {
     this.card.hidden = true;
     this.fab.hidden = false;
     this.collapsed = true;
+    this.clearSpotlight();
+  }
+
+  /** Кнопка «Скрыть подсказки»: прячем карточку и подсветку-указатель до конца урока,
+   * реакции гида не воскрешают интерфейс. Вернуть — плавающая кнопка NEX (fab). */
+  hideHints() {
+    this.userHidden = true;
+    this.card.hidden = true;
+    this.fab.hidden = false;
+    this.clearSpotlight();
   }
   _onFab() {
     if (!this.enabled) { this.enable(); this.start(); }
+    else if (this.userHidden) {
+      this.userHidden = false;
+      this.fab.hidden = true;
+      this.card.hidden = false;
+      if (this.steps.length) this.showStep(Math.min(Math.max(this.index, 0), this.steps.length - 1));
+    }
     else this.expand();
   }
 
@@ -247,6 +268,7 @@ export class NexGuide {
   disable() {
     updateSettings({ guide: false });
     this.enabled = false;
+    this.userHidden = false;
     this.active = false;
     this.waitingFor = null;
     this.card.hidden = true;
@@ -260,6 +282,7 @@ export class NexGuide {
   enable() {
     updateSettings({ guide: true });
     this.enabled = true;
+    this.userHidden = false;
     this.root.hidden = false;
     this.fab.hidden = false;
     this.card.hidden = true;

@@ -458,7 +458,7 @@ export const PYTHON_LESSONS_PART5 = [
         content: "Если в потомке не переопределить метод, вызовется родительский: Cat().voice() без своего метода напечатает «...»."
       }
     ],
-    starterCode: "class Animal:\n    def voice(self):\n        print(\"...\")\n\nclass Cat(Animal):\n    # Переопредели voice: кот мяукает\n\nclass Dog(Animal):\n    # Переопредели voice: собака гавкает",
+    starterCode: "class Animal:\n    def voice(self):\n        print(\"...\")\n\nclass Cat(Animal):\n    # Переопредели voice: кот мяукает\n    pass\n\nclass Dog(Animal):\n    # Переопредели voice: собака гавкает\n    pass",
     guide: [
       {
         target: "editor",

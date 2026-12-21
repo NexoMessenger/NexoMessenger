@@ -122,10 +122,10 @@ const PYTHON_LESSONS_BASE = [
     duration: 10, xp: 60, fileName: 'main.py', lang: 'python',
     theory: [
       { type: 'text', content: 'Команда input() запрашивает текст у пользователя. То, что человек ввёл с клавиатуры, становится значением. Внутри скобок можно написать приглашение.' },
-      { type: 'code', language: 'python', content: L(['name = input("Как тебя зовут? ")', 'print(f"Привет, {name}!")']) },
+      { type: 'code', language: 'python', content: L(['name = input("Как тебя зовут? ")', 'print("Привет, " + name + "!")']) },
       { type: 'output', content: L(['Как тебя зовут? Мария', 'Привет, Мария!']) },
-      { type: 'text', content: 'Строки можно «склеивать» знаком + или использовать f-строки: в фигурных скобках {} подставляется значение переменной.' },
-      { type: 'code', language: 'python', content: 'print(f"Привет, {name}!")' },
+      { type: 'text', content: 'Строки можно «склеивать» знаком +: Python соединит части слева направо в одну строку.' },
+      { type: 'code', language: 'python', content: 'print("Привет, " + name + "!")' },
       { type: 'note', content: 'input() всегда возвращает текст (строку), даже если ввели цифры. Для вычислений текст нужно превратить в число: int(input()).' }
     ],
     starterCode: '# Спроси имя и поздоровайся\n',
@@ -144,9 +144,9 @@ const PYTHON_LESSONS_BASE = [
       hints: [
         'Сохрани ввод: name = input()',
         'Склей строку знаком + : "Привет, " + name + "!"',
-        'Или используй f-строку: print(f"Привет, {name}!")'
+        'Не забудь восклицательный знак в конце: + "!"'
       ],
-      solution: L(['name = input()', 'print(f"Привет, {name}!")'])
+      solution: L(['name = input()', 'print("Привет, " + name + "!")'])
     },
     quiz: [
       {
@@ -163,9 +163,9 @@ const PYTHON_LESSONS_BASE = [
       }
     ],
     demo: [
-      { caption: "input() читает ввод пользователя:", code: "name = input(\"Имя: \")\nprint(f\"Привет, {name}!\")" },
-      { caption: "f-строка подставляет значение переменной:", code: "city = \"Казань\"\nprint(f\"Город: {city}\")", output: "Город: Казань" },
-      { caption: "А теперь полное решение из задания:", code: "name = input()\nprint(f\"Привет, {name}!\")", output: "Привет, Мария!" }
+      { caption: "input() читает ввод пользователя:", code: "name = input(\"Имя: \")\nprint(\"Привет, \" + name + \"!\")" },
+      { caption: "Строки склеиваются знаком +:", code: "city = \"Казань\"\nprint(\"Город: \" + city)", output: "Город: Казань" },
+      { caption: "А теперь полное решение из задания:", code: "name = input()\nprint(\"Привет, \" + name + \"!\")", output: "Привет, Мария!" }
     ],
     nextLesson: 'python-004'
   },
