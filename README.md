@@ -159,3 +159,9 @@ under Settings → Secrets and variables → Actions → **Variables**, then re-
 - Row Level Security on every table: users cannot read private conversations/groups they don't belong to, cannot post to channels without authorization, cannot edit other profiles, and cannot self-grant admin roles (role changes require owner/admin policies).
 - Only the anon key ships in the frontend. Passwords are handled by Supabase Auth (production) — never stored in app tables.
 ```
+
+---
+
+## NEXORA ACADEMY (интерактивная школа программирования)
+
+В папке [`nexora/`](nexora/README.md) находится **NEXORA ACADEMY** — бесплатная интерактивная школа программирования: настоящий код в браузере (Python в Web Worker на Pyodide, веб в изолированном превью), уроки с автопроверкой, наставник NEX, XP вместо денег и кабинет ученика. Запуск демо: `cd nexora && npm install && npm run demo` (http://localhost:8080). Подробности — в `nexora/README.md`, `nexora/PROGRESS.md` и `nexora/database/academy-schema.sql`.

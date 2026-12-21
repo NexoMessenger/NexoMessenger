@@ -1,0 +1,115 @@
+// ─── NEXORA ACADEMY · Каталог курсов (/courses) ─────────────────────────────
+// Скорость: карточки рисуются СРАЗУ из лёгкого каталога (courses.js), а тяжёлый
+// контент всех уроков подгружается после первой отрисовки и дополняет счётчики.
+
+import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader } from './core-academy.js';
+import { COURSES, LEVEL_LABELS, CATEGORY_LABELS } from './content/courses.js';
+
+initChrome();
+mountAcademyHeader();
+$('#yearNow').textContent = new Date().getFullYear();
+
+let levelFilter = 'all';
+let categoryFilter = 'all';
+let mineOnly = false;
+// slug -> {stats, done, total}
+let statsMap = null;
+
+const LEVEL_FILTERS = [
+  ['all', 'Все уровни'],
+  ['beginner', 'Для начинающих'],
+  ['intermediate', 'Средний уровень'],
+  ['advanced', 'Продвинутый']
+];
+const CATEGORY_FILTERS = [
+  ['all', 'Все направления'],
+  ['web', 'Веб-разработка'],
+  ['programming', 'Разработка программ'],
+  ['games', 'Разработка игр'],
+  ['data', 'Базы данных']
+];
+
+function pillRow(hostId, items, current, onPick) {
+  $(hostId).innerHTML = items.map(([v, label]) =>
+    `<button type="button" class="pill-filter ${v === current ? 'active' : ''}" data-v="${esc(v)}">${esc(label)}</button>`).join('');
+  $$(`${hostId} .pill-filter`).forEach(b => b.addEventListener('click', () => onPick(b.dataset.v)));
+}
+
+function renderFilters() {
+  pillRow('#levelFilters', LEVEL_FILTERS, levelFilter, (v) => { levelFilter = v; renderFilters(); renderGrid(); });
+  const cats = [...CATEGORY_FILTERS, ['mine', 'Мои курсы']];
+  pillRow('#categoryFilters', cats, mineOnly ? 'mine' : categoryFilter, (v) => {
+    if (v === 'mine') { mineOnly = !mineOnly; }
+    else { categoryFilter = v; mineOnly = false; }
+    renderFilters(); renderGrid();
+  });
+}
+
+function formatTime(minutes) {
+  if (!minutes) return 'скоро';
+  if (minutes < 60) return `≈ ${minutes} мин`;
+  const h = Math.round((minutes / 60) * 10) / 10;
+  return `≈ ${h} ч`;
+}
+
+function renderGrid() {
+  const state = loadState();
+  const enrolled = new Set(Object.keys(state.enrollments || {}));
+  const list = COURSES.filter(c => {
+    if (levelFilter !== 'all' && c.level !== levelFilter) return false;
+    if (mineOnly && !enrolled.has(c.slug)) return false;
+    if (!mineOnly && categoryFilter !== 'all' && !c.categories.includes(categoryFilter)) return false;
+    return true;
+  });
+
+  $('#coursesEmpty').hidden = list.length > 0;
+  $('#coursesGrid').innerHTML = list.map(c => {
+    const info = statsMap?.[c.slug];
+    const stats = info?.stats;
+    const done = info?.done || 0;
+    const pct = info && info.total ? Math.round((done / info.total) * 100) : 0;
+    const started = done > 0;
+    const finished = !!info && info.total > 0 && done >= info.total;
+    const btnLabel = !c.implemented ? 'Смотреть план курса' : finished ? 'Пройти ещё раз' : started ? 'Продолжить обучение' : 'Начать обучение';
+    const cnt = (v) => (stats ? String(v) : '…');
+    return `<a class="course-card" href="/course/${esc(c.slug)}" style="--cc:${esc(c.color || '#00FF88')}">
+      ${!c.implemented ? '<span class="course-soon">СКОРО</span>' : ''}
+      <div class="course-card-top">
+        <span class="course-logo"><img src="${esc(c.logo)}" alt="Логотип ${esc(c.name)}" loading="lazy"></span>
+        <div><h3>${esc(c.name)}</h3>
+        <span style="color:var(--muted);font-size:13px">${esc(LEVEL_LABELS[c.level] || '')} · ${c.categories.map(x => esc(CATEGORY_LABELS[x] || x)).join(', ')}</span></div>
+      </div>
+      <p class="cc-desc">${esc(c.desc)}</p>
+      <div class="course-meta">
+        <span class="meta-chip">${icon('book', 13)} ${c.implemented ? `${cnt(stats?.lessons)} уроков` : 'уроки в разработке'}</span>
+        <span class="meta-chip">${icon('code', 13)} ${c.implemented ? `${cnt(stats?.practical)} практик` : '—'}</span>
+        <span class="meta-chip">${icon('sparkles', 13)} ${c.implemented ? `${cnt(stats?.projects)} проекта` : '—'}</span>
+        <span class="meta-chip">${icon('clock', 13)} ${c.implemented ? (stats ? formatTime(stats.minutes) : '…') : 'скоро'}</span>
+        ${c.implemented ? `<span class="meta-chip">${icon('zap', 13)} до ${stats ? stats.xp : '…'} XP</span>` : ''}
+      </div>
+      ${c.implemented && started ? `<div class="course-progress-row"><div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div><span>${pct}%</span></div>` : ''}
+      <span class="btn ${c.implemented ? 'btn-primary' : 'btn-ghost'}" style="justify-content:center">${esc(btnLabel)} ${icon('arrowRight', 15)}</span>
+    </a>`;
+  }).join('');
+}
+
+renderFilters();
+renderGrid();
+
+// Подгружаем контент уроков после первой отрисовки — дополняем счётчики и прогресс.
+import('./content/index.js')
+  .then(mod => {
+    statsMap = {};
+    for (const c of COURSES) {
+      if (!c.implemented) continue;
+      const stats = mod.courseStats(c.slug);
+      const lessons = mod.lessonsOfCourse(c.slug);
+      const st = loadState();
+      statsMap[c.slug] = { stats, total: lessons.length, done: lessons.filter(l => mod.isLessonDone(st, l.id)).length };
+    }
+    renderGrid();
+  })
+  .catch(() => { /* карточки уже видны; счётчики останутся «…» */ });
+
+window.addEventListener('nexora:xp', renderGrid);
+window.addEventListener('nexora:auth', () => { mountAcademyHeader(); renderGrid(); });

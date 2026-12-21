@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Курсы программирования — NEXORA ACADEMY</title>
+<meta name="description" content="Каталог интерактивных курсов NEXORA ACADEMY: Python, HTML, CSS и JavaScript полностью доступны бесплатно в браузере.">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/components.css">
+<link rel="stylesheet" href="/css/academy.css">
+<link rel="stylesheet" href="/css/responsive.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="logo" href="/" aria-label="NEXORA ACADEMY — на главную">
+      <span class="logo-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 64 64"><path d="M18 46V18l28 28V18" stroke="#00ff88" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="logo-text">NEXORA<small style="display:block">ACADEMY</small></span>
+    </a>
+    <span class="demo-badge">Демо-режим</span>
+    <nav class="main-nav" id="main-nav" aria-label="Основная навигация">
+      <a href="/">Главная</a>
+      <a href="/courses" class="active">Курсы</a>
+      <a href="/playground">Практика</a>
+      <a href="/dashboard.html#projects">Проекты</a>
+      <a href="/playground">Песочница</a>
+      <a href="/dashboard.html#rating">Рейтинг</a>
+    </nav>
+    <div class="header-actions" data-auth-area></div>
+    <button class="burger" id="burger" aria-label="Меню" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 18h16"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="container" style="padding-top:34px;padding-bottom:70px">
+  <span class="badge"><span class="dot"></span> Каталог курсов</span>
+  <h1 style="font-size:clamp(30px,4.5vw,44px);margin:14px 0 8px">Выбери свой язык <span class="accent-word">программирования</span></h1>
+  <p style="color:var(--muted);max-width:680px;line-height:1.65;margin:0">Обучение полностью бесплатное: уроки с настоящим запуском кода прямо в браузере, задания с автопроверкой и наставник NEX. Начни с Python или с веба — HTML, CSS и JavaScript.</p>
+
+  <div class="filter-bar" id="levelFilters"></div>
+  <div class="filter-bar" id="categoryFilters" style="margin-top:-8px"></div>
+
+  <div class="courses-grid" id="coursesGrid"></div>
+  <p id="coursesEmpty" hidden style="color:var(--muted);text-align:center;padding:30px">По этим фильтрам курсов нет. Попробуй «Все уровни» или категорию «Все».</p>
+</main>
+
+<footer class="site-footer">
+  <div class="container" style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;padding:22px 0">
+    <span style="font-weight:800">NEXORA <span style="color:var(--green)">ACADEMY</span></span>
+    <nav style="display:flex;gap:18px;flex-wrap:wrap">
+      <a href="/courses">Курсы</a><a href="/playground">Песочница</a><a href="/dashboard.html">Кабинет</a><a href="/legal.html">Правовая информация</a>
+    </nav>
+    <span style="color:var(--muted);font-size:13px">© <span id="yearNow"></span> NEXORA ACADEMY · Обучение бесплатно</span>
+  </div>
+</footer>
+
+<script type="module" src="/js/courses-page.js"></script>
+</body>
+</html>

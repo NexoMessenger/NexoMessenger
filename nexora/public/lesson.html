@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Урок — NEXORA ACADEMY</title>
+<meta name="description" content="Интерактивный урок программирования в NEXORA ACADEMY: код в браузере, настоящий запуск, подсказки NEX и XP за задания.">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/components.css">
+<link rel="stylesheet" href="/css/academy.css">
+<link rel="stylesheet" href="/css/responsive.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<script type="importmap">
+{
+  "imports": {
+    "codemirror": "/assets/js/vendor/cm/codemirror.js",
+    "@codemirror/state": "/assets/js/vendor/cm/codemirror-state.js",
+    "@codemirror/view": "/assets/js/vendor/cm/codemirror-view.js",
+    "@codemirror/commands": "/assets/js/vendor/cm/codemirror-commands.js",
+    "@codemirror/language": "/assets/js/vendor/cm/codemirror-language.js",
+    "@codemirror/autocomplete": "/assets/js/vendor/cm/codemirror-autocomplete.js",
+    "@codemirror/search": "/assets/js/vendor/cm/codemirror-search.js",
+    "@codemirror/lang-python": "/assets/js/vendor/cm/codemirror-lang-python.js",
+    "@codemirror/lang-html": "/assets/js/vendor/cm/codemirror-lang-html.js",
+    "@codemirror/lang-css": "/assets/js/vendor/cm/codemirror-lang-css.js",
+    "@codemirror/lang-javascript": "/assets/js/vendor/cm/codemirror-lang-javascript.js",
+    "@lezer/common": "/assets/js/vendor/cm/lezer-common.js",
+    "@lezer/highlight": "/assets/js/vendor/cm/lezer-highlight.js",
+    "@lezer/lr": "/assets/js/vendor/cm/lezer-lr.js",
+    "@lezer/python": "/assets/js/vendor/cm/lezer-python.js",
+    "@lezer/html": "/assets/js/vendor/cm/lezer-html.js",
+    "@lezer/css": "/assets/js/vendor/cm/lezer-css.js",
+    "@lezer/javascript": "/assets/js/vendor/cm/lezer-javascript.js",
+    "crelt": "/assets/js/vendor/cm/crelt.js",
+    "style-mod": "/assets/js/vendor/cm/style-mod.js",
+    "@codemirror/lint": "/assets/js/vendor/cm/codemirror-lint.js",
+    "@codemirror/streamparser": "/assets/js/vendor/cm/codemirror-streamparser.js",
+    "@marijn/find-cluster-break": "/assets/js/vendor/cm/marijn-find-cluster-break.js",
+    "w3c-keyname": "/assets/js/vendor/cm/w3c-keyname.js"
+  }
+}
+</script>
+</head>
+<body>
+<header class="lesson-topbar">
+  <button type="button" class="lt-btn" id="ltSidebarBtn" aria-label="Содержание курса"></button>
+  <a class="lt-logo" href="/">
+    <span class="logo-badge">N</span><span>NEXORA ACADEMY</span>
+  </a>
+  <div class="lt-crumb" id="ltCrumb"></div>
+  <div style="flex:1"></div>
+  <div class="lt-progress" id="ltProgress" title="Прогресс курса"></div>
+  <span class="lt-xp" id="ltXp"></span>
+  <button type="button" class="lt-btn" id="ltGuideBtn"></button>
+  <button type="button" class="lt-btn" id="ltBookmarkBtn" title="В избранное"></button>
+  <button type="button" class="lt-btn" id="ltFsBtn"></button>
+  <a class="lt-btn" id="ltExit" href="/courses"></a>
+</header>
+
+<div class="lesson-shell">
+  <aside class="lesson-sidebar" id="lessonSidebar"></aside>
+  <main class="lesson-main" id="lessonMain">
+    <div id="lockPanel" hidden></div>
+    <div id="lessonContent">
+      <nav class="lesson-tabs" id="lessonTabs" role="tablist"></nav>
+      <section class="lesson-panel" id="panel-theory" data-panel="theory"></section>
+      <section class="lesson-panel" id="panel-video" data-panel="video" hidden></section>
+      <section class="lesson-panel" id="panel-practice" data-panel="practice" hidden>
+        <div class="practice-wrap" id="practiceWrap">
+          <div class="task-card glass" id="taskCard"></div>
+          <div class="panes" id="panes">
+            <div class="pane pane-editor">
+              <div class="editor-pane" id="editorPane"></div>
+            </div>
+            <div class="pane-divider" id="paneDivider" title="Потяни, чтобы изменить ширину"></div>
+            <div class="pane pane-result">
+              <div class="result-pane" id="resultPane"></div>
+            </div>
+          </div>
+          <div class="practice-actions" id="practiceActions"></div>
+          <div class="check-panel" id="checkPanel"></div>
+        </div>
+      </section>
+      <section class="lesson-panel" id="panel-quiz" data-panel="quiz" hidden></section>
+      <section class="lesson-panel" id="panel-notes" data-panel="notes" hidden></section>
+    </div>
+  </main>
+</div>
+
+<div class="symbol-bar" id="symbolBar" aria-label="Символы для кода"></div>
+
+<script type="module" src="/js/lesson.js"></script>
+</body>
+</html>

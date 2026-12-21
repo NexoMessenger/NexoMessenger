@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>NEXORA ACADEMY — научись программировать с нуля бесплатно</title>
+<meta name="description" content="NEXORA ACADEMY — бесплатная интерактивная школа программирования: настоящий код в браузере, запуск Python и веб-страниц, наставник NEX, XP за каждый урок.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307100b'/%3E%3Cpath d='M18 46V18l28 28V18' stroke='%2300ff88' stroke-width='7' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css?v=academy1">
+<link rel="stylesheet" href="/css/components.css?v=academy1">
+<link rel="stylesheet" href="/css/academy.css?v=academy1">
+<link rel="stylesheet" href="/css/hero.css?v=academy1">
+<link rel="stylesheet" href="/css/responsive.css?v=academy1">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="logo" href="/" aria-label="NEXORA ACADEMY — на главную">
+      <span class="logo-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 64 64"><path d="M18 46V18l28 28V18" stroke="#00ff88" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="logo-text">NEXORA<small style="display:block">ACADEMY</small></span>
+    </a>
+    <span class="demo-badge">Демо-режим</span>
+    <nav class="main-nav" id="main-nav" aria-label="Основная навигация">
+      <a href="/" class="active">Главная</a>
+      <a href="/courses">Курсы</a>
+      <a href="/playground">Практика</a>
+      <a href="/dashboard.html#projects">Проекты</a>
+      <a href="/playground">Песочница</a>
+      <a href="/dashboard.html#rating">Рейтинг</a>
+    </nav>
+    <div class="header-actions" data-auth-area></div>
+    <button class="burger" id="burger" aria-label="Меню" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 18h16"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <!-- ═══ Главный экран ═══ -->
+  <section class="container hero">
+    <div class="hero-copy">
+      <span class="badge"><span class="dot"></span> Интерактивная школа программирования</span>
+      <h1>Научись программировать<br><span class="accent-word">с нуля.</span></h1>
+      <p class="lead">Пиши настоящий код прямо в браузере, запускай программы и создавай сайты с нуля. Без установки программ и оплаты — первый урок уже ждёт тебя, а наставник NEX проведёт по шагам.</p>
+    </div>
+
+    <!-- Визуальная демонстрация (не выполняет код посетителя) -->
+    <div class="hero-demo-ac" id="heroDemo" aria-hidden="true">
+      <div class="hd-windows">
+        <div class="hd-window">
+          <div class="hd-win-head">
+            <span class="hd-dots"><i></i><i></i><i></i></span>
+            <span class="hd-file" id="hdFile"><img id="hdFileIcon" src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.15.1/icons/python/python-original.svg" alt="">main.py</span>
+            <span class="hd-run" id="hdRun">▶ Запустить</span>
+          </div>
+          <div class="hd-code" id="hdCode"></div>
+        </div>
+        <div class="hd-window">
+          <div class="hd-win-head">
+            <span class="hd-dots"><i></i><i></i><i></i></span>
+            <span id="hdTermTitle">Терминал</span>
+          </div>
+          <div class="hd-term-body" id="hdTerm"></div>
+          <div class="hd-preview-card" id="hdPreview">
+            <h3>Мой первый сайт</h3>
+            <p>Так выглядит страница, которую ты только что написал.</p>
+            <span class="hd-preview-btn">Крутая кнопка</span>
+          </div>
+        </div>
+      </div>
+      <div class="hd-captions"><span>1 · Пишем код</span><span>2 · Запускаем — и видим результат</span></div>
+      <div class="hd-nex-line" id="hdNex">
+        <span style="color:var(--green)">◆</span><span id="hdNexText">Отлично! Первая программа готова!</span>
+      </div>
+    </div>
+
+    <div class="hero-actions">
+      <a class="btn btn-primary btn-lg" href="/courses">Начать обучение бесплатно →</a>
+      <a class="btn btn-ghost btn-lg" href="/learn/python/python-001">Попробовать первый урок</a>
+    </div>
+    <div class="hero-advantages" id="advantages">
+      <div class="adv-item"><span class="adv-ico">₽0</span><span>Бесплатное обучение<br><small>все уроки, практика и XP без оплаты</small></span></div>
+      <div class="adv-item"><span class="adv-ico" data-icon="terminal"></span><span>Практика в браузере<br><small>настоящий запуск кода, без установки</small></span></div>
+      <div class="adv-item"><span class="adv-ico" data-icon="sparkles"></span><span>Помощник NEX<br><small>подсказки по шагам и разбор ошибок</small></span></div>
+      <div class="adv-item"><span class="adv-ico" data-icon="graduation"></span><span>С нуля до проектов<br><small>от первой строки до своей игры</small></span></div>
+    </div>
+  </section>
+
+  <!-- ═══ Языки ═══ -->
+  <section class="container" style="padding-top:10px">
+    <h2 style="margin:0 0 4px">Популярные языки</h2>
+    <p style="color:var(--muted);margin:0">Python, HTML, CSS и JavaScript доступны полностью уже сейчас. Остальные курсы честно помечены «скоро».</p>
+    <div class="lang-strip" id="langStrip"></div>
+  </section>
+
+  <!-- ═=\u200b═ Доступные курсы ═══ -->
+  <section class="container" style="padding-top:36px">
+    <div style="display:flex;align-items:baseline;gap:16px;flex-wrap:wrap">
+      <h2 style="margin:0">Доступные курсы</h2>
+      <a href="/courses" style="color:var(--mint);font-weight:700">Весь каталог →</a>
+    </div>
+    <div class="courses-grid" id="homeCourses" style="margin-top:20px"></div>
+  </section>
+
+  <!-- ═══ Как проходит обучение ═══ -->
+  <section class="container" style="padding-top:54px">
+    <h2 style="margin:0 0 8px">Как проходит обучение</h2>
+    <p style="color:var(--muted);margin:0 0 24px;max-width:640px;line-height:1.65">Никакой пассивной теории: каждый урок — это твой код, настоящий запуск и проверка. NEX рядом на каждом шаге.</p>
+    <div class="dash-grid" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">
+      <div class="glass module-card" style="margin:0"><span class="module-num">1</span><h3 style="margin:12px 0 8px">Короткий конспект</h3><p style="color:var(--muted);line-height:1.6;margin:0">Простыми словами и с примерами: что такое переменная, условия и циклы — за 5–10 минут.</p></div>
+      <div class="glass module-card" style="margin:0"><span class="module-num">2</span><h3 style="margin:12px 0 8px">Код в редакторе</h3><p style="color:var(--muted);line-height:1.6;margin:0">Подсветка синтаксиса, автодополнение и подсказки NEX прямо поверх редактора.</p></div>
+      <div class="glass module-card" style="margin:0"><span class="module-num">3</span><h3 style="margin:12px 0 8px">Настоящий запуск</h3><p style="color:var(--muted);line-height:1.6;margin:0">Python работает в изолированном воркере, сайты — в песочнице превью. Результат не рисуется — он выполняется.</p></div>
+      <div class="glass module-card" style="margin:0"><span class="module-num">4</span><h3 style="margin:12px 0 8px">XP и следующий уровень</h3><p style="color:var(--muted);line-height:1.6;margin:0">Задания проверяет автомат, XP качает уровень от «Новичок» до «Легенда NEXORA», а серия дней держит в тонусе.</p></div>
+    </div>
+  </section>
+
+  <!-- ═══ Пример урока ═══ -->
+  <section class="container" style="padding-top:54px">
+    <h2 style="margin:0 0 20px">Так выглядит урок изнутри</h2>
+    <div class="glass" style="padding:22px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px">
+        <span class="meta-chip" data-icon="code"></span><span>main.py</span>
+        <span class="meta-chip">Задание: выведи «Привет, мир!»</span>
+        <span style="flex:1"></span>
+        <span class="meta-chip" data-icon="zap"></span><span>+60 XP за урок</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px">
+        <div class="hd-window" style="min-height:170px">
+          <div class="hd-win-head"><span class="hd-file">Код ученика</span><span class="hd-run hot" style="margin-left:auto">▶ Запустить</span></div>
+          <div class="hd-code"><span class="tk-f">print</span>(<span class="tk-s">"Привет, мир!"</span>)</div>
+        </div>
+        <div class="hd-window" style="min-height:170px">
+          <div class="hd-win-head"><span>Терминал · настоящий вывод программы</span></div>
+          <div class="hd-term-body">Привет, мир!</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:18px;align-items:center">
+        <a class="btn btn-primary" href="/learn/python/python-001">Открыть первый урок</a>
+        <span style="color:var(--muted)">NEX встретит тебя прямо в редакторе и проведёт по шагам.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ Проекты ═══ -->
+  <section class="container" style="padding-top:54px">
+    <h2 style="margin:0 0 8px">Проекты, которые ты создашь</h2>
+    <p style="color:var(--muted);margin:0 0 20px;max-width:680px;line-height:1.65">Каждый курс заканчивается настоящим проектом, а в песочнице можно собирать своё с первого дня.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px" id="projectIdeas"></div>
+    <div style="margin-top:18px"><a class="btn btn-ghost" href="/playground">Попробовать в песочнице →</a></div>
+  </section>
+
+  <!-- ═══ Уровни и достижения ═══ -->
+  <section class="container" style="padding-top:54px">
+    <h2 style="margin:0 0 8px">Уровни и достижения</h2>
+    <p style="color:var(--muted);margin:0 0 18px;max-width:680px;line-height:1.65">XP начисляется за теорию, практику, тесты и проекты — и никогда дважды за одно и то же. Десять уровней ведут от «Новичок» до «Легенда NEXORA».</p>
+    <div class="chip-row" id="levelLadder"></div>
+    <div class="chip-row" style="margin-top:14px" id="achPreview"></div>
+  </section>
+
+  <!-- ═══ FAQ ═══ -->
+  <section class="container" style="padding-top:54px;padding-bottom:70px">
+    <h2 style="margin:0 0 20px">Частые вопросы</h2>
+    <div id="faqList"></div>
+    <div class="glass" style="padding:28px;margin-top:30px;text-align:center">
+      <h2 style="margin:0 0 8px">Готов написать первую программу?</h2>
+      <p style="color:var(--muted);margin:0 0 18px">Первый урок займёт пять минут — и ты запустишь настоящий Python прямо здесь.</p>
+      <a class="btn btn-primary btn-lg" href="/learn/python/python-001">Начать бесплатно →</a>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container" style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;padding:22px 0">
+    <span style="font-weight:800">NEXORA <span style="color:var(--green)">ACADEMY</span></span>
+    <nav style="display:flex;gap:18px;flex-wrap:wrap">
+      <a href="/courses">Курсы</a><a href="/playground">Песочница</a><a href="/dashboard.html">Кабинет</a><a href="/legal.html">Правовая информация</a>
+    </nav>
+    <span style="color:var(--muted);font-size:13px">© <span id="yearNow"></span> NEXORA ACADEMY · Обучение бесплатно</span>
+  </div>
+</footer>
+
+<script type="module" src="/js/home.js"></script>
+<script type="module" src="/js/hero-demo.js"></script>
+</body>
+</html>

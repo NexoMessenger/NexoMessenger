@@ -1,0 +1,442 @@
+// ─── NEXORA ACADEMY · Песочница (/playground) ───────────────────────────────
+// Свободная среда: Python — настоящий Pyodide в воркере; веб — изолированное
+// превью. Проекты сохраняются в кабинет; ссылка-шеринг — только по явному
+// подтверждению и с кодом в адресе (демо), без серверного хранения.
+
+import {
+  $, $$, esc, icon, toast, confirmDialog, copyText, uid,
+  initChrome, loadState, saveState, mountAcademyHeader,
+  getSettings, updateSettings, statRun, recordActivity,
+  downloadText, downloadBlob, buildZip, unlockAchievement, currentUser
+} from './core-academy.js';
+import { createEditor } from './editor.js';
+import { PyRunner } from './pyrunner.js';
+import { setWebPreview, mountWebPreviewConsole } from './web-preview.js';
+
+initChrome();
+mountAcademyHeader();
+$('#yearNow').textContent = new Date().getFullYear();
+
+const WEB_FILES = ['index.html', 'style.css', 'script.js'];
+const STARTERS = {
+  python: '# Твой код на Python\nprint("Привет, песочница!")\n',
+  web: {
+    'index.html': '<!DOCTYPE html>\n<html lang="ru">\n<head>\n<meta charset="UTF-8">\n<title>Мой сайт</title>\n<link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <h1>Привет, мир!</h1>\n  <p>Измени меня в редакторе слева.</p>\n  <button id="btn">Нажми меня</button>\n  <script src="script.js"></script>\n</body>\n</html>',
+    'style.css': 'body {\n  font-family: system-ui, sans-serif;\n  background: #0A0F0C;\n  color: #F5FFF9;\n  padding: 24px;\n}\n\nh1 {\n  color: #00FF88;\n}\n',
+    'script.js': 'let clicks = 0;\ndocument.getElementById("btn").addEventListener("click", function () {\n  clicks++;\n  this.textContent = "Кликов: " + clicks;\n});\n'
+  }
+};
+
+let mode = 'python';
+let editors = new Map();
+let activeFile = 'main.py';
+let runner = null;
+let previewIframe = null;
+let currentProjectId = null;
+
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+function fileLang(name) {
+  return name.endsWith('.py') ? 'python' : name.endsWith('.html') ? 'html' : name.endsWith('.css') ? 'css' : 'javascript';
+}
+function devicon(name) {
+  const slug = name.endsWith('.py') ? 'python' : name.endsWith('.html') ? 'html5' : name.endsWith('.css') ? 'css3' : 'javascript';
+  return `https://cdn.jsdelivr.net/gh/devicons/devicon@v2.15.1/icons/${slug}/${slug}-original.svg`;
+}
+
+function filesForMode() { return mode === 'python' ? ['main.py'] : WEB_FILES; }
+
+function buildEditorPane() {
+  const pane = $('#pgEditorPane');
+  const files = filesForMode();
+  pane.innerHTML = `
+    <div class="editor-pane-head">
+      <span class="pane-label">Код</span>
+      <span style="display:inline-flex;gap:4px;flex-wrap:wrap" id="pgFileTabs">
+        ${files.map(f => `<button type="button" class="file-tab ${f === activeFile ? 'active' : ''}" data-file="${esc(f)}"><img src="${devicon(f)}" alt="" loading="lazy">${esc(f)}</button>`).join('')}
+      </span>
+      <span class="pane-head-actions">
+        <button type="button" class="icon-mini-btn" id="pgFsBtn" title="На весь экран">${icon('maximize', 15)}</button>
+      </span>
+    </div>
+    <div id="pgEditorHosts" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>`;
+  const hosts = $('#pgEditorHosts');
+  const settings = getSettings();
+  editors = new Map();
+  for (const f of files) {
+    const div = document.createElement('div');
+    div.className = 'editor-host';
+    div.dataset.file = f;
+    div.hidden = f !== activeFile;
+    hosts.appendChild(div);
+    const ed = createEditor({
+      parent: div,
+      lang: fileLang(f),
+      value: starterValue(f),
+      fontSize: settings.fontSize || 14,
+      onChange: debounce(() => { if (mode === 'web') refreshWebPreview(); }, 200),
+      onRun: () => runCurrent()
+    });
+    editors.set(f, ed);
+    bindFocus(ed);
+  }
+  $$('#pgFileTabs .file-tab').forEach(b => b.addEventListener('click', () => switchFile(b.dataset.file)));
+  $('#pgFsBtn').addEventListener('click', () => pane.classList.toggle('editor-fullscreen'));
+}
+
+function starterValue(f) {
+  if (mode === 'python') return STARTERS.python;
+  return STARTERS.web[f] || '';
+}
+
+function switchFile(f) {
+  activeFile = f;
+  $$('#pgEditorHosts .editor-host').forEach(h => { h.hidden = h.dataset.file !== f; });
+  $$('#pgFileTabs .file-tab').forEach(b => b.classList.toggle('active', b.dataset.file === f));
+  editors.get(f)?.focus();
+  editors.get(f)?.requestMeasure?.();
+}
+
+function currentFiles() {
+  const out = {};
+  for (const f of filesForMode()) out[f] = editors.get(f)?.getValue() ?? starterValue(f);
+  return out;
+}
+
+function buildResultPane() {
+  const pane = $('#pgResultPane');
+  if (mode === 'python') {
+    pane.innerHTML = `
+      <div class="result-pane-head">
+        <span class="pane-label">Результат</span>
+        <span class="term-status"><span class="dot" id="pgDot"></span><span id="pgStatus">Готов к запуску</span></span>
+        <span class="pane-head-actions">
+          <button type="button" class="icon-mini-btn" id="pgTermCopy" title="Копировать вывод">${icon('copy', 15)}</button>
+          <button type="button" class="icon-mini-btn" id="pgTermClear" title="Очистить терминал">${icon('trash', 15)}</button>
+        </span>
+      </div>
+      <div class="terminal" id="pgTerminal"></div>
+      <div class="stdin-panel">
+        <label for="pgStdin">Ввод программы (stdin)</label>
+        <textarea id="pgStdin" spellcheck="false" placeholder="Каждая строка — отдельное значение input()"></textarea>
+      </div>`;
+    $('#pgTermClear').addEventListener('click', () => { $('#pgTerminal').textContent = ''; });
+    $('#pgTermCopy').addEventListener('click', () => copyText($('#pgTerminal').textContent || ''));
+  } else {
+    pane.innerHTML = `
+      <div class="result-pane-head">
+        <span class="result-tabs">
+          <button type="button" class="result-tab active" data-prtab="preview">Предпросмотр</button>
+          <button type="button" class="result-tab" data-prtab="console">Консоль</button>
+        </span>
+        <span class="pane-head-actions">
+          <span class="device-switch" id="pgDeviceSwitch">
+            <button type="button" data-device="desktop" class="active" title="Компьютер">${icon('monitor', 16)}</button>
+            <button type="button" data-device="tablet" title="Планшет">${icon('tablet', 16)}</button>
+            <button type="button" data-device="phone" title="Телефон">${icon('smartphone', 16)}</button>
+          </span>
+        </span>
+      </div>
+      <div class="preview-scroll" id="pgPreviewPane">
+        <div class="preview-frame-wrap" id="pgPreviewWrap" data-device="desktop">
+          <iframe id="pgFrame" sandbox="allow-scripts" title="Превью твоего сайта"></iframe>
+        </div>
+      </div>
+      <div class="console-list" id="pgConsolePane" hidden></div>`;
+    previewIframe = $('#pgFrame');
+    mountWebPreviewConsole(previewIframe, {
+      onConsole: ({ kind, text }) => appendConsole(kind, text),
+      onError: (text) => appendConsole('error', text)
+    });
+    $$('#pgResultPane .result-tab').forEach(b => b.addEventListener('click', () => {
+      const tab = b.dataset.prtab;
+      $$('#pgResultPane .result-tab').forEach(x => x.classList.toggle('active', x === b));
+      $('#pgPreviewPane').hidden = tab !== 'preview';
+      $('#pgConsolePane').hidden = tab !== 'console';
+    }));
+    $$('#pgDeviceSwitch button').forEach(b => b.addEventListener('click', () => {
+      $$('#pgDeviceSwitch button').forEach(x => x.classList.toggle('active', x === b));
+      $('#pgPreviewWrap').dataset.device = b.dataset.device;
+    }));
+    refreshWebPreview();
+  }
+}
+
+function appendConsole(kind, text) {
+  const host = $('#pgConsolePane');
+  if (!host) return;
+  const div = document.createElement('div');
+  div.className = kind === 'error' ? 'cerr' : kind === 'warn' ? 'cwarm' : 'clog';
+  div.textContent = text;
+  host.appendChild(div);
+  host.scrollTop = host.scrollHeight;
+}
+
+const refreshWebPreview = debounce(() => {
+  if (mode !== 'web' || !previewIframe) return;
+  const c = $('#pgConsolePane'); if (c) c.innerHTML = '';
+  setWebPreview(previewIframe, currentFiles());
+}, 450);
+
+function termAppend(text, isErr = false) {
+  const term = $('#pgTerminal');
+  if (!term) return;
+  if (isErr) {
+    const s = document.createElement('span');
+    s.className = 'err-text';
+    s.textContent = text;
+    term.appendChild(s);
+  } else term.appendChild(document.createTextNode(text));
+  term.scrollTop = term.scrollHeight;
+}
+
+function setStatus(kind, text) {
+  const dot = $('#pgDot'); const st = $('#pgStatus');
+  if (dot) dot.className = `dot ${kind || ''}`;
+  if (st) st.textContent = text;
+}
+
+async function runCurrent() {
+  if (mode === 'web') {
+    statRun(true);
+    recordActivity(1);
+    unlockAchievement('first-project');
+    refreshWebPreview();
+    toast('Превью обновлено.', 'info');
+    return;
+  }
+  if (!runner) {
+    runner = new PyRunner();
+    runner.onState = (s) => {
+      if (s === 'loading') setStatus('run', 'Загружаем среду Python (один раз на сессию)…');
+      if (s === 'running') setStatus('run', 'Выполняется…');
+    };
+  }
+  if (runner.running) return;
+  const code = editors.get('main.py')?.getValue() || '';
+  const stdin = $('#pgStdin')?.value || '';
+  $('#pgRun').hidden = true;
+  $('#pgStop').hidden = false;
+  setStatus('run', 'Выполняется…');
+  termAppend(`$ python main.py\n`);
+  let res;
+  try {
+    res = await runner.run(code, stdin, { onOutput: (stream, text) => termAppend(text, stream === 'stderr') });
+  } catch (e) {
+    res = { status: 'error', error: String(e), durationMs: 0 };
+  }
+  $('#pgRun').hidden = false;
+  $('#pgStop').hidden = true;
+  recordActivity(1);
+  if (res.status === 'ok') {
+    setStatus('ok', `Готово · ${((res.durationMs || 0) / 1000).toFixed(2)} с`);
+    statRun(true);
+  } else {
+    setStatus('err', res.status === 'timeout' ? 'Остановлено: превышено 5 секунд' : 'Ошибка выполнения');
+    statRun(false);
+    if (res.error) termAppend(`\n${res.error}\n`, true);
+  }
+}
+
+// ─── Проекты ────────────────────────────────────────────────────────────────
+function saveProject() {
+  const state = loadState();
+  const name = $('#pgTitle').value.trim() || 'Без названия';
+  const files = currentFiles();
+  const now = Date.now();
+  if (currentProjectId) {
+    const p = state.projects.find(x => x.id === currentProjectId);
+    if (p) { p.name = name; p.lang = mode; p.files = files; p.updatedAt = now; }
+  } else {
+    currentProjectId = uid('proj');
+    state.projects.unshift({ id: currentProjectId, name, lang: mode, files, updatedAt: now });
+  }
+  saveState(state);
+  unlockAchievement('first-project');
+  renderProjects();
+  toast(`Проект «${name}» сохранён в кабинет.`, 'ok');
+}
+
+function renderProjects() {
+  const state = loadState();
+  const host = $('#pgProjects');
+  if (!state.projects.length) {
+    host.innerHTML = `<p style="color:var(--muted)">Пока нет сохранённых проектов. Напиши что-нибудь и нажми «Сохранить» — проект появится здесь и в кабинете.</p>`;
+    return;
+  }
+  host.innerHTML = state.projects.map(p => `
+    <div class="lesson-row">
+      <span class="lr-ico">${icon(p.lang === 'web' ? 'eye' : 'terminal', 16)}</span>
+      <span class="lr-main"><strong>${esc(p.name)}</strong><small>${p.lang === 'web' ? 'HTML · CSS · JavaScript' : 'Python'} · обновлён ${new Date(p.updatedAt).toLocaleDateString('ru-RU')}</small></span>
+      <button type="button" class="btn btn-ghost btn-sm" data-open="${esc(p.id)}">Открыть</button>
+      <button type="button" class="icon-mini-btn" data-delete="${esc(p.id)}" title="Удалить">${icon('trash', 15)}</button>
+    </div>`).join('');
+  $$('#pgProjects [data-open]').forEach(b => b.addEventListener('click', () => openProject(b.dataset.open)));
+  $$('#pgProjects [data-delete]').forEach(b => b.addEventListener('click', async () => {
+    const ok = await confirmDialog('Удалить проект?', 'Проект будет удалён из кабинета без восстановления.', 'Удалить');
+    if (!ok) return;
+    const s = loadState();
+    s.projects = s.projects.filter(x => x.id !== b.dataset.delete);
+    saveState(s);
+    if (currentProjectId === b.dataset.delete) currentProjectId = null;
+    renderProjects();
+  }));
+}
+
+function openProject(id) {
+  const p = loadState().projects.find(x => x.id === id);
+  if (!p) return;
+  mode = p.lang === 'web' ? 'web' : 'python';
+  $('#pgLang').value = mode;
+  $('#pgTitle').value = p.name;
+  currentProjectId = p.id;
+  activeFile = mode === 'python' ? 'main.py' : 'index.html';
+  buildEditorPane();
+  buildResultPane();
+  const files = filesForMode();
+  for (const f of files) {
+    if (typeof p.files?.[f] === 'string') editors.get(f)?.setValue(p.files[f]);
+  }
+  if (mode === 'web') refreshWebPreview();
+  toast(`Проект «${p.name}» открыт.`, 'info');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function newProject() {
+  const ok = await confirmDialog('Создать новый проект?', 'Несохранённые изменения в текущем редакторе будут потеряны.', 'Новый проект');
+  if (!ok) return;
+  currentProjectId = null;
+  $('#pgTitle').value = 'Мой проект';
+  activeFile = filesForMode()[0];
+  buildEditorPane();
+  buildResultPane();
+}
+
+// ─── Шеринг по ссылке (только после подтверждения) ──────────────────────────
+function encodeShare() {
+  const payload = { name: $('#pgTitle').value.trim() || 'Проект', lang: mode, files: currentFiles() };
+  const json = encodeURIComponent(JSON.stringify(payload));
+  return `${location.origin}/playground#code=${btoa(unescape(encodeURIComponent(json)))}`;
+}
+
+async function shareProject() {
+  const ok = await confirmDialog(
+    'Поделиться проектом по ссылке?',
+    'Код будет закодирован прямо в адрес ссылки (демо-режим) и любой, кто её откроет, увидит твой код. На сервере ничего не сохраняется. Продолжить?',
+    'Создать ссылку'
+  );
+  if (!ok) return;
+  await copyText(encodeShare(), 'Ссылка на проект скопирована');
+}
+
+function loadFromHash() {
+  const m = location.hash.match(/code=([A-Za-z0-9+/=_-]+)/);
+  if (!m) return false;
+  try {
+    const json = decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))));
+    const payload = JSON.parse(decodeURIComponent(json));
+    if (!payload || typeof payload !== 'object') return false;
+    mode = payload.lang === 'web' ? 'web' : 'python';
+    $('#pgLang').value = mode;
+    $('#pgTitle').value = payload.name || 'Общий проект';
+    activeFile = mode === 'python' ? 'main.py' : 'index.html';
+    buildEditorPane();
+    buildResultPane();
+    for (const f of filesForMode()) {
+      if (typeof payload.files?.[f] === 'string') editors.get(f)?.setValue(payload.files[f]);
+    }
+    if (mode === 'web') refreshWebPreview();
+    toast('Открыт проект по ссылке. Он не сохранён в твой кабинет — сохрани сам, если нужно.', 'info');
+    return true;
+  } catch { return false; }
+}
+
+// ─── Панель символов и разделитель ──────────────────────────────────────────
+function bindFocus(ed) {
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const host = ed.dom?.parentElement;
+  if (!host) return;
+  host.addEventListener('focusin', () => {
+    if (coarse || innerWidth <= 900) $('#symbolBar').classList.add('show');
+  });
+  host.addEventListener('focusout', () => {
+    setTimeout(() => { if (!document.activeElement?.closest?.('.cm-editor, .fb-wrap')) $('#symbolBar').classList.remove('show'); }, 120);
+  });
+}
+
+function buildSymbolBar() {
+  const bar = $('#symbolBar');
+  const symbols = [['Tab', '    '], ['(', '('], [')', ')'], ['[', '['], [']', ']'], ['{', '{}'], ['}', '}'], [':', ':'], [';', ';'], ['"', '"'], ["'", "'"], ['=', '='], ['+', '+'], ['-', '-'], ['_', '_'], ['/', '/']];
+  bar.innerHTML = symbols.map(([label]) => `<button type="button" data-sym="${esc(label)}">${esc(label)}</button>`).join('');
+  bar.querySelectorAll('[data-sym]').forEach(btn => btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const sym = symbols.find(s => s[0] === btn.dataset.sym)?.[1] || '';
+    editors.get(activeFile)?.insertAtCursor(sym);
+  }));
+}
+
+function bindDivider() {
+  const panes = $('#pgPanes'); const divider = $('#pgDivider');
+  let dragging = false;
+  divider.addEventListener('pointerdown', (e) => { dragging = true; divider.classList.add('dragging'); divider.setPointerCapture(e.pointerId); });
+  divider.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const r = panes.getBoundingClientRect();
+    const pct = Math.min(78, Math.max(22, ((e.clientX - r.left) / r.width) * 100));
+    panes.style.setProperty('--split', `${pct}%`);
+  });
+  const end = () => { dragging = false; divider.classList.remove('dragging'); };
+  divider.addEventListener('pointerup', end);
+  divider.addEventListener('pointercancel', end);
+}
+
+// ─── Инициализация ──────────────────────────────────────────────────────────
+function init() {
+  $('#pgNew').innerHTML = `${icon('plus', 16)} Новый проект`;
+  $('#pgSave').innerHTML = `${icon('save', 16)} Сохранить`;
+  $('#pgDownload').innerHTML = `${icon('download', 16)} Скачать код`;
+  $('#pgShare').innerHTML = `${icon('external', 16)} Поделиться`;
+  $('#pgRun').innerHTML = `${icon('play', 16)} Запустить`;
+  $('#pgStop').innerHTML = `${icon('stop', 15)} Остановить`;
+
+  $('#pgNew').addEventListener('click', newProject);
+  $('#pgSave').addEventListener('click', saveProject);
+  $('#pgShare').addEventListener('click', shareProject);
+  $('#pgStop').addEventListener('click', () => runner?.stop());
+  $('#pgRun').addEventListener('click', runCurrent);
+  $('#pgFontUp').addEventListener('click', () => setFont(2));
+  $('#pgFontDown').addEventListener('click', () => setFont(-2));
+  $('#pgDownload').addEventListener('click', () => {
+    const name = ($('#pgTitle').value.trim() || 'project').replace(/[^\wа-яё-]+/gi, '-');
+    if (mode === 'python') downloadText(`${name}.py`, editors.get('main.py')?.getValue() || '', 'text/plain;charset=utf-8');
+    else downloadBlob(`${name}.zip`, buildZip(currentFiles()));
+  });
+  $('#pgLang').addEventListener('change', async (e) => {
+    const ok = await confirmDialog('Сменить язык песочницы?', 'Код текущего проекта исчезнет из редактора (сохранённый проект не пострадает).', 'Сменить');
+    if (!ok) { e.target.value = mode; return; }
+    mode = e.target.value;
+    currentProjectId = null;
+    activeFile = filesForMode()[0];
+    buildEditorPane();
+    buildResultPane();
+  });
+
+  activeFile = 'main.py';
+  buildEditorPane();
+  buildResultPane();
+  buildSymbolBar();
+  bindDivider();
+  renderProjects();
+  if (loadFromHash()) history.replaceState(null, '', location.pathname);
+  if (!currentUser()) { /* гость: проекты хранятся локально */ }
+}
+
+function setFont(delta) {
+  const ed = editors.get(activeFile);
+  if (!ed) return;
+  const next = Math.min(22, Math.max(11, ed.getFontSize() + delta));
+  editors.forEach(e => e.setFontSize(next));
+  updateSettings({ fontSize: next });
+}
+
+init();

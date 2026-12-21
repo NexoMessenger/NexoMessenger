@@ -1,0 +1,65 @@
+/* ─── NEXORA CLOUD · Адаптив ─── */
+
+@media (max-width: 1080px) {
+  .hero { grid-template-columns: 1fr; gap: 26px; }
+  .hero-art { max-width: 560px; }
+  .steps-grid { grid-template-columns: 1fr 1fr; }
+  .builder-layout { grid-template-columns: 1fr; }
+  .builder-preview { position: static; }
+  .footer-grid { grid-template-columns: 1fr 1fr; }
+  .stats-row { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 860px) {
+  .main-nav {
+    position: absolute;
+    top: var(--header-h);
+    left: 12px;
+    right: 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 12px;
+    border-radius: 16px;
+    background: rgba(13, 20, 16, 0.97);
+    border: 1px solid var(--line-strong);
+    box-shadow: var(--shadow);
+    display: none;
+  }
+  .main-nav.open { display: flex; }
+  .main-nav a { padding: 11px 14px; font-size: 15px; }
+  .burger { display: grid; }
+  .header-actions { margin-left: 0; }
+  .header-actions .btn-ghost { display: none; }
+  .services-grid { grid-template-columns: 1fr; }
+  .info-grid { grid-template-columns: 1fr; }
+  .checkout-layout { grid-template-columns: 1fr; }
+  .dash-layout { grid-template-columns: 1fr; }
+  .dash-nav { position: static; display: flex; overflow-x: auto; padding: 8px; }
+  .dash-nav button { flex: 0 0 auto; }
+  .dash-nav .nav-sep, .dash-nav .nav-head { display: none; }
+  .grid-3 { grid-template-columns: 1fr; }
+  .step-label { display: none; }
+  .step.active .step-label { display: block; }
+  .preview-frame { height: 480px; }
+}
+
+@media (max-width: 560px) {
+  body { font-size: 14.5px; }
+  .container { width: calc(100% - 28px); }
+  .steps-grid { grid-template-columns: 1fr; }
+  .footer-grid { grid-template-columns: 1fr; }
+  .grid-2 { grid-template-columns: 1fr; }
+  .hero { padding-top: 26px; }
+  .hero-actions .btn { flex: 1 1 100%; }
+  .service-foot .btn { margin-left: 0; width: 100%; }
+  .panel { padding: 16px; }
+  .page-main { padding-top: 22px; }
+  .header-actions .btn-primary { padding: 8px 12px; font-size: 13px; }
+  .logo .logo-text small { display: none; }
+  .phone { width: 100%; }
+}
+
+@media (max-width: 380px) {
+  .stats-row { grid-template-columns: 1fr; }
+}

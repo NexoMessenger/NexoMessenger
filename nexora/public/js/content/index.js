@@ -1,0 +1,104 @@
+// ─── NEXORA ACADEMY · Реестр контента ───────────────────────────────────────
+// Все уроки платформы: встроенные (Python/HTML/CSS/JS) + созданные в админке.
+
+import { PYTHON_LESSONS } from './python.js';
+import { HTML_LESSONS } from './html.js';
+import { CSS_LESSONS } from './css.js';
+import { JS_LESSONS } from './javascript.js';
+import { store } from '../core.js';
+
+const ADMIN_KEY = 'nexora_admin_lessons_v1';
+
+function adminLessons() {
+  try {
+    const raw = store.get(ADMIN_KEY, []);
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+
+export function saveAdminLessons(list) {
+  store.set(ADMIN_KEY, list);
+}
+
+function buildRegistry() {
+  const map = new Map();
+  for (const l of [...PYTHON_LESSONS, ...HTML_LESSONS, ...CSS_LESSONS, ...JS_LESSONS]) {
+    map.set(l.id, l);
+  }
+  for (const l of adminLessons()) {
+    if (l && l.id) map.set(l.id, l);
+  }
+  return map;
+}
+
+let REGISTRY = buildRegistry();
+export function refreshRegistry() { REGISTRY = buildRegistry(); return REGISTRY; }
+
+export function getLesson(id) {
+  const l = REGISTRY.get(id);
+  if (!l || l.hidden) return null;
+  return l;
+}
+
+export function lessonsOfCourse(slug) {
+  return [...REGISTRY.values()]
+    .filter(l => l.course === slug && !l.hidden)
+    .sort((a, b) => (a.order || 0) - (b.order || 0));
+}
+
+export function courseModules(slug) {
+  const byNum = new Map();
+  for (const l of lessonsOfCourse(slug)) {
+    const num = l.module || 1;
+    if (!byNum.has(num)) byNum.set(num, { num, title: l.moduleTitle || `Модуль ${num}`, lessons: [] });
+    byNum.get(num).lessons.push(l);
+  }
+  return [...byNum.values()].sort((a, b) => a.num - b.num);
+}
+
+export function courseStats(slug) {
+  const lessons = lessonsOfCourse(slug);
+  return {
+    lessons: lessons.length,
+    practical: lessons.filter(l => l.task).length,
+    tests: lessons.filter(l => l.quiz?.length).length,
+    projects: lessons.filter(l => l.task?.project).length,
+    xp: lessons.reduce((s, l) => s + (l.xp || 60), 0) + (lessons.length ? 500 : 0),
+    minutes: lessons.reduce((s, l) => s + (l.duration || 10), 0)
+  };
+}
+
+export function lessonPosition(lesson) {
+  const list = lessonsOfCourse(lesson.course);
+  return list.findIndex(l => l.id === lesson.id) + 1;
+}
+
+export function isLessonDone(state, lessonId) {
+  return !!state.completed[lessonId]?.done;
+}
+
+export function nextLessonOf(lesson) {
+  if (!lesson?.nextLesson) return null;
+  return getLesson(lesson.nextLesson);
+}
+
+/** Урок закрыт, пока не пройден предыдущий (первый урок всегда открыт). */
+export function isLocked(state, lesson) {
+  const list = lessonsOfCourse(lesson.course);
+  const idx = list.findIndex(l => l.id === lesson.id);
+  if (idx <= 0) return false;
+  return !isLessonDone(state, list[idx - 1].id);
+}
+
+export function completedCount(state, slug) {
+  return lessonsOfCourse(slug).filter(l => isLessonDone(state, l.id)).length;
+}
+
+/** XP за практическое задание: базовая часть + премия проекту (без двойного начисления). */
+export function practiceXP(lesson) {
+  return Math.max(30, (lesson.xp || 60) - 30);
+}
+
+export function allAchievementsIds() {
+  return [...REGISTRY.keys()];
+}

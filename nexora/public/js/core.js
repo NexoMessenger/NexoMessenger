@@ -1,0 +1,606 @@
+// ─── NEXORA CLOUD · Ядро: хранилище, утилиты, иконки, тосты, авторизация ──
+// ВНИМАНИЕ: в localStorage сохраняются ТОЛЬКО несекретные данные проектов.
+// Telegram-токены и платёжные секреты сюда никогда не попадают.
+
+import { getConfig } from './config.js';
+
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+export function esc(value) {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+export function uid(prefix = 'id') {
+  const rnd = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now().toString(36)}${rnd}`;
+}
+
+export function debounce(fn, ms = 160) {
+  let t;
+  return (...args) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...args), ms);
+  };
+}
+
+// ─── SVG-иконки (стиль Lucide, рисуем сами — без внешних файлов) ───────────
+const PATHS = {
+  card: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/><path d="M6 15h4"/>',
+  bot: '<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4"/><circle cx="12" cy="3" r="1" fill="currentColor" stroke="none"/><circle cx="9" cy="13" r="0.6" fill="currentColor"/><circle cx="15" cy="13" r="0.6" fill="currentColor"/><path d="M9.5 16.5h5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3Z"/>',
+  qr: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20v.01M17.5 17.5h2.5v2.5"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+  download: '<path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/>',
+  trash: '<path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/><path d="M10 11v6M14 11v6"/>',
+  pencil: '<path d="M17 3a2.8 2.8 0 1 1 4 4L8 20l-5 1 1-5Z"/>',
+  eye: '<path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M3 3l18 18"/><path d="M10 5.5A9.8 9.8 0 0 1 12 5c6 0 9.5 7 9.5 7a17.6 17.6 0 0 1-3 3.7M6.6 6.9C3.8 9 2.5 12 2.5 12S6 19 12 19c1.2 0 2.3-.3 3.3-.7"/>',
+  check: '<path d="m4.5 12.5 5 5 10-11"/>',
+  x: '<path d="M5 5l14 14M19 5 5 19"/>',
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v11h5v-6h4v6h5V9"/>',
+  grid: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
+  edit: '<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.4" fill="currentColor" stroke="none"/>',
+  send: '<path d="M21 3 10.5 13.5"/><path d="M21 3l-6.8 18-3.7-7.5L3 9.8Z"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"/>',
+  wifi: '<path d="M2.5 9a15 15 0 0 1 19 0"/><path d="M5.5 12.5a10 10 0 0 1 13 0"/><path d="M8.6 15.8a5 5 0 0 1 6.8 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/>',
+  link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
+  settings: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
+  shield: '<path d="M12 3 5 5.8V11c0 4.5 3 8.4 7 10 4-1.6 7-5.5 7-10V5.8Z"/><path d="m9 11.5 2.2 2.2 4-4.2"/>',
+  sparkles: '<path d="M12 4l1.7 4.6L18 10.2l-4.3 1.6L12 16.4l-1.7-4.6L6 10.2l4.3-1.6Z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8Z"/>',
+  arrowRight: '<path d="M4 12h16"/><path d="m14 6 6 6-6 6"/>',
+  arrowLeft: '<path d="M20 12H4"/><path d="m10 6-6 6 6 6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  up: '<path d="m6 14 6-6 6 6"/>',
+  down: '<path d="m6 10 6 6 6-6"/>',
+  external: '<path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M19 13.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5.5"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v5h-5"/>',
+  heart: '<path d="M12 20.5S3.5 15.2 3.5 9.3A4.6 4.6 0 0 1 12 6a4.6 4.6 0 0 1 8.5 3.3c0 5.9-8.5 11.2-8.5 11.2Z"/>',
+  message: '<path d="M21 12a8 8 0 0 1-8 8H4l2.2-3.2A8 8 0 1 1 21 12Z"/>',
+  play: '<path d="M7 4.8v14.4a1 1 0 0 0 1.5.9l11-7.2a1 1 0 0 0 0-1.8l-11-7.2A1 1 0 0 0 7 4.8Z"/>',
+  pause: '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
+  flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+  star: '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  code: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
+  book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+  zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  award: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>',
+  maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
+  save: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
+  lightbulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+  volume: '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
+  graduation: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-3.5"/><path d="M22 10v6"/>',
+  terminal: '<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  monitor: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 21h7M12 17v4"/>',
+  tablet: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M12 18.5h.01"/>',
+  smartphone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  video: '<path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+  fileText: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M9 13h6M9 17h6"/>',
+  messageCircle: '<path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.7a8.5 8.5 0 1 1 16.1-3.8Z"/>',
+  keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+  braces: '<path d="M8 3H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-4a2 2 0 0 1 2-2 2 2 0 0 1-2-2V5a2 2 0 0 1-2-2h-1"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5-5 4 4 3-3 4 4"/>',
+  wallet: '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1.3" fill="currentColor" stroke="none"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+  ticket: '<path d="M3 9V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2.5 2.5 0 0 0 0 5v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2.5 2.5 0 0 0 0-5Z"/><path d="M13 5v2M13 11v2M13 17v2"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  stop: '<circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/>'
+};
+
+export function icon(name, size = 18) {
+  const inner = PATHS[name] || PATHS.sparkles;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+}
+
+// ─── Цвета ─────────────────────────────────────────────────────────────────
+export function isValidHex(v) {
+  return /^#[0-9a-fA-F]{6}$/.test(String(v || '').trim());
+}
+
+export function hexToRgba(hex, alpha = 1) {
+  const h = String(hex || '#000000').replace('#', '');
+  const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h.padEnd(6, '0');
+  const n = parseInt(full, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+function luminance(hex) {
+  const h = String(hex).replace('#', '');
+  const rgb = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+    .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+}
+
+export function contrastRatio(a, b) {
+  if (!isValidHex(a) || !isValidHex(b)) return 0;
+  const [l1, l2] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (l1 + 0.05) / (l2 + 0.05);
+}
+
+// ─── Транслитерация для slug ───────────────────────────────────────────────
+const TRANSLIT = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i',
+  й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't',
+  у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y',
+  ь: '', э: 'e', ю: 'yu', я: 'ya'
+};
+
+export function slugify(text) {
+  return String(text || '')
+    .toLowerCase()
+    .split('')
+    .map(ch => TRANSLIT[ch] ?? ch)
+    .join('')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+}
+
+// ─── localStorage (демо-режим) ─────────────────────────────────────────────
+const KEYS = {
+  projects: 'nexora_projects',
+  orders: 'nexora_orders',
+  purchases: 'nexora_purchases',
+  users: 'nexora_users',
+  session: 'nexora_session',
+  drafts: 'nexora_drafts',
+  tickets: 'nexora_tickets',
+  adminFlag: 'nexora_admin_demo'
+};
+
+function read(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function write(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    toast('Не удалось сохранить данные: хранилище браузера переполнено.', 'error');
+    return false;
+  }
+}
+
+export const store = {
+  // Универсальный доступ по ключу (используется Академией для nexora_academy_v1 и др.)
+  get(key, fallback) { return read(key, fallback); },
+  set(key, value) { return write(key, value); },
+  projects: () => read(KEYS.projects, []),
+  saveProjects(list) { return write(KEYS.projects, list); },
+  orders: () => read(KEYS.orders, []),
+  saveOrders(list) { return write(KEYS.orders, list); },
+  tickets: () => read(KEYS.tickets, []),
+  saveTickets(list) { return write(KEYS.tickets, list); },
+  draft(key) { return read(KEYS.drafts, {})[key] || null; },
+  saveDraft(key, value) {
+    const all = read(KEYS.drafts, {});
+    all[key] = value;
+    return write(KEYS.drafts, all);
+  },
+  clearDraft(key) {
+    const all = read(KEYS.drafts, {});
+    delete all[key];
+    write(KEYS.drafts, all);
+  },
+  isAdminDemo: () => read(KEYS.adminFlag, false) === true,
+  setAdminDemo(v) { write(KEYS.adminFlag, !!v); }
+};
+
+export function saveProject(project) {
+  const list = store.projects();
+  const idx = list.findIndex(p => p.id === project.id);
+  const now = new Date().toISOString();
+  if (idx >= 0) list[idx] = { ...list[idx], ...project, updatedAt: now };
+  else list.push({ ...project, createdAt: project.createdAt || now, updatedAt: now });
+  store.saveProjects(list);
+  return project;
+}
+
+export function getProject(id) {
+  return store.projects().find(p => p.id === id) || null;
+}
+
+export function deleteProject(id) {
+  store.saveProjects(store.projects().filter(p => p.id !== id));
+}
+
+export function saveOrder(order) {
+  const list = store.orders();
+  const idx = list.findIndex(o => o.id === order.id);
+  if (idx >= 0) list[idx] = { ...list[idx], ...order };
+  else list.push(order);
+  store.saveOrders(list);
+  return order;
+}
+
+export function recordPurchase(entry) {
+  const list = read(KEYS.purchases, []);
+  list.unshift(entry);
+  write(KEYS.purchases, list.slice(0, 200));
+}
+
+export function purchaseHistory() {
+  return read(KEYS.purchases, []);
+}
+
+// ─── Тосты ──────────────────────────────────────────────────────────────────
+function toastHost() {
+  let host = $('#toasts');
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'toasts';
+    host.setAttribute('aria-live', 'polite');
+    document.body.appendChild(host);
+  }
+  return host;
+}
+
+export function toast(message, type = 'ok') {
+  const el = document.createElement('div');
+  el.className = `toast toast--${type}`;
+  el.innerHTML = `${icon(type === 'error' ? 'x' : type === 'warn' ? 'shield' : 'check', 16)}<span>${esc(message)}</span>`;
+  toastHost().appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(() => {
+    el.classList.remove('show');
+    setTimeout(() => el.remove(), 320);
+  }, 4200);
+}
+
+// ─── Подтверждение (модалка) ────────────────────────────────────────────────
+export function confirmDialog(title, text, confirmLabel = 'Подтвердить') {
+  return new Promise(resolve => {
+    let dlg = $('#confirm-dialog');
+    if (!dlg) {
+      dlg = document.createElement('dialog');
+      dlg.id = 'confirm-dialog';
+      dlg.className = 'modal';
+      document.body.appendChild(dlg);
+    }
+    dlg.innerHTML = `
+      <div class="modal-card">
+        <h3>${esc(title)}</h3>
+        <p class="muted">${esc(text)}</p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-act="cancel">Отмена</button>
+          <button type="button" class="btn btn-danger" data-act="ok">${esc(confirmLabel)}</button>
+        </div>
+      </div>`;
+    const done = val => { dlg.close(); resolve(val); };
+    dlg.querySelector('[data-act="cancel"]').onclick = () => done(false);
+    dlg.querySelector('[data-act="ok"]').onclick = () => done(true);
+    dlg.oncancel = () => resolve(false);
+    dlg.showModal();
+  });
+}
+
+// ─── Файлы: скачивание, ZIP (store без сжатия), изображения ─────────────────
+export function downloadBlob(filename, blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1200);
+}
+
+export function downloadText(filename, text, type = 'text/html;charset=utf-8') {
+  downloadBlob(filename, new Blob([text], { type }));
+}
+
+const CRC_TABLE = (() => {
+  const table = new Int32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c;
+  }
+  return table;
+})();
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+/** ZIP без сжатия (метод store) — достаточно для пары текстовых файлов. */
+export function buildZip(files) {
+  const enc = new TextEncoder();
+  const chunks = [];
+  const central = [];
+  let offset = 0;
+  for (const file of files) {
+    const nameBytes = enc.encode(file.name);
+    const data = typeof file.content === 'string' ? enc.encode(file.content) : file.content;
+    const crc = crc32(data);
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true);
+    local.setUint16(4, 20, true);
+    local.setUint16(6, 0x0800, true); // UTF-8 имена
+    local.setUint16(8, 0, true); // store
+    local.setUint32(14, crc, true);
+    local.setUint32(18, data.length, true);
+    local.setUint32(22, data.length, true);
+    local.setUint16(26, nameBytes.length, true);
+    chunks.push(new Uint8Array(local.buffer), nameBytes, data);
+
+    const cen = new DataView(new ArrayBuffer(46));
+    cen.setUint32(0, 0x02014b50, true);
+    cen.setUint16(4, 20, true);
+    cen.setUint16(6, 20, true);
+    cen.setUint16(8, 0x0800, true);
+    cen.setUint32(16, crc, true);
+    cen.setUint32(20, data.length, true);
+    cen.setUint32(24, data.length, true);
+    cen.setUint16(28, nameBytes.length, true);
+    cen.setUint32(42, offset, true);
+    central.push(new Uint8Array(cen.buffer), nameBytes);
+    offset += 30 + nameBytes.length + data.length;
+  }
+  const centralSize = central.reduce((s, c) => s + c.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, files.length, true);
+  end.setUint16(10, files.length, true);
+  end.setUint32(12, centralSize, true);
+  end.setUint32(16, offset, true);
+  return new Blob([...chunks, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
+}
+
+export function openHtmlInNewTab(html) {
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  window.open(url, '_blank', 'noopener');
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+/** Читает изображение, уменьшает до maxSize и возвращает dataURL (для превью и экспорта). */
+export function fileToDataUrl(file, maxSize = 512) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith('image/')) return reject(new Error('Нужен файл изображения'));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Не удалось прочитать файл'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => resolve(reader.result);
+      img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        if (scale >= 1) return resolve(reader.result);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function copyText(text, successMessage = 'Скопировано в буфер обмена') {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(successMessage);
+    return true;
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+    if (ok) toast(successMessage);
+    else toast('Не удалось скопировать автоматически — выделите текст вручную.', 'error');
+    return ok;
+  }
+}
+
+// ─── Демо-авторизация (localStorage; production — серверная авторизация) ────
+async function sha256(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function currentUser() {
+  const session = read(KEYS.session, null);
+  if (!session) return null;
+  const users = read(KEYS.users, []);
+  return users.find(u => u.email === session.email) || null;
+}
+
+export async function registerUser({ name, email, password }) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const users = read(KEYS.users, []);
+  if (users.some(u => u.email === cleanEmail)) throw new Error('Аккаунт с таким email уже существует. Войдите.');
+  const salt = uid('salt');
+  const user = { name: String(name || '').trim() || cleanEmail.split('@')[0], email: cleanEmail, salt, passHash: await sha256(salt + password), createdAt: new Date().toISOString() };
+  users.push(user);
+  write(KEYS.users, users);
+  write(KEYS.session, { email: cleanEmail, at: Date.now() });
+  return user;
+}
+
+export async function loginUser({ email, password }) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const user = read(KEYS.users, []).find(u => u.email === cleanEmail);
+  if (!user) throw new Error('Пользователь не найден. Зарегистрируйтесь или проверьте email.');
+  if ((await sha256(user.salt + password)) !== user.passHash) throw new Error('Неверный пароль.');
+  write(KEYS.session, { email: cleanEmail, at: Date.now() });
+  return user;
+}
+
+export function logoutUser() {
+  localStorage.removeItem(KEYS.session);
+}
+
+// ─── Модалка входа/регистрации + шапка (общая для всех страниц) ─────────────
+export function ensureAuthModal() {
+  if ($('#auth-dialog')) return;
+  const dlg = document.createElement('dialog');
+  dlg.id = 'auth-dialog';
+  dlg.className = 'modal';
+  dlg.innerHTML = `
+    <form class="modal-card" id="auth-form" method="dialog">
+      <button type="button" class="modal-close" data-close aria-label="Закрыть">${icon('x', 18)}</button>
+      <div class="auth-logo">${icon('sparkles', 22)}</div>
+      <h3 id="auth-title">Вход в NEXORA ACADEMY</h3>
+      <p class="muted small" id="auth-note">Демо-режим: аккаунт хранится только в этом браузере. В production — серверная авторизация.</p>
+      <div class="field" id="auth-name-field">
+        <label for="auth-name">Имя</label>
+        <input id="auth-name" type="text" autocomplete="name" placeholder="Как к вам обращаться" />
+      </div>
+      <div class="field">
+        <label for="auth-email">Email</label>
+        <input id="auth-email" type="email" required autocomplete="email" placeholder="you@example.com" />
+      </div>
+      <div class="field">
+        <label for="auth-password">Пароль</label>
+        <input id="auth-password" type="password" required autocomplete="current-password" placeholder="Минимум 6 символов" />
+      </div>
+      <p class="form-error" id="auth-error" hidden></p>
+      <button type="submit" class="btn btn-primary btn-block" id="auth-submit">${icon('lock', 16)} Войти</button>
+      <p class="small muted center" id="auth-switch"></p>
+    </form>`;
+  document.body.appendChild(dlg);
+
+  let mode = 'login';
+  const render = () => {
+    $('#auth-title').textContent = mode === 'login' ? 'Вход в NEXORA ACADEMY' : 'Регистрация в NEXORA ACADEMY';
+    $('#auth-name-field').hidden = mode === 'login';
+    $('#auth-submit').innerHTML = `${icon('lock', 16)} ${mode === 'login' ? 'Войти' : 'Создать аккаунт'}`;
+    $('#auth-switch').innerHTML = mode === 'login'
+      ? 'Нет аккаунта? <button type="button" class="linklike" data-switch="register">Зарегистрироваться</button>'
+      : 'Уже есть аккаунт? <button type="button" class="linklike" data-switch="login">Войти</button>';
+    $('#auth-error').hidden = true;
+  };
+  dlg.addEventListener('click', e => {
+    const sw = e.target.closest('[data-switch]');
+    if (sw) { mode = sw.dataset.switch; render(); return; }
+    if (e.target.closest('[data-close]')) dlg.close();
+  });
+  $('#auth-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = $('#auth-error');
+    err.hidden = true;
+    const payload = {
+      name: $('#auth-name').value,
+      email: $('#auth-email').value,
+      password: $('#auth-password').value
+    };
+    try {
+      if (payload.password.length < 6) throw new Error('Пароль должен быть не короче 6 символов.');
+      if (mode === 'register') await registerUser(payload);
+      else await loginUser(payload);
+      dlg.close();
+      toast(mode === 'register' ? 'Аккаунт создан. Добро пожаловать в NEXORA ACADEMY!' : 'С возвращением!');
+      updateHeaderAuth();
+      document.dispatchEvent(new CustomEvent('nexora:auth'));
+    } catch (ex) {
+      err.textContent = ex.message;
+      err.hidden = false;
+    }
+  });
+  render();
+}
+
+export function openAuth(mode = 'login') {
+  ensureAuthModal();
+  const dlg = $('#auth-dialog');
+  const sw = dlg.querySelector(`[data-switch="${mode}"]`);
+  if (sw) sw.click();
+  if (!dlg.open) dlg.showModal();
+}
+
+export function updateHeaderAuth() {
+  const cfgHosts = $$('[data-auth-area]');
+  const user = currentUser();
+  cfgHosts.forEach(host => {
+    if (user) {
+      host.innerHTML = `
+        <a class="btn btn-ghost" href="dashboard.html">${icon('user', 16)} ${esc(user.name)}</a>
+        <button type="button" class="btn btn-ghost" data-logout>Выйти</button>`;
+    } else {
+      host.innerHTML = `
+        <button type="button" class="btn btn-ghost" data-auth="login">Войти</button>
+        <button type="button" class="btn btn-primary" data-auth="register">Регистрация</button>`;
+    }
+  });
+}
+
+/** Привязка шапки: кнопки входа, мобильное меню. Вызывать на каждой странице. */
+export function initChrome() {
+  ensureAuthModal();
+  updateHeaderAuth();
+  document.addEventListener('click', e => {
+    const authBtn = e.target.closest('[data-auth]');
+    if (authBtn) { openAuth(authBtn.dataset.auth); return; }
+    const out = e.target.closest('[data-logout]');
+    if (out) {
+      logoutUser();
+      updateHeaderAuth();
+      toast('Вы вышли из аккаунта.');
+      document.dispatchEvent(new CustomEvent('nexora:auth'));
+      if (location.pathname.endsWith('dashboard.html')) location.reload();
+    }
+  });
+  const burger = $('#burger');
+  const nav = $('#main-nav');
+  if (burger && nav) {
+    burger.addEventListener('click', () => {
+      const open = nav.classList.toggle('open');
+      burger.setAttribute('aria-expanded', String(open));
+    });
+    nav.addEventListener('click', e => {
+      if (e.target.closest('a')) { nav.classList.remove('open'); burger.setAttribute('aria-expanded', 'false'); }
+    });
+  }
+  const year = $('#year');
+  if (year) year.textContent = String(new Date().getFullYear());
+  if (getConfig().demoMode) document.body.classList.add('demo-mode');
+}
+
+// ─── Шаблон степпера (01 Выбор услуги … 06 Результат) ───────────────────────
+export const STEPS = ['Выбор услуги', 'Оплата', 'Настройка', 'Предпросмотр', 'Создание', 'Результат'];
+
+export function renderStepper(container, current) {
+  if (!container) return;
+  container.innerHTML = STEPS.map((label, i) => {
+    const n = i + 1;
+    const state = n < current ? 'done' : n === current ? 'active' : '';
+    return `
+      <div class="step ${state}">
+        <span class="step-dot">${n < current ? icon('check', 13) : String(n).padStart(2, '0')}</span>
+        <span class="step-label">${label}</span>
+      </div>${n < STEPS.length ? '<div class="step-line"></div>' : ''}`;
+  }).join('');
+}
