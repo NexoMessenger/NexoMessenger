@@ -107,7 +107,7 @@ export class PyRunner {
 
   get running() { return !!this.pending; }
 
-  async run(code, stdin = '', { onOutput = null, timeoutMs = RUN_TIMEOUT_MS } = {}) {
+  async run(code, stdin = '', { onOutput = null, timeoutMs = RUN_TIMEOUT_MS, dropPrompt = false } = {}) {
     if (this.pending) return { status: 'busy', stdout: '', stderr: '', error: 'Программа уже выполняется', durationMs: 0 };
     await this.ensureReady();
     const id = ++this.runSeq;
@@ -122,7 +122,7 @@ export class PyRunner {
         }
       }, timeoutMs);
       this.pending = { id, resolve, timer, onOutput, out: '', err: '' };
-      this.worker.postMessage({ type: 'run', id, code: String(code ?? ''), stdin: String(stdin ?? '') });
+      this.worker.postMessage({ type: 'run', id, code: String(code ?? ''), stdin: String(stdin ?? ''), dropPrompt: !!dropPrompt });
     });
   }
 

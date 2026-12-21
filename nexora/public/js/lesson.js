@@ -1302,7 +1302,7 @@ async function checkPython() {
   for (let i = 0; i < tests.length; i++) {
     const t = tests[i];
     let res;
-    try { res = await r.run(code, t.stdin || '', {}); }
+    try { res = await r.run(code, t.stdin || '', { dropPrompt: true }); }
     catch (e) { res = { status: 'error', stdout: '', stderr: '', error: String(e) }; }
     const actual = res.status === 'ok' ? normalizeOutput(res.stdout) : '';
     const pass = res.status === 'ok' && actual === normalizeOutput(t.expectedOutput);

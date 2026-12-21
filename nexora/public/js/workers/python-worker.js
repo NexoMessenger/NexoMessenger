@@ -37,6 +37,7 @@ async function init(bases) {
       pyodide.setStderr({
         batched: (s) => { guard(s); post({ type: 'output', id: currentId, stream: 'stderr', text: s + '\n' }); }
       });
+      await pyodide.runPythonAsync('import builtins\nbuiltins._nx_orig_input = builtins.input');
       post({ type: 'ready' });
       return;
     } catch (e) {
@@ -48,12 +49,15 @@ async function init(bases) {
 }
 
 const SETUP = [
-  'import sys, io',
-  "sys.stdin = io.StringIO(globals().get('__stdin_text__', ''))"
+  'import sys, io, builtins',
+  "sys.stdin = io.StringIO(globals().get('__stdin_text__', ''))",
+  'def _nx_input(prompt=""):',
+  '    return builtins._nx_orig_input()',
+  "builtins.input = _nx_input if globals().get('__drop_prompt__', False) else builtins._nx_orig_input",
 ].join('\n');
 
 async function run(msg) {
-  const { id, code, stdin } = msg;
+  const { id, code, stdin, dropPrompt } = msg;
   currentId = id;
   startedAt = Date.now();
   outputSize = 0;
@@ -61,6 +65,7 @@ async function run(msg) {
   try {
     const ns = pyodide.globals.get('dict')();
     ns.set('__stdin_text__', typeof stdin === 'string' ? stdin : '');
+    ns.set('__drop_prompt__', !!dropPrompt);
     await pyodide.runPythonAsync(SETUP, { globals: ns });
     const t0 = Date.now();
     await pyodide.runPythonAsync(code, { globals: ns });

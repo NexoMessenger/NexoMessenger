@@ -384,6 +384,9 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   const notFoundSrc = readFileSync(new URL('../public/404.html', import.meta.url), 'utf8');
   check('pages-router: 404 сохраняет префикс подпути в редиректах', notFoundSrc.includes("base + '/course.html?slug='") && notFoundSrc.includes("base + '/lesson.html?course='") && notFoundSrc.includes("base + '/'"));
   check('pages-mirror: «Главная» ведёт в подпуть, не в голый корень', !docsIndex.includes('href="/"') && docsIndex.includes('href="/NexoMessenger/"'));
+  const pyrSrc = readFileSync(new URL('../public/js/pyrunner.js', import.meta.url), 'utf8');
+  const pywSrc = readFileSync(new URL('../public/js/workers/python-worker.js', import.meta.url), 'utf8');
+  check('runner: в проверках подсказки input() глушатся (dropPrompt)', pyrSrc.includes('dropPrompt') && pywSrc.includes('__drop_prompt__') && pywSrc.includes('_nx_orig_input'));
 }
 
 // ─── 20. Песочница: панель сниппетов ────────────────────────────────────────
