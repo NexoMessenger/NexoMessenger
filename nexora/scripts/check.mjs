@@ -260,7 +260,7 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   const lessonSrc = readFileSync(new URL('../public/js/lesson.js', import.meta.url), 'utf8');
   check('video: плеер с курсором, терминалом и субтитрами', lessonSrc.includes('demoRunSequence') && lessonSrc.includes('demo-subs') && lessonSrc.includes('demoBigPlay'));
   const cssSrc = readFileSync(new URL('../public/css/academy.css', import.meta.url), 'utf8');
-  check('video: стили экрана, курсора, терминала и субтитров', cssSrc.includes('.demo-subs') && cssSrc.includes('.demo-cursor') && cssSrc.includes('.term-out') && cssSrc.includes('.demo-rec'));
+  check('video: стили экрана, курсора, терминала и субтитров', cssSrc.includes('.demo-subs') && cssSrc.includes('.demo-cursor') && cssSrc.includes('.term-out') && cssSrc.includes('.demo-rec') && cssSrc.includes('.demo-monitor'));
 }
 
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');

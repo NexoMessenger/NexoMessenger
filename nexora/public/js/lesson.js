@@ -342,6 +342,8 @@ function renderVideoPanel() {
     return;
   }
   $('#panel-video').innerHTML = `
+    <div class="demo-monitor-wrap">
+    <div class="demo-monitor">
     <div class="demo-stage">
       <div class="demo-stage-head"><span class="hd-dots"><i></i><i></i><i></i></span>
         <span id="demoFileLabel"></span>
@@ -371,6 +373,10 @@ function renderVideoPanel() {
         <button type="button" class="btn btn-primary btn-sm" id="demoToEditor">Открыть в редакторе</button>
         <button type="button" class="btn btn-ghost btn-sm" data-goto="practice">Практика ${icon('arrowRight', 15)}</button>
       </div>
+      </div>
+    </div>
+    <div class="demo-stand-neck"></div>
+    <div class="demo-stand-base"></div>
     </div>
     <p style="color:var(--muted);margin-top:12px;font-size:14px">Это интерактивное объяснение: код печатается как в живом уроке. Видеоуроки с преподавателем скоро появятся в Академии.</p>`;
 
@@ -481,10 +487,12 @@ function demoTick() {
   const steps = lesson.demo || [];
   const step = steps[demo.step];
   if (!step) { stopDemo(true); return; }
-  demo.char += 2;
+  demo.char += 1;
+  const typedChar = step.code[demo.char - 1];
   demoStyleStep(demo.step, step.code.slice(0, demo.char));
   if (demo.char < step.code.length) {
-    demo.timer = setTimeout(demoTick, 16 / demo.speed);
+    const pause = typedChar === '\n' ? 180 : typedChar === ' ' ? 52 : 40;
+    demo.timer = setTimeout(demoTick, pause / demo.speed);
   } else {
     demoAfterTyping(step);
   }
