@@ -1,6 +1,6 @@
 // ─── NEXORA ACADEMY · Промо-карусель главной страницы ────────────────────────
 // Горизонтальная галерея вертикальных карточек-обложек (4:5): свайп на телефоне,
-// стрелки и перетаскивание на компьютере, автолистание каждые 6 с одной
+// стрелки и перетаскивание на компьютере, автолистание каждые 2 с одной
 // карточкой, stories-режим по клику (8 с на историю). Конфигурация —
 // promo-data.js + админ-правки (localStorage / /api/admin-promos).
 
@@ -10,7 +10,7 @@ import { DEFAULT_PROMOS, GUEST_ORDER } from './promo-data.js';
 
 const STATS_KEY = 'nexora_promo_stats_v1';
 const ADMIN_KEY = 'nexora_admin_promos_v1';
-const AUTOPLAY_MS = 6000;
+const AUTOPLAY_MS = 2000;
 const STORY_MS = 8000;
 
 function loadStats() {
@@ -137,7 +137,7 @@ class PromoCarousel {
     this.reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     this._build();
     this._autoplay = setInterval(() => { try { this._tick(); } catch { /* noop */ } }, AUTOPLAY_MS);
-    setTimeout(() => { try { this._tick(); } catch { /* noop */ } }, 2500);
+    setTimeout(() => { try { this._tick(); } catch { /* noop */ } }, 1200);
     this._bind();
     this._countView(this.promos[0]?.id);
   }
@@ -346,7 +346,7 @@ class PromoCarousel {
     }
     // Двигаем ленту сами через rAF: нативно и предсказуемо в любом браузере —
     // в отличие от scrollTo({behavior:'smooth'}) при обязательном snap.
-    const dur = 600;
+    const dur = 450;
     const t0 = performance.now();
     const stepFn = (now) => {
       if (!this._animating) return;
@@ -400,7 +400,7 @@ class PromoCarousel {
     if (document.hidden) return;
     if (storiesOpen) return;
     if (this._animating && Date.now() - (this._animStart || 0) > 2500) this._finishAnim();
-    if (Date.now() - this.lastInteract < 8000) return;
+    if (Date.now() - this.lastInteract < 4000) return;
     this._advance(1, false);
   }
 
