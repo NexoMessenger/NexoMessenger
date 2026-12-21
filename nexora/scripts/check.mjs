@@ -339,5 +339,15 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('ui: стили призрака и двух интерфейсов', cssSrcE.includes('.easy-ghost') && cssSrcE.includes('body.ui-mobile') && cssSrcE.includes('body.ui-desktop') && cssSrcE.includes('.easy-line.matched'));
 }
 
+// ─── 17. Статическая публикация (GitHub Pages): 404-перенаправление ────────
+{
+  const f404 = readFileSync(new URL('../public/404.html', import.meta.url), 'utf8');
+  check('pages: 404.html превращает красивые маршруты в страницы с параметрами',
+    f404.includes('/lesson.html?course=') && f404.includes('/course.html?slug=') && f404.includes('/rail.html') && f404.includes('/project.html'));
+  const pubScript = readFileSync(new URL('../scripts/publish-pages.sh', import.meta.url), 'utf8');
+  check('pages: скрипт публикации на NexoMessenger.github.io',
+    pubScript.includes('NexoMessenger.github.io') && pubScript.includes('cp -r public/.'));
+}
+
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);
