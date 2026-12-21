@@ -130,9 +130,6 @@ class PromoCarousel {
     this._phys = 0;
     this._animating = false;
     this._settleT = null;
-    this.userPaused = false;
-    this.hovered = false;
-    this.focused = false;
     this.dragging = false;
     this.inView = true;
     this.lastInteract = 0;
@@ -157,7 +154,6 @@ class PromoCarousel {
       <button type="button" class="promo-nav next" aria-label="Следующая карточка">${icon('chevronRight', 18)}</button>
       <div class="promo-indicators" role="tablist" aria-label="Карточки карусели">
         ${this.promos.map((p, i) => `<button type="button" class="promo-dot${i === 0 ? ' active' : ''}" data-dot="${i}" aria-label="${esc(p.title)}"></button>`).join('')}
-        <button type="button" class="promo-pause" data-pause aria-label="${this.reduced ? 'Автолистание выключено (анимация уменьшена)' : 'Пауза автолистания'}">${icon(this.reduced ? 'pause' : 'pause', 13)}</button>
       </div>`;
     this.track = this.host.querySelector('.promo-track');
     this.cards = [...this.track.querySelectorAll('.promo-card')];
@@ -166,7 +162,6 @@ class PromoCarousel {
     // Сразу ставим ленту в средний набор — визуально та же первая карточка
     const period = this._period();
     if (period) { try { this.track.scrollLeft = period; } catch { /* noop */ } }
-    if (this.reduced) this.host.querySelector('[data-pause]')?.classList.add('on');
     // Анимация появления закончилась — снимаем класс, чтобы не мешать остальным
     this.track.addEventListener('animationend', (e) => {
       if (e.animationName === 'promoIn' && e.target?.classList?.contains('promo-enter')) {
@@ -195,19 +190,8 @@ class PromoCarousel {
 
   _bind() {
     const host = this.host;
-    host.addEventListener('mouseenter', () => { this.hovered = true; });
-    host.addEventListener('mouseleave', () => { this.hovered = false; this.lastInteract = Date.now(); });
-    host.addEventListener('focusin', () => { this.focused = true; });
-    host.addEventListener('focusout', () => { this.focused = false; this.lastInteract = Date.now(); });
-
     host.querySelector('.promo-nav.prev').addEventListener('click', () => this._advance(-1, true));
     host.querySelector('.promo-nav.next').addEventListener('click', () => this._advance(1, true));
-    host.querySelector('[data-pause]').addEventListener('click', (e) => {
-      this.userPaused = !this.userPaused;
-      e.currentTarget.innerHTML = icon(this.userPaused ? 'play' : 'pause', 13);
-      e.currentTarget.setAttribute('aria-label', this.userPaused ? 'Продолжить автолистание' : 'Пауза автолистания');
-      this.lastInteract = Date.now();
-    });
     this.host.querySelectorAll('[data-dot]').forEach(d => d.addEventListener('click', () => this.goTo(Number(d.dataset.dot), true)));
 
     // Клик по карточке: stories или прямой переход; счётчик кликов
@@ -289,7 +273,7 @@ class PromoCarousel {
   _syncFromScroll(snap) {
     const step = this._step();
     if (!step) return;
-    if (!this._animating) this._normalize();
+    if (!this._animating) { this._normalize(); this.lastInteract = Date.now(); }
     const n = this.promos.length;
     const raw = Math.round((this.track.scrollLeft - this._pad() + step * 0.25) / step);
     const logical = ((raw % n) + n) % n;
@@ -312,6 +296,7 @@ class PromoCarousel {
     if (!this._animating) return;
     this._animating = false;
     clearTimeout(this._settleT);
+    this.track.style.scrollSnapType = '';
     this._normalize();
   }
 
@@ -319,6 +304,11 @@ class PromoCarousel {
     if (!this._animating) return;
     this._animating = false;
     clearTimeout(this._settleT);
+    this.track.style.scrollSnapType = '';
+    const targetLeft = this._leftForPhysical(this._phys);
+    if (Math.abs(this.track.scrollLeft - targetLeft) > this._step() * 0.35) {
+      try { this.track.scrollLeft = targetLeft; } catch { /* noop */ }
+    }
     const n = this.promos.length;
     const P = this._period();
     if (!P) return;
@@ -339,6 +329,8 @@ class PromoCarousel {
     if (user) this.lastInteract = Date.now();
     this._setActive(((target % n) + n) % n);
     this._animating = true;
+    this._animStart = Date.now();
+    this.track.style.scrollSnapType = 'none';
     const left = this._leftForPhysical(target);
     try { this.track.scrollTo({ left, behavior: this.reduced ? 'auto' : 'smooth' }); }
     catch { try { this.track.scrollLeft = left; } catch { /* noop */ } this._animating = false; }
@@ -382,9 +374,10 @@ class PromoCarousel {
   }
 
   _tick() {
-    if (this.reduced || this.userPaused || this.hovered || this.focused || this.dragging) return;
+    if (this.reduced || this.dragging) return;
     if (document.hidden || !this.inView) return;
     if (storiesOpen) return;
+    if (this._animating && Date.now() - (this._animStart || 0) > 2500) this._onSettle();
     if (Date.now() - this.lastInteract < 8000) return;
     this._advance(1, false);
   }
