@@ -3,6 +3,10 @@
 // пошаговые подсказки NEX, мини-тест и интерактивное объяснение (demo).
 
 import { PYTHON_LESSONS_PART2 } from './python-part2.js';
+import { PYTHON_LESSONS_PART3 } from './python-part3.js';
+import { PYTHON_LESSONS_PART4 } from './python-part4.js';
+import { PYTHON_LESSONS_PART5 } from './python-part5.js';
+import { PYTHON_LESSONS_PART6 } from './python-part6.js';
 
 const L = (lines) => lines.join('\n');
 
@@ -533,4 +537,4 @@ const PYTHON_LESSONS_BASE = [
   }
 ];
 
-export const PYTHON_LESSONS = [...PYTHON_LESSONS_BASE, ...PYTHON_LESSONS_PART2];
+export const PYTHON_LESSONS = [...PYTHON_LESSONS_BASE, ...PYTHON_LESSONS_PART2, ...PYTHON_LESSONS_PART3, ...PYTHON_LESSONS_PART4, ...PYTHON_LESSONS_PART5, ...PYTHON_LESSONS_PART6];

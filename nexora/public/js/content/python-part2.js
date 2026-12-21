@@ -611,6 +611,6 @@ export const PYTHON_LESSONS_PART2 = [
       { question: 'Что произойдёт с файлом tasks.txt при выходе из программы?', answers: ['Он удалится', 'В него запишутся названия всех задач', 'Ничего', 'Он превратится в список'], correctIndex: 1, explanation: 'Программа сохраняет названия задач в файл перед завершением.' },
       { question: 'Какой тип хранится в переменной tasks?', answers: ['Словарь', 'Строка', 'Список словарей', 'Число'], correctIndex: 2, explanation: 'tasks — список, а каждая задача внутри — словарь с полями title и done.' }
     ],
-    nextLesson: null
+    nextLesson: 'python-021'
   }
 ];

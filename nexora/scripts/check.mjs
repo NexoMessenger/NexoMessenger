@@ -256,7 +256,7 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
       if (Array.isArray(v) && v[0]?.id && v[0]?.course) lessonsAll.push(...v);
     }
   }
-  check('video: демо есть у всех 61 урока', lessonsAll.length === 61 && lessonsAll.every(l => l.demo?.length >= 2));
+  check('video: демо есть у всех 141 урока', lessonsAll.length === 141 && lessonsAll.every(l => l.demo?.length >= 2));
   check('video: у Python-шагов настоящий вывод программ', lessonsAll.filter(l => l.lang === 'python' || l.course === 'python').every(l => l.demo.some(d => d.output)));
   check('video: SQL-демо с выводом', lessonsAll.filter(l => l.course === 'sql').every(l => l.demo.some(d => d.output)));
   const lessonSrc = readFileSync(new URL('../public/js/lesson.js', import.meta.url), 'utf8');

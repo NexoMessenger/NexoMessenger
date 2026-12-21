@@ -13,7 +13,7 @@ export const DEFAULT_PROMOS = [
     type: 'course', image: IMG + 'python-start.jpg', href: '/course/python',
     openMode: 'direct', priority: 1, active: true, startAt: null, endAt: null,
     focal: '50% 50%', overlay: 100, titleColor: '#ffffff', titleSize: 19, textPos: 'bottom-left',
-    story: { desc: 'Первый язык для старта: программы, игры и автоматизация. Настоящий Python прямо в браузере — без установки.', level: 'Начальный', time: '20 уроков', xpText: 'до 1200 XP', cta: 'Открыть курс' }
+    story: { desc: 'Первый язык для старта: программы, игры и автоматизация. Настоящий Python прямо в браузере — без установки.', level: 'Начальный', time: '100 уроков', xpText: 'до 9730 XP', cta: 'Открыть курс' }
   },
   {
     id: 'threejs-racing', title: '3D Гонки на Three.js', badge: 'PRO · 20 NEX', badgeType: 'new',
