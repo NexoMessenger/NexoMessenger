@@ -14,6 +14,7 @@ import {
 } from './core-academy.js';
 import { COURSES, getCourse } from './content/courses.js';
 import { renderWalletSection } from './wallet.js';
+import { renderShopSection, cosmeticFor } from './shop.js';
 import {
   lessonsOfCourse, courseStats, isLessonDone, getLesson, refreshRegistry
 } from './content/index.js';
@@ -28,6 +29,8 @@ $('#yearNow').textContent = new Date().getFullYear();
 
 const user = currentUser();
 window.addEventListener('nexora:daily', () => mountOverviewWidgets());
+window.addEventListener('nexora:shop', () => renderSide());
+window.addEventListener('nexora:nex', () => renderSide());
 const ADMIN_FLAG = 'nexora_admin_demo';
 const isAdmin = () => localStorage.getItem(ADMIN_FLAG) === '1';
 
@@ -55,6 +58,7 @@ const NAV = [
   { id: 'certificates', label: 'Сертификаты', icon: 'graduation' },
   { group: 'АККАУНТ' },
   { id: 'wallet', label: 'Кошелёк NEX', icon: 'coin' },
+  { id: 'shop', label: 'Магазин', icon: 'cart' },
   { id: 'profile', label: 'Мой профиль', icon: 'user' },
   { id: 'settings', label: 'Настройки', icon: 'settings' },
   { id: 'notifications', label: 'Уведомления', icon: 'bell', badge: true },
@@ -71,9 +75,11 @@ function renderSide() {
   const s = loadState();
   const info = levelInfo(s.xp);
   const initial = (u?.name || 'У').trim().charAt(0).toUpperCase();
-  $('#dashUserCard').innerHTML = u ? `
+  const cos = cosmeticFor(s);
+  $('#dashUserCard').className = cos.bgClass ? `cosmetic-host ${cos.bgClass}` : '';
+  $('#dashUserCard').innerHTML = u ? `${cos.bgFx}
     <div style="display:flex;align-items:center;gap:12px">
-      <span class="ah-avatar-btn" style="width:46px;height:46px;cursor:default">${u.avatar ? `<img class="ah-avatar-img" src="${esc(u.avatar)}" alt="">` : esc(initial)}</span>
+      <span class="ah-avatar-btn ${cos.frameClass}" style="width:46px;height:46px;cursor:default">${u.avatar ? `<img class="ah-avatar-img" src="${esc(u.avatar)}" alt="">` : esc(initial)}</span>
       <span style="min-width:0">
         <strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(u.name)}</strong>
         <small style="color:var(--muted)">Уровень ${info.level} · ${esc(info.name)} · ${s.wallet?.balance ?? 0} NEX</small>
@@ -287,9 +293,12 @@ function renderOverview() {
 
   const recentAch = (s.achievements || []).slice(-4).reverse().map(id => ACHIEVEMENT_MAP[id]).filter(Boolean);
 
+  const ovCos = cosmeticFor(s);
   $('#dashMain').innerHTML = `
+    ${ovCos.bgClass ? `<div class="cosmetic-host ${ovCos.bgClass}" style="border-radius:18px;padding:24px 26px;margin-bottom:22px;border:1px solid rgba(255,255,255,.10)">${ovCos.bgFx}` : ''}
     <h1 style="margin:0 0 4px;font-size:30px">Привет, ${esc(u.name.split(' ')[0])}!</h1>
-    <p style="color:var(--muted);margin:0 0 20px">Продолжим изучать программирование?</p>
+    <p style="color:${ovCos.bgClass ? '#EAF6EF' : 'var(--muted)'};margin:0 ${ovCos.bgClass ? '0' : '0 0 20px'}">Продолжим изучать программирование?</p>
+    ${ovCos.bgClass ? '</div>' : ''}
     <div class="dash-grid">
       ${widget('zap', 'Опыт (XP)', s.xp.toLocaleString('ru-RU'), `Уровень ${info.level} · ${esc(info.name)}`)}
       ${widget('book', 'Пройдено уроков', lessonsDone, `всего в программе: ${COURSES.reduce((a, c) => a + courseStats(c.slug).lessons, 0)}`)}
@@ -545,11 +554,12 @@ function renderCertificates() {
 
 function renderProfile() {
   const u = currentUser();
+  const cos = cosmeticFor(loadState());
   const initial = (u.name || 'У').trim().charAt(0).toUpperCase();
   $('#dashMain').innerHTML = `<h1 style="margin:0 0 18px;font-size:28px">Мой профиль</h1>
-    <div class="glass" style="padding:26px;max-width:620px">
+    <div class="glass ${cos.bgClass ? `cosmetic-host ${cos.bgClass}` : ''}" style="padding:26px;max-width:620px">${cos.bgFx}
       <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-bottom:18px">
-        <span class="ah-avatar-btn" style="width:72px;height:72px;font-size:26px;cursor:default" id="profileAvatar">${u.avatar ? `<img class="ah-avatar-img" src="${esc(u.avatar)}" alt="">` : esc(initial)}</span>
+        <span class="ah-avatar-btn ${cos.frameClass}" style="width:72px;height:72px;font-size:26px;cursor:default" id="profileAvatar">${u.avatar ? `<img class="ah-avatar-img" src="${esc(u.avatar)}" alt="">` : esc(initial)}</span>
         <span>
           <label class="btn btn-ghost btn-sm" for="avatarInput" style="cursor:pointer">${icon('settings', 14)} Сменить аватар</label>
           <input type="file" id="avatarInput" accept="image/*" hidden>
@@ -1134,8 +1144,16 @@ const RENDERERS = {
   support: renderSupport,
   rail: renderRail,
   wallet: renderWalletPage,
+  shop: renderShopPage,
   admin: renderAdmin
 };
+
+function renderShopPage() {
+  const host = document.createElement('div');
+  $('#dashMain').innerHTML = '';
+  $('#dashMain').appendChild(host);
+  renderShopSection(host);
+}
 
 function renderWalletPage() {
   const host = document.createElement('div');

@@ -81,6 +81,7 @@ function defaultState() {
       balance: 100, flags: {}, owned: {},
       ledger: [{ id: uid('nx'), at: Date.now(), delta: 100, balance: 100, kind: 'welcome', reason: 'Стартовый бонус нового аккаунта' }]
     },
+    shop: { owned: {}, equipped: { frame: null, background: null } },
     createdAt: Date.now()
   };
 }
@@ -95,6 +96,7 @@ export function loadState() {
     const settings = (cur.settings && typeof cur.settings === 'object' && !Array.isArray(cur.settings)) ? cur.settings : {};
     const merged = { ...d, ...cur, settings: { ...d.settings, ...settings } };
     merged.wallet = normalizeWallet(merged.wallet);
+    merged.shop = normalizeShop(merged.shop);
     return merged;
   } catch {
     return d;
@@ -202,6 +204,84 @@ export function claimPromo(rawCode) {
   const r = addNex(amount, `promo:${code}`, `Промокод ${code}`, 'promo');
   if (!r.gained) return { ok: false, reason: 'used', gained: 0, balance: r.balance };
   return { ok: true, gained: r.gained, balance: r.balance };
+}
+
+// ─── Магазин косметики: рамки аватарки и фоны профиля за NEX ────────────────
+// Каталог — shop-data.js. Owned/equipped живут в состоянии ученика:
+// s.shop = { owned: {itemId: {boughtAt, price, slot}}, equipped: {frame, background} }.
+
+function normalizeShop(sh) {
+  const base = { owned: {}, equipped: { frame: null, background: null } };
+  if (!sh || typeof sh !== 'object' || Array.isArray(sh)) return base;
+  const owned = (sh.owned && typeof sh.owned === 'object' && !Array.isArray(sh.owned)) ? sh.owned : {};
+  const eq = (sh.equipped && typeof sh.equipped === 'object' && !Array.isArray(sh.equipped)) ? sh.equipped : {};
+  return {
+    owned,
+    equipped: {
+      frame: typeof eq.frame === 'string' && owned[eq.frame] ? eq.frame : null,
+      background: typeof eq.background === 'string' && owned[eq.background] ? eq.background : null
+    }
+  };
+}
+
+function ensureShop(s) {
+  s.shop = normalizeShop(s.shop);
+  return s.shop;
+}
+
+export function cosmeticState(state = null) {
+  const s = state || loadState();
+  return normalizeShop(s.shop);
+}
+
+export function getEquippedCosmetic(slot, state = null) {
+  return cosmeticState(state).equipped[slot] || null;
+}
+
+function dispatchShop(s) {
+  try {
+    window.dispatchEvent(new CustomEvent('nexora:shop', { detail: { balance: getNexBalance(s), shop: normalizeShop(s.shop) } }));
+  } catch { /* вне браузера */ }
+}
+
+/** Купить товар магазина за NEX (и сразу надеть). Повторная покупка только надевает. */
+export function buyCosmetic(itemId, price, name = '', slot = '') {
+  const s = loadState();
+  const sh = ensureShop(s);
+  const w = ensureWallet(s);
+  const cost = Math.floor(Number(price) || 0);
+  if (sh.owned[itemId]) {
+    if (slot) sh.equipped[slot] = itemId;
+    saveState(s);
+    dispatchShop(s);
+    return { ok: true, balance: w.balance, reason: 'owned' };
+  }
+  if (!(cost > 0)) return { ok: false, balance: w.balance, reason: 'bad-price' };
+  if (w.balance < cost) return { ok: false, balance: w.balance, reason: 'not-enough', need: cost - w.balance };
+  sh.owned[itemId] = { boughtAt: Date.now(), price: cost, slot: slot || '' };
+  creditNex(s, -cost, `Магазин: «${name || itemId}»`, 'shop', false);
+  pushNotification(s, `В магазине куплено: «${name || itemId}» (−${cost} NEX)`, 'nex');
+  if (slot) sh.equipped[slot] = itemId;
+  saveState(s);
+  dispatchNex(s, -cost);
+  dispatchShop(s);
+  return { ok: true, balance: w.balance, reason: 'bought' };
+}
+
+/** Надеть товар (id) или снять (null) в слоте frame/background. */
+export function equipCosmetic(slot, itemId = null) {
+  const s = loadState();
+  const sh = ensureShop(s);
+  if (itemId && !sh.owned[itemId]) return { ok: false, reason: 'not-owned' };
+  sh.equipped[slot] = itemId || null;
+  saveState(s);
+  dispatchShop(s);
+  return { ok: true };
+}
+
+export function shopFrameClass(state = null) {
+  const id = getEquippedCosmetic('frame', state);
+  return id ? `frame-${String(id).replace(/^frame-/, '')}` : '';
 }
 
 export function saveState(s) {
@@ -569,11 +649,13 @@ export function mountAcademyHeader() {
         </span>
       </span>
       <span class="ah-menu-wrap">
-        <button type="button" class="ah-avatar-btn" id="ah-avatar" aria-label="Меню профиля">${avatar}</button>
+        <button type="button" class="ah-avatar-btn avatar-frame ${getEquippedCosmetic('frame', s) ? 'frame-equipped' : ''} ${shopFrameClass(s)}" id="ah-avatar" aria-label="Меню профиля">${avatar}</button>
         <span class="ah-dropdown" id="ah-user-drop" hidden>
           <span class="ah-drop-head"><strong>${esc(user.name)}</strong><small>${esc(user.email)}</small></span>
           <a href="dashboard.html">Мой кабинет</a>
           <a href="courses.html">Мои курсы</a>
+          <a href="dashboard.html#wallet">Кошелёк NEX</a>
+          <a href="dashboard.html#shop">Магазин</a>
           <button type="button" data-logout>Выйти</button>
         </span>
       </span>`;
@@ -609,6 +691,7 @@ export function mountAcademyHeader() {
   });
   window.addEventListener('nexora:xp', () => mountAcademyHeader());
   window.addEventListener('nexora:nex', () => mountAcademyHeader());
+  window.addEventListener('nexora:shop', () => mountAcademyHeader());
   window.addEventListener('nexora:achievement', () => mountAcademyHeader());
   window.addEventListener('nexora:auth', () => mountAcademyHeader());
 }

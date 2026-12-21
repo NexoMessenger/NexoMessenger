@@ -918,3 +918,129 @@ a.earn-row.earn-link:hover { border-color: rgba(0,255,136,.45); }
   .ah-chip-nex { transition: none; }
   .ah-chip-nex:hover { transform: none; }
 }
+
+/* ─── Магазин косметики: рамки аватарки и анимированные фоны ────────────── */
+.frame-neon { box-shadow: 0 0 0 2px #00FF88, 0 0 14px rgba(0,255,136,.75); }
+.frame-ice { box-shadow: 0 0 0 2px #7DD3FC, 0 0 14px rgba(125,211,252,.75); animation: frameIcePulse 2.6s ease-in-out infinite; }
+.frame-gold { box-shadow: 0 0 0 2.5px #FFCC55, 0 0 16px rgba(255,204,85,.65), inset 0 0 0 1px rgba(255,204,85,.5); }
+.frame-fire { box-shadow: 0 0 0 2px #FF7A1A, 0 0 16px rgba(255,90,0,.8); animation: frameFireFlicker .9s ease-in-out infinite alternate; }
+.frame-rainbow { animation: frameRainbowCycle 3s linear infinite; }
+@keyframes frameIcePulse {
+  0%, 100% { box-shadow: 0 0 0 2px #7DD3FC, 0 0 10px rgba(125,211,252,.45); }
+  50% { box-shadow: 0 0 0 2px #BAE6FD, 0 0 20px rgba(125,211,252,.95); }
+}
+@keyframes frameFireFlicker {
+  from { box-shadow: 0 0 0 2px #FF7A1A, 0 0 11px rgba(255,90,0,.55); }
+  to { box-shadow: 0 0 0 2px #FFB03A, 0 0 22px rgba(255,60,0,.95); }
+}
+@keyframes frameRainbowCycle {
+  0% { box-shadow: 0 0 0 2.5px #FF5268, 0 0 15px rgba(255,82,104,.7); }
+  20% { box-shadow: 0 0 0 2.5px #FFCC55, 0 0 15px rgba(255,204,85,.7); }
+  40% { box-shadow: 0 0 0 2.5px #00FF88, 0 0 15px rgba(0,255,136,.7); }
+  60% { box-shadow: 0 0 0 2.5px #55DCFF, 0 0 15px rgba(85,220,255,.7); }
+  80% { box-shadow: 0 0 0 2.5px #B388FF, 0 0 15px rgba(179,136,255,.7); }
+  100% { box-shadow: 0 0 0 2.5px #FF5268, 0 0 15px rgba(255,82,104,.7); }
+}
+
+/* Фон-хост: косметический фон + слой эффектов поверх него (контент — выше) */
+.cosmetic-host { position: relative; overflow: hidden; isolation: isolate; }
+.cosmetic-host > *:not(.cosmetic-fx) { position: relative; z-index: 1; }
+.cosmetic-fx { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; border-radius: inherit; }
+.cosmetic-fx i { position: absolute; font-style: normal; }
+
+.bg-sunset {
+  background: linear-gradient(120deg, #2b1055, #7597de 30%, #ff9a5a 62%, #ff5e7a 85%, #2b1055);
+  background-size: 280% 280%; animation: bgGradientShift 11s ease-in-out infinite;
+}
+.bg-aurora {
+  background: linear-gradient(115deg, #04150d, #064e3b 22%, #0ea371 42%, #155e9e 63%, #5b21b6 84%, #04150d);
+  background-size: 300% 300%; animation: bgGradientShift 13s ease-in-out infinite;
+}
+.bg-ocean {
+  background:
+    radial-gradient(ellipse 90% 55% at 20% 118%, rgba(45,212,191,.55), transparent 60%),
+    radial-gradient(ellipse 80% 50% at 80% 125%, rgba(14,165,233,.5), transparent 60%),
+    linear-gradient(180deg, #082f49, #0c5a73 55%, #0d7a6d);
+  background-size: 160% 150%, 160% 150%, 100% 100%;
+  animation: bgOceanMove 9s ease-in-out infinite alternate;
+}
+.bg-lava {
+  background:
+    radial-gradient(circle 46% at 18% 82%, rgba(255,106,0,.75), transparent 62%),
+    radial-gradient(circle 40% at 78% 22%, rgba(255,46,46,.6), transparent 62%),
+    radial-gradient(circle 34% at 55% 88%, rgba(255,176,0,.55), transparent 60%),
+    linear-gradient(180deg, #1a0505, #2b0a06);
+  background-size: 170% 170%, 170% 170%, 170% 170%, 100% 100%;
+  animation: bgLavaMove 12s ease-in-out infinite alternate;
+}
+.bg-snow { background: linear-gradient(180deg, #0a1c38, #14335f 58%, #1e4f82); }
+.bg-stars { background: linear-gradient(180deg, #04061a, #0a0f2e 60%, #141b45); }
+.bg-matrix { background: linear-gradient(180deg, #010603, #02150a 60%, #032414); }
+@keyframes bgGradientShift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+@keyframes bgOceanMove {
+  from { background-position: 10% 100%, 85% 100%, 0 0; }
+  to { background-position: 35% 88%, 60% 112%, 0 0; }
+}
+@keyframes bgLavaMove {
+  from { background-position: 8% 90%, 88% 12%, 50% 96%, 0 0; }
+  to { background-position: 30% 70%, 66% 30%, 62% 78%, 0 0; }
+}
+
+/* Снегопад */
+.fx-snow i {
+  top: -6%; border-radius: 50%; background: #fff; opacity: .92;
+  box-shadow: 0 0 6px rgba(255,255,255,.7);
+  animation: snowFall linear infinite, snowSway 2.8s ease-in-out infinite alternate;
+}
+@keyframes snowFall { from { top: -6%; } to { top: 106%; } }
+@keyframes snowSway { from { transform: translateX(-7px); } to { transform: translateX(7px); } }
+
+/* Звёзды */
+.fx-stars i { border-radius: 50%; background: #fff; animation: starTwinkle 2.6s ease-in-out infinite; }
+@keyframes starTwinkle {
+  0%, 100% { opacity: .18; transform: scale(.7); }
+  50% { opacity: 1; transform: scale(1.25); }
+}
+
+/* Матричный дождь */
+.fx-matrix i {
+  color: #2dff8f; font-family: "JetBrains Mono", monospace; font-size: 12px; line-height: 1.15;
+  opacity: .85; text-shadow: 0 0 8px rgba(0,255,136,.8); white-space: pre-line;
+  animation: matrixFall linear infinite;
+}
+@keyframes matrixFall { from { top: -62%; } to { top: 104%; } }
+
+/* Магазин */
+.shop-balance { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-bottom: 8px; }
+.shop-card {
+  display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 16px;
+  border: 1px solid var(--line); background: rgba(255,255,255,.02);
+}
+.shop-card:hover { border-color: rgba(255,204,85,.4); }
+.shop-card.equipped { border-color: rgba(0,255,136,.55); box-shadow: 0 0 18px rgba(0,255,136,.12); }
+.shop-preview-frame { display: flex; justify-content: center; padding: 14px 0 6px; }
+.shop-avatar-demo {
+  width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 26px; font-weight: 800; color: #04150B;
+  background: linear-gradient(135deg, var(--mint), var(--green));
+}
+.shop-preview-bg {
+  height: 86px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12);
+  display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 13px; text-shadow: 0 1px 6px rgba(0,0,0,.6);
+}
+.shop-name { font-weight: 800; font-size: 15px; }
+.shop-desc { color: var(--muted); font-size: 13px; line-height: 1.5; flex: 1; margin: 0; }
+.shop-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+.shop-price { display: inline-flex; align-items: center; gap: 5px; font-weight: 800; color: #ffe3a3; font-size: 14px; }
+.shop-price svg { color: #FFCC55; }
+.shop-tag { font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.shop-buy { width: 100%; justify-content: center; margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) {
+  .frame-ice, .frame-fire, .frame-rainbow,
+  .bg-sunset, .bg-aurora, .bg-ocean, .bg-lava,
+  .fx-snow i, .fx-stars i, .fx-matrix i { animation: none !important; }
+}

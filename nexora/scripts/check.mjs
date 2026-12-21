@@ -29,7 +29,7 @@ const jsFiles = [
   'public/js/content/python.js', 'public/js/content/html.js',
   'public/js/content/css.js', 'public/js/content/javascript.js',
   'public/js/content/python-part2.js', 'public/js/content/sql.js',
-  'public/js/content/challenges.js', 'public/js/content/premium.js', 'public/js/wallet.js', 'public/js/sqlrunner.js',
+  'public/js/content/challenges.js', 'public/js/content/premium.js', 'public/js/wallet.js', 'public/js/shop.js', 'public/js/shop-data.js', 'public/js/sqlrunner.js',
   'public/js/supabase-sync.js', 'public/js/daily-challenge.js',
   'public/js/project-page.js',
   'public/js/rail/rail.js', 'public/js/rail/rail-workspace.js',
@@ -281,6 +281,25 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('nex: на странице курса есть покупка за NEX', courseSrc.includes('buyCourseBtn') && courseSrc.includes('openWallet'));
   const cssSrc2 = readFileSync(new URL('../public/css/academy.css', import.meta.url), 'utf8');
   check('nex: стили баланса, бейджа PRO и кошелька', cssSrc2.includes('.ah-chip-nex') && cssSrc2.includes('.course-pro') && cssSrc2.includes('.wallet-balance-card') && cssSrc2.includes('.pack-card'));
+}
+
+// ─── 14. Магазин косметики: рамки, фоны, эффекты ────────────────────────────
+{
+  const shopMod = await import(new URL('../public/js/content/../shop-data.js', import.meta.url));
+  const items = shopMod.SHOP_ITEMS;
+  const frames = items.filter(i => i.slot === 'frame');
+  const backgrounds = items.filter(i => i.slot === 'background');
+  check('shop: есть рамки и фоны с ценами', frames.length >= 4 && backgrounds.length >= 5 && items.every(i => i.price > 0 && i.name && i.className));
+  check('shop: снегопад на месте', backgrounds.some(i => i.id === 'bg-snow' && i.fx === 'snow'));
+  check('shop: у фонов есть анимированные эффекты', backgrounds.some(i => i.fx === 'stars') && backgrounds.some(i => i.fx === 'matrix'));
+  const storeSrc3 = readFileSync(new URL('../public/js/academy-store.js', import.meta.url), 'utf8');
+  check('shop: покупка и надевание в хранилище', storeSrc3.includes('buyCosmetic') && storeSrc3.includes('equipCosmetic') && storeSrc3.includes('nexora:shop'));
+  const dashSrc = readFileSync(new URL('../public/js/dashboard.js', import.meta.url), 'utf8');
+  check('shop: вкладка «Магазин» в кабинете', dashSrc.includes("id: 'shop'") && dashSrc.includes('renderShopSection'));
+  const cssSrc3 = readFileSync(new URL('../public/css/academy.css', import.meta.url), 'utf8');
+  check('shop: стили рамок, фонов и снега', cssSrc3.includes('.frame-rainbow') && cssSrc3.includes('.bg-snow') && cssSrc3.includes('@keyframes snowFall') && cssSrc3.includes('.fx-matrix'));
+  const shopSrcUi = readFileSync(new URL('../public/js/shop.js', import.meta.url), 'utf8');
+  check('shop: витрина умеет покупать и надевать', shopSrcUi.includes('data-buy') && shopSrcUi.includes('data-equip') && shopSrcUi.includes('backgroundFxHtml'));
 }
 
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');

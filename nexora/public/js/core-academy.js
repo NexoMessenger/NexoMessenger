@@ -19,5 +19,6 @@ export {
   toggleBookmark, mountAcademyHeader,
   bumpQuest, dailyQuests, weeklyMinutes, scheduleReview,
   NEX_REWARDS, WELCOME_BONUS_NEX, PROMO_CODES,
-  getNexBalance, addNex, listNexLedger, ownsCourse, ownedCourseSlugs, buyCourse, claimPromo
+  getNexBalance, addNex, listNexLedger, ownsCourse, ownedCourseSlugs, buyCourse, claimPromo,
+  cosmeticState, getEquippedCosmetic, buyCosmetic, equipCosmetic, shopFrameClass
 } from './academy-store.js';
