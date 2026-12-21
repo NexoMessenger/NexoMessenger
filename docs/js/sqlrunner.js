@@ -21,11 +21,11 @@ export async function initSql() {
   if (SQL) return SQL;
   sqlPromise ??= (async () => {
     if (typeof window !== 'undefined' && !window.initSqlJs) {
-      await loadScriptTag('/assets/js/vendor/sql/sql-wasm-browser.js');
+      await loadScriptTag('/NexoMessenger/assets/js/vendor/sql/sql-wasm-browser.js');
     }
     const factory = window.initSqlJs;
     if (typeof factory !== 'function') throw new Error('SQL-движок не инициализировался');
-    return factory({ locateFile: () => '/assets/js/vendor/sql/sql-wasm-browser.wasm' });
+    return factory({ locateFile: () => '/NexoMessenger/assets/js/vendor/sql/sql-wasm-browser.wasm' });
   })();
   SQL = await sqlPromise;
   return SQL;

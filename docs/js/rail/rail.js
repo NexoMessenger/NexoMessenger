@@ -132,7 +132,7 @@ function navigate(href) {
 }
 
 document.addEventListener('click', (e) => {
-  const a = e.target.closest('a[href^="/rail"]');
+  const a = e.target.closest('a[href^="/NexoMessenger/rail"]');
   if (!a) return;
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const href = a.getAttribute('href');
@@ -155,29 +155,29 @@ function render() {
   try { currentCleanup?.(); } catch { /* уже уничтожен */ }
   currentCleanup = null;
   audio.setMotor(0);
-  const path = window.location.pathname.replace(/\/$/, '') || '/rail';
+  const path = window.location.pathname.replace(/\/$/, '') || '/NexoMessenger/rail';
   window.scrollTo({ top: 0 });
   document.title = 'NEXORA RAIL — железнодорожная академия программирования';
   try {
-    if (path === '/rail') currentCleanup = viewHome();
-    else if (path === '/rail/map') currentCleanup = viewMap();
-    else if (path === '/rail/missions') currentCleanup = viewMissions();
-    else if (path.startsWith('/rail/lesson/')) {
-      const id = decodeURIComponent(path.slice('/rail/lesson/'.length));
+    if (path === '/NexoMessenger/rail') currentCleanup = viewHome();
+    else if (path === '/NexoMessenger/rail/map') currentCleanup = viewMap();
+    else if (path === '/NexoMessenger/rail/missions') currentCleanup = viewMissions();
+    else if (path.startsWith('/NexoMessenger/rail/lesson/')) {
+      const id = decodeURIComponent(path.slice('/NexoMessenger/rail/lesson/'.length));
       currentCleanup = viewLesson(id);
     }
-    else if (path === '/rail/simulator') currentCleanup = viewSimulator();
-    else if (path === '/rail/depot') currentCleanup = viewDepot();
-    else if (path === '/rail/trains') currentCleanup = viewTrains();
-    else if (path === '/rail/achievements') currentCleanup = viewAchievements();
-    else if (path === '/rail/statistics') currentCleanup = viewStatistics();
-    else if (path === '/rail/settings') currentCleanup = viewSettings();
+    else if (path === '/NexoMessenger/rail/simulator') currentCleanup = viewSimulator();
+    else if (path === '/NexoMessenger/rail/depot') currentCleanup = viewDepot();
+    else if (path === '/NexoMessenger/rail/trains') currentCleanup = viewTrains();
+    else if (path === '/NexoMessenger/rail/achievements') currentCleanup = viewAchievements();
+    else if (path === '/NexoMessenger/rail/statistics') currentCleanup = viewStatistics();
+    else if (path === '/NexoMessenger/rail/settings') currentCleanup = viewSettings();
     else currentCleanup = viewHome();
   } catch (err) {
     app.innerHTML = `<div class="rail-card" style="margin:30px 0">
       <h2>Что-то пошло не так на этом маршруте</h2>
       <p>Попробуй обновить страницу. Если ошибка повторяется — вернись на главную академию.</p>
-      <div class="rail-actions"><a class="btn btn-primary" href="/NexoMessenger/">На главную</a><a class="btn btn-ghost" href="/NexoMessenger/rail">В NEXORA RAIL</a></div>
+      <div class="rail-actions"><a class="btn btn-primary" href="/">На главную</a><a class="btn btn-ghost" href="/NexoMessenger/rail">В NEXORA RAIL</a></div>
       <p style="color:var(--muted,#93A49A);font-size:12px">${esc(String(err?.message || err).slice(0, 200))}</p></div>`;
   }
   mountAcademyHeader();
@@ -344,7 +344,7 @@ function viewHome() {
     <div class="rail-actions" style="margin-top:16px">
       <a class="btn btn-ghost" href="/NexoMessenger/rail/statistics">Подробная статистика</a>
       <a class="btn btn-ghost" href="/NexoMessenger/rail/settings">Настройки рейла</a>
-      <a class="btn btn-ghost" href="/NexoMessenger/">В академию</a>
+      <a class="btn btn-ghost" href="/">В академию</a>
     </div>
   </section>`;
 

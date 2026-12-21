@@ -1,6 +1,6 @@
 // ─── NEXORA ACADEMY · Админка «Баннеры и истории» и «События» ───────────────
 // Раздел кабинета администратора (#admin → блок под редактором уроков).
-// Все правки сохраняются в localStorage и на сервере (/api/admin-promos,
+// Все правки сохраняются в localStorage и на сервере (/NexoMessenger/api/admin-promos,
 // /api/admin-events) и сразу появляются на главной и на /events без кода.
 
 import { esc, icon, store, toast } from './core.js';
@@ -12,14 +12,14 @@ const EVENT_KEY = 'nexora_admin_events_v1';
 const STATS_KEY = 'nexora_promo_stats_v1';
 
 const TARGETS = [
-  ['/course/python', 'Курс Python'], ['/course/html', 'Курс HTML'], ['/course/css', 'Курс CSS'],
-  ['/course/javascript', 'Курс JavaScript'], ['/course/java', 'Курс Java'], ['/course/sql', 'Курс SQL'],
-  ['/learn/python/python-001', 'Первый урок Python'], ['/learn/html/html-001', 'Первый урок HTML'],
-  ['/learn/css/css-001', 'Первый урок CSS'], ['/learn/javascript/javascript-001', 'Первый урок JavaScript'],
-  ['/rail', 'Академия RAIL'], ['/rail/lesson/rail-047', 'Миссия «Ночной экспресс»'],
-  ['/rail/lesson/rail-049', 'Миссия «Зимний рейс»'], ['/rail/map', 'Карта рейла'],
-  ['/events', 'Страница событий'], ['/playground', 'Песочница'],
-  ['/courses', 'Каталог курсов'], ['/dashboard.html#certificates', 'Сертификаты ученика']
+  ['/NexoMessenger/course/python', 'Курс Python'], ['/NexoMessenger/course/html', 'Курс HTML'], ['/NexoMessenger/course/css', 'Курс CSS'],
+  ['/NexoMessenger/course/javascript', 'Курс JavaScript'], ['/NexoMessenger/course/java', 'Курс Java'], ['/NexoMessenger/course/sql', 'Курс SQL'],
+  ['/NexoMessenger/learn/python/python-001', 'Первый урок Python'], ['/NexoMessenger/learn/html/html-001', 'Первый урок HTML'],
+  ['/NexoMessenger/learn/css/css-001', 'Первый урок CSS'], ['/NexoMessenger/learn/javascript/javascript-001', 'Первый урок JavaScript'],
+  ['/NexoMessenger/rail', 'Академия RAIL'], ['/NexoMessenger/rail/lesson/rail-047', 'Миссия «Ночной экспресс»'],
+  ['/NexoMessenger/rail/lesson/rail-049', 'Миссия «Зимний рейс»'], ['/NexoMessenger/rail/map', 'Карта рейла'],
+  ['/NexoMessenger/events', 'Страница событий'], ['/NexoMessenger/playground', 'Песочница'],
+  ['/NexoMessenger/courses', 'Каталог курсов'], ['/dashboard.html#certificates', 'Сертификаты ученика']
 ];
 
 const $host = () => document.querySelector('#adPromoHost');
@@ -49,11 +49,11 @@ function postJSON(url, list) {
 
 function savePromos(list) {
   store.set(PROMO_KEY, list);
-  postJSON('/api/admin-promos', list);
+  postJSON('/NexoMessenger/api/admin-promos', list);
 }
 function saveEvents(list) {
   store.set(EVENT_KEY, list);
-  postJSON('/api/admin-events', list);
+  postJSON('/NexoMessenger/api/admin-events', list);
 }
 
 function slugify(title) {
@@ -112,7 +112,7 @@ function previewCardHTML(v) {
 
 function readPromoForm() {
   const custom = $('#pbCustomUrl')?.value.trim();
-  const target = custom || $('#pbTarget')?.value || '/courses';
+  const target = custom || $('#pbTarget')?.value || '/NexoMessenger/courses';
   const focal = $('#pbFocal')?.value || '50% 50%';
   return {
     title: $('#pbTitle').value.trim(),
@@ -167,7 +167,7 @@ function fillPromoForm(p) {
   set('#pbEnd', p?.endAt ? p.endAt.slice(0, 16) : '');
   const act = $('#pbActive'); if (act) act.checked = p ? p.active !== false : true;
   const tgt = $('#pbTarget');
-  if (tgt && p?.href) tgt.value = [...tgt.options].some(o => o.value === p.href) ? p.href : '/courses';
+  if (tgt && p?.href) tgt.value = [...tgt.options].some(o => o.value === p.href) ? p.href : '/NexoMessenger/courses';
   const cust = $('#pbCustomUrl');
   if (cust) cust.value = (p?.href && ![...TARGETS.map(t => t[0])].includes(p.href)) ? p.href : '';
   $('#pbFormTitle').textContent = p ? `Редактирование баннера: ${p.title}` : 'Новый баннер';
@@ -363,7 +363,7 @@ function fillEventForm(e) {
   set('#evStart', e?.startAt ? String(e.startAt).slice(0, 16) : '');
   set('#evEnd', e?.endAt ? String(e.endAt).slice(0, 16) : '');
   const href = $('#evHref');
-  if (href && e?.href) href.value = [...href.options].some(o => o.value === e.href) ? e.href : '/events';
+  if (href && e?.href) href.value = [...href.options].some(o => o.value === e.href) ? e.href : '/NexoMessenger/events';
   $('#evFormTitle').textContent = e ? `Редактирование события: ${e.title}` : 'Новое событие';
 }
 
@@ -405,7 +405,7 @@ export function initPromoAdmin() {
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:12px">
           <label>Обложка 4:5 — готовый файл<select id="pbPresetImg" class="pg-lang-select" style="width:100%;margin-top:6px"><option value="">— выбрать готовую —</option>${imageOptions}</select></label>
-          <label>Или адрес изображения<input id="pbImageUrl" class="pg-title-input" style="width:100%;margin-top:6px" placeholder="/images/promos/my-card.jpg"></label>
+          <label>Или адрес изображения<input id="pbImageUrl" class="pg-title-input" style="width:100%;margin-top:6px" placeholder="/NexoMessenger/images/promos/my-card.jpg"></label>
           <label>Загрузить обложку (обрежется в 600×750)<input id="pbImageFile" type="file" accept="image/*" class="pg-title-input" style="width:100%;margin-top:6px;padding:8px"></label>
           <label>Обложка истории 9:16 — адрес<input id="pbStoryImageUrl" class="pg-title-input" style="width:100%;margin-top:6px" placeholder="необязательно"></label>
           <label>Загрузить историю (обрежется в 9:16)<input id="pbStoryFile" type="file" accept="image/*" class="pg-title-input" style="width:100%;margin-top:6px;padding:8px"></label>

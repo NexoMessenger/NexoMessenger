@@ -15,17 +15,17 @@
   if (p.indexOf('/NexoMessenger/') === 0) p = p.slice('/NexoMessenger'.length); // проектный подпуть GitHub Pages
   var m;
   if ((m = p.match(/^\/learn\/([^/]+)\/([^/]+)$/))) {
-    location.replace('/NexoMessenger/lesson.html?course=' + encodeURIComponent(m[1]) + '&lesson=' + encodeURIComponent(m[2]));
+    location.replace('/lesson.html?course=' + encodeURIComponent(m[1]) + '&lesson=' + encodeURIComponent(m[2]));
   } else if ((m = p.match(/^\/course\/([^/]+)$/))) {
-    location.replace('/NexoMessenger/course.html?slug=' + encodeURIComponent(m[1]));
-  } else if (p === '/events' || p === '/courses' || p === '/playground') {
+    location.replace('/course.html?slug=' + encodeURIComponent(m[1]));
+  } else if (p === '/NexoMessenger/events' || p === '/NexoMessenger/courses' || p === '/NexoMessenger/playground') {
     location.replace(p + '.html' + location.search + location.hash);
-  } else if (p === '/rail' || p.indexOf('/rail/') === 0) {
-    location.replace('/NexoMessenger/rail.html' + location.search + location.hash);
-  } else if (p === '/project' || p.indexOf('/project/') === 0) {
-    location.replace('/NexoMessenger/project.html' + location.search + location.hash);
+  } else if (p === '/NexoMessenger/rail' || p.indexOf('/NexoMessenger/rail/') === 0) {
+    location.replace('/rail.html' + location.search + location.hash);
+  } else if (p === '/project' || p.indexOf('/NexoMessenger/project/') === 0) {
+    location.replace('/project.html' + location.search + location.hash);
   } else {
-    location.replace('/NexoMessenger/');
+    location.replace('/');
   }
 })();
 </script>

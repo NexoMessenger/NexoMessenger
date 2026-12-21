@@ -439,7 +439,7 @@ export function mountMission(root, mission, ctx) {
     const b = e.target.closest('[data-mission]');
     if (!b) return;
     if (!ctx.isUnlocked(b.dataset.mission)) { toast('Миссия откроется после предыдущей. Пройди её — и путь дальше будет открыт.', 'err'); return; }
-    ctx.navigate(`/rail/lesson/${b.dataset.mission}`);
+    ctx.navigate(`/NexoMessenger/rail/lesson/${b.dataset.mission}`);
   });
 
   // Центр

@@ -1,4 +1,4 @@
-// ─── NEXORA ACADEMY · Страница урока (/learn/[course]/[lesson]) ─────────────
+// ─── NEXORA ACADEMY · Страница урока (/NexoMessenger/learn/[course]/[lesson]) ─────────────
 // Две независимые панели: редактор кода (CodeMirror 6) + результат.
 // Python выполняется в Web Worker (Pyodide); HTML/CSS/JS — в изолированном
 // iframe-превью. Проверка — по выводу программы / DOM и стилям превью.
@@ -158,7 +158,7 @@ function renderTopbar() {
   bm.innerHTML = `${icon('star', 16)}<span class="lt-btn-label">В избранное</span>`;
   bm.classList.toggle('active', savedBm);
   $('#ltExit').innerHTML = `${icon('x', 16)}<span class="lt-btn-label">К курсу</span>`;
-  $('#ltExit').href = `/course/${course.slug}`;
+  $('#ltExit').href = `/NexoMessenger/course/${course.slug}`;
   refreshTopXp();
 }
 
@@ -212,7 +212,7 @@ function renderSidebar() {
       const st = statusOf(l, s);
       const locked = st === 'locked';
       const ico = st === 'done' ? icon('check', 15) : locked ? icon('lock', 14) : st === 'current' ? icon('play', 14) : `<span style="font-size:12px;font-weight:700">${lessonPosition(l)}</span>`;
-      html += `<a class="ls-item ${st} ${l.id === lesson.id ? 'current' : ''}" href="${locked ? '#' : `/learn/${course.slug}/${l.id}`}" data-locked="${locked ? '1' : ''}">
+      html += `<a class="ls-item ${st} ${l.id === lesson.id ? 'current' : ''}" href="${locked ? '#' : `/NexoMessenger/learn/${course.slug}/${l.id}`}" data-locked="${locked ? '1' : ''}">
         <span class="ls-ico">${ico}</span><span>${esc(l.title)}</span><span class="ls-num">${l.duration || 10} мин</span></a>`;
     }
   }

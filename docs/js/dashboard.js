@@ -39,9 +39,9 @@ const NAV = [
   { id: 'overview', label: 'Обзор', icon: 'home' },
   { id: 'continue', label: 'Продолжить обучение', icon: 'play' },
   { id: 'mycourses', label: 'Мои курсы', icon: 'book' },
-  { id: 'catalog', label: 'Каталог курсов', icon: 'grid', href: '/courses' },
-  { id: 'practice', label: 'Практика', icon: 'code', href: '/playground' },
-  { id: 'sandbox', label: 'Песочница', icon: 'terminal', href: '/playground' },
+  { id: 'catalog', label: 'Каталог курсов', icon: 'grid', href: '/NexoMessenger/courses' },
+  { id: 'practice', label: 'Практика', icon: 'code', href: '/NexoMessenger/playground' },
+  { id: 'sandbox', label: 'Песочница', icon: 'terminal', href: '/NexoMessenger/playground' },
   { group: 'ЖЕЛЕЗНОДОРОЖНАЯ АКАДЕМИЯ' },
   { id: 'rail', label: 'NEXORA RAIL', icon: 'train' },
   { group: 'ОБУЧЕНИЕ' },
@@ -420,7 +420,7 @@ function renderSavedCode() {
         const l = getLesson(lessonId);
         let preview = String(code);
         try { const o = JSON.parse(code); preview = Object.values(o).join('\n'); } catch {}
-        return `<a class="lesson-row" href="${l ? `/learn/${l.course}/${l.id}` : '/playground'}">
+        return `<a class="lesson-row" href="${l ? `/NexoMessenger/learn/${l.course}/${l.id}` : '/NexoMessenger/playground'}">
           <span class="lr-ico">${icon('code', 16)}</span>
           <span class="lr-main"><strong>${esc(l?.title || lessonId)}</strong><small><span style="font-family:'JetBrains Mono',monospace">${esc(preview.split('\n').find(x => x.trim()) || '')}</span></small></span>
           ${icon('arrowRight', 17)}</a>`;
@@ -547,7 +547,7 @@ function renderCertificates() {
           <h2>${esc(c.name)}</h2>
           <p style="color:var(--muted);line-height:1.65">Настоящим подтверждается, что <strong style="color:var(--text)">${esc(u?.name || '')}</strong> успешно завершил(а) интерактивный курс «${esc(c.name)}» и выполнил(а) все практические задания и тесты.</p>
           <p style="color:var(--muted);font-size:13px">Дата выдачи: ${new Date(date).toLocaleDateString('ru-RU')} · отметка «локально проверено» (демо-режим)</p>
-          <a class="btn btn-primary" href="/NexoMessenger/cert.html?course=${esc(c.slug)}">${icon('graduation', 16)} Сертификат с QR-кодом</a>
+          <a class="btn btn-primary" href="/cert.html?course=${esc(c.slug)}">${icon('graduation', 16)} Сертификат с QR-кодом</a>
           <button type="button" class="btn btn-ghost" onclick="window.print()">${icon('download', 16)} Распечатать / PDF</button>
         </div>`;
       }).join('')
@@ -558,7 +558,7 @@ function renderCertificates() {
       ${others.map(c => {
         const list = lessonsOfCourse(c.slug);
         const dn = list.filter(l => isLessonDone(s, l.id)).length;
-        return `<div class="cert-any-row"><span><strong>${esc(c.name)}</strong> <small>пройдено ${dn}/${list.length} уроков</small></span><a class="btn btn-ghost btn-sm" href="/NexoMessenger/cert.html?course=${esc(c.slug)}">${icon('graduation', 14)} Сертификат</a></div>`;
+        return `<div class="cert-any-row"><span><strong>${esc(c.name)}</strong> <small>пройдено ${dn}/${list.length} уроков</small></span><a class="btn btn-ghost btn-sm" href="/cert.html?course=${esc(c.slug)}">${icon('graduation', 14)} Сертификат</a></div>`;
       }).join('')}
     </div>` : '');
 }
@@ -991,14 +991,14 @@ async function renderRail() {
       <a class="btn btn-ghost btn-lg" href="/NexoMessenger/rail">Главная рейла</a>
     </div>
     <div class="saved-list">
-      ${linkCard('/rail/map', 'map', 'Карта NEXORA', `15 станций · посещено ${(s.stats.stationsVisited || []).length}`)}
-      ${linkCard('/rail/missions', 'target', 'Все миссии', `${done}/50 пройдено`)}
-      ${linkCard('/rail/trains', 'train', 'Мои поезда', `${s.trains.length} в коллекции · активный: ${esc(rstore.activeTrain().name || '—')}`)}
-      ${linkCard('/rail/depot', 'settings', 'Локомотивное депо', '12 моделей, цвета и настройка')}
-      ${linkCard('/rail/simulator', 'play', 'Свободный симулятор', 'Код, ручное управление и автопокатушка')}
-      ${linkCard('/rail/achievements', 'trophy', 'Достижения', `${gotAch} из ${content.RAIL_ACHIEVEMENTS.length} медалей`)}
-      ${linkCard('/rail/statistics', 'zap', 'Статистика', `${(s.stats.distance || 0).toLocaleString('ru-RU')} м проехано`)}
-      ${linkCard('/rail/settings', 'sliders', 'Настройки рейла', 'Звук, голос, графика')}
+      ${linkCard('/NexoMessenger/rail/map', 'map', 'Карта NEXORA', `15 станций · посещено ${(s.stats.stationsVisited || []).length}`)}
+      ${linkCard('/NexoMessenger/rail/missions', 'target', 'Все миссии', `${done}/50 пройдено`)}
+      ${linkCard('/NexoMessenger/rail/trains', 'train', 'Мои поезда', `${s.trains.length} в коллекции · активный: ${esc(rstore.activeTrain().name || '—')}`)}
+      ${linkCard('/NexoMessenger/rail/depot', 'settings', 'Локомотивное депо', '12 моделей, цвета и настройка')}
+      ${linkCard('/NexoMessenger/rail/simulator', 'play', 'Свободный симулятор', 'Код, ручное управление и автопокатушка')}
+      ${linkCard('/NexoMessenger/rail/achievements', 'trophy', 'Достижения', `${gotAch} из ${content.RAIL_ACHIEVEMENTS.length} медалей`)}
+      ${linkCard('/NexoMessenger/rail/statistics', 'zap', 'Статистика', `${(s.stats.distance || 0).toLocaleString('ru-RU')} м проехано`)}
+      ${linkCard('/NexoMessenger/rail/settings', 'sliders', 'Настройки рейла', 'Звук, голос, графика')}
     </div>
     <div class="glass" style="padding:20px;margin-top:16px">
       <h3 style="margin:0 0 12px">Модули</h3>

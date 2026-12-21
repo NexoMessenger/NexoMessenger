@@ -17,18 +17,18 @@
 
 <header class="site-header">
   <div class="container header-inner">
-    <a class="logo" href="/NexoMessenger/" aria-label="NEXORA ACADEMY — на главную">
+    <a class="logo" href="/" aria-label="NEXORA ACADEMY — на главную">
       <span class="logo-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 64 64"><path d="M18 46V18l28 28V18" stroke="#00ff88" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       <span class="logo-text">NEXORA<small style="display:block">ACADEMY</small></span>
     </a>
     <span class="demo-badge">Демо-режим</span>
     <nav class="main-nav" id="main-nav" aria-label="Основная навигация">
-      <a href="/NexoMessenger/">Главная</a>
+      <a href="/">Главная</a>
       <a href="/NexoMessenger/courses">Курсы</a>
       <a href="/NexoMessenger/playground">Практика</a>
-      <a href="/NexoMessenger/dashboard.html#projects">Проекты</a>
+      <a href="/dashboard.html#projects">Проекты</a>
       <a href="/NexoMessenger/playground">Песочница</a>
-      <a href="/NexoMessenger/dashboard.html#rating">Рейтинг</a>
+      <a href="/dashboard.html#rating">Рейтинг</a>
     </nav>
     <div class="header-actions" data-auth-area></div>
     <button class="burger" id="burger" aria-label="Меню" aria-expanded="false">
@@ -64,7 +64,7 @@
   <section class="glass" style="padding:26px 28px">
     <h2 style="margin-top:0">Поддержка</h2>
     <p style="color:var(--muted);line-height:1.7">Вопросы и сообщения о проблемах — через раздел «Поддержка» в кабинете ученика. В демо-режиме обращения сохраняются на устройстве пользователя.</p>
-    <a class="btn btn-primary" href="/NexoMessenger/dashboard.html#support">Написать в поддержку</a>
+    <a class="btn btn-primary" href="/dashboard.html#support">Написать в поддержку</a>
   </section>
 </main>
 
@@ -76,7 +76,7 @@
 </footer>
 
 <script type="module">
-import { initChrome, mountAcademyHeader } from '/js/core-academy.js';
+import { initChrome, mountAcademyHeader } from '/NexoMessenger/js/core-academy.js';
 initChrome();
 mountAcademyHeader();
 document.getElementById('yearNow').textContent = new Date().getFullYear();

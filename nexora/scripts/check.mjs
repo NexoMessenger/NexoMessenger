@@ -373,5 +373,13 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('cert: выбор курса чипами + кнопка «Посмотреть»', certHtml.includes('certCourseChips') && certHtml.includes('id="certView"'));
 }
 
+// ─── 19. Зеркало docs/ для Pages: префиксы подпути у всех ассетов ─────────
+{
+  const docsIndex = readFileSync(new URL('../../docs/index.html', import.meta.url), 'utf8');
+  const docsPromo = readFileSync(new URL('../../docs/js/promo-data.js', import.meta.url), 'utf8');
+  check('pages-mirror: картинки карусели с префиксом /NexoMessenger/', docsPromo.includes("'/NexoMessenger/images/promos/'") && !docsPromo.includes("'/images/"));
+  check('pages-mirror: css/js с префиксом, импорт-карта без голых /assets/', docsIndex.includes('/NexoMessenger/css/') && !docsIndex.includes('"/assets/'));
+}
+
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);
