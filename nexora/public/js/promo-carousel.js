@@ -103,13 +103,16 @@ function personalize(list) {
   return out;
 }
 
-function cardHTML(p, idx) {
+function cardHTML(p, idx, physical = idx, eager = false) {
   const story = p.openMode === 'story';
   const titleSize = p.titleSize ? `font-size:${p.titleSize}px;color:${esc(p.titleColor || '#ffffff')}` : '';
   const badge = p.badge ? `<span class="promo-badge ${esc(p.badgeType || 'default')}">${esc(p.badge)}</span>` : '';
   const xp = p.xp ? `<span class="promo-xp">${icon('zap', 12)} ${esc(p.xp)}</span>` : '';
-  return `<a class="promo-card${p.xp ? ' has-xp' : ''}" href="${esc(p.href || '/')}" data-promo-id="${esc(p.id)}" data-open-mode="${story ? 'story' : 'direct'}" data-index="${idx}" aria-label="${esc(p.title)}">
-    <img class="promo-image" src="${esc(p.image || '')}" alt="" loading="${idx < 3 ? 'eager' : 'lazy'}" decoding="async" style="object-position:${esc(p.focal || '50% 50%')}" draggable="false">
+  const enterDelay = ((idx % 6) * 0.08).toFixed(2);
+  const floatDelay = ((idx % 5) * 0.8).toFixed(1);
+  const floatDur = (4.6 + (idx % 4) * 0.8).toFixed(1);
+  return `<a class="promo-card promo-enter${p.xp ? ' has-xp' : ''}" href="${esc(p.href || '/')}" data-promo-id="${esc(p.id)}" data-open-mode="${story ? 'story' : 'direct'}" data-index="${idx}" data-logical="${idx}" data-physical="${physical}" style="--d:${enterDelay}s;--fd:${floatDelay}s;--fdu:${floatDur}s" aria-label="${esc(p.title)}">
+    <img class="promo-image" src="${esc(p.image || '')}" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async" style="object-position:${esc(p.focal || '50% 50%')}" draggable="false">
     <span class="promo-overlay" style="opacity:${Math.min(1, Math.max(0.35, (p.overlay ?? 100) / 100))}"></span>
     ${badge}
     <span class="promo-content ${p.textPos === 'center' ? 'center' : ''}"><span class="promo-title" style="${titleSize}">${esc(p.title)}</span></span>
@@ -118,11 +121,15 @@ function cardHTML(p, idx) {
   </a>`;
 }
 
+
 class PromoCarousel {
   constructor(host, promos) {
     this.host = host;
     this.promos = promos;
     this.index = 0;
+    this._phys = 0;
+    this._animating = false;
+    this._settleT = null;
     this.userPaused = false;
     this.hovered = false;
     this.focused = false;
@@ -138,8 +145,14 @@ class PromoCarousel {
   }
 
   _build() {
+    const n = this.promos.length;
+    // Бесконечная лента: три одинаковых набора карточек. Основной — средний;
+    //transition через границу набора делается невидимым сдвигом на один период.
+    const cardsHtml = [0, 1, 2]
+      .flatMap(set => this.promos.map((p, i) => cardHTML(p, i, set * n + i, set === 1 && i < 3)))
+      .join('');
     this.host.innerHTML = `
-      <div class="promo-track" tabindex="0" role="region" aria-label="Новинки и события академии">${this.promos.map(cardHTML).join('')}</div>
+      <div class="promo-track" tabindex="0" role="region" aria-label="Новинки и события академии">${cardsHtml}</div>
       <button type="button" class="promo-nav prev" aria-label="Предыдущая карточка">${icon('chevronLeft', 18)}</button>
       <button type="button" class="promo-nav next" aria-label="Следующая карточка">${icon('chevronRight', 18)}</button>
       <div class="promo-indicators" role="tablist" aria-label="Карточки карусели">
@@ -148,16 +161,36 @@ class PromoCarousel {
       </div>`;
     this.track = this.host.querySelector('.promo-track');
     this.cards = [...this.track.querySelectorAll('.promo-card')];
-    this.cards[0]?.classList.add('is-active');
+    this._phys = n;
+    this._setActive(0);
+    // Сразу ставим ленту в средний набор — визуально та же первая карточка
+    const period = this._period();
+    if (period) { try { this.track.scrollLeft = period; } catch { /* noop */ } }
     if (this.reduced) this.host.querySelector('[data-pause]')?.classList.add('on');
+    // Анимация появления закончилась — снимаем класс, чтобы не мешать остальным
+    this.track.addEventListener('animationend', (e) => {
+      if (e.animationName === 'promoIn' && e.target?.classList?.contains('promo-enter')) {
+        e.target.classList.remove('promo-enter');
+      }
+    });
   }
-
   _step() {
     if (this.cards.length < 2) return 200;
     return this.cards[1].offsetLeft - this.cards[0].offsetLeft;
   }
   _pad() {
     try { return parseFloat(getComputedStyle(this.track).paddingLeft) || 20; } catch { return 20; }
+  }
+
+  /** Ширина одного набора карточек (период бесконечной ленты). */
+  _period() {
+    const n = this.promos.length;
+    if (!n || this.cards.length < n + 1) return 0;
+    return this.cards[n].offsetLeft - this.cards[0].offsetLeft;
+  }
+  _leftForPhysical(phys) {
+    const card = this.cards[Math.max(0, Math.min(this.cards.length - 1, phys))];
+    return card ? card.offsetLeft - this._pad() : 0;
   }
 
   _bind() {
@@ -167,8 +200,8 @@ class PromoCarousel {
     host.addEventListener('focusin', () => { this.focused = true; });
     host.addEventListener('focusout', () => { this.focused = false; this.lastInteract = Date.now(); });
 
-    host.querySelector('.promo-nav.prev').addEventListener('click', () => this.goTo(this.index - 1, true));
-    host.querySelector('.promo-nav.next').addEventListener('click', () => this.goTo(this.index + 1, true));
+    host.querySelector('.promo-nav.prev').addEventListener('click', () => this._advance(-1, true));
+    host.querySelector('.promo-nav.next').addEventListener('click', () => this._advance(1, true));
     host.querySelector('[data-pause]').addEventListener('click', (e) => {
       this.userPaused = !this.userPaused;
       e.currentTarget.innerHTML = icon(this.userPaused ? 'play' : 'pause', 13);
@@ -186,7 +219,7 @@ class PromoCarousel {
       this.lastInteract = Date.now();
       if (card.dataset.openMode === 'story') {
         e.preventDefault();
-        openStories(this.promos, Number(card.dataset.index), () => { this.lastInteract = Date.now(); });
+        openStories(this.promos, Number(card.dataset.logical ?? card.dataset.index), () => { this.lastInteract = Date.now(); });
       }
     }, true);
 
@@ -194,6 +227,9 @@ class PromoCarousel {
     let startX = 0;
     let startScroll = 0;
     let moved = 0;
+    this.track.addEventListener('pointerdown', () => { this._cancelAnim(); });
+    this.track.addEventListener('wheel', () => { this._cancelAnim(); }, { passive: true });
+    this.track.addEventListener('scrollend', () => { this._onSettle(); });
     this.track.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'mouse') return;
       startX = e.clientX;
@@ -229,8 +265,8 @@ class PromoCarousel {
 
     // Клавиатура, когда трек в фокусе
     this.track.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowRight') { e.preventDefault(); this.goTo(this.index + 1, true); }
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); this.goTo(this.index - 1, true); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); this._advance(1, true); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); this._advance(-1, true); }
     });
 
     // Активная карточка по прокрутке
@@ -253,15 +289,88 @@ class PromoCarousel {
   _syncFromScroll(snap) {
     const step = this._step();
     if (!step) return;
+    if (!this._animating) this._normalize();
+    const n = this.promos.length;
     const raw = Math.round((this.track.scrollLeft - this._pad() + step * 0.25) / step);
-    const idx = Math.max(0, Math.min(this.promos.length - 1, raw));
-    if (idx !== this.index) this._setActive(idx);
-    else if (snap) this.goTo(idx, false);
+    const logical = ((raw % n) + n) % n;
+    const phys = Math.max(0, Math.min(this.cards.length - 1, raw));
+    if (!this._animating) this._phys = phys;
+    if (logical !== this.index) this._setActive(logical);
+    else if (snap) this.goTo(logical, false);
+  }
+
+  /** Держим позицию в среднем наборе: невидимый сдвиг на один период. */
+  _normalize() {
+    const P = this._period();
+    if (!P) return;
+    const sl = this.track.scrollLeft;
+    if (sl < P) this.track.scrollLeft = sl + P;
+    else if (sl >= 2 * P) this.track.scrollLeft = sl - P;
+  }
+
+  _cancelAnim() {
+    if (!this._animating) return;
+    this._animating = false;
+    clearTimeout(this._settleT);
+    this._normalize();
+  }
+
+  _onSettle() {
+    if (!this._animating) return;
+    this._animating = false;
+    clearTimeout(this._settleT);
+    const n = this.promos.length;
+    const P = this._period();
+    if (!P) return;
+    if (this._phys >= 2 * n) {
+      this._phys -= n;
+      try { this.track.scrollLeft -= P; } catch { /* noop */ }
+    } else if (this._phys < n) {
+      this._phys += n;
+      try { this.track.scrollLeft += P; } catch { /* noop */ }
+    }
+  }
+
+  _animateToPhysical(phys, user) {
+    const n = this.promos.length;
+    if (!n) return;
+    const target = Math.max(0, Math.min(this.cards.length - 1, phys));
+    this._phys = target;
+    if (user) this.lastInteract = Date.now();
+    this._setActive(((target % n) + n) % n);
+    this._animating = true;
+    const left = this._leftForPhysical(target);
+    try { this.track.scrollTo({ left, behavior: this.reduced ? 'auto' : 'smooth' }); }
+    catch { try { this.track.scrollLeft = left; } catch { /* noop */ } this._animating = false; }
+    clearTimeout(this._settleT);
+    this._settleT = setTimeout(() => this._onSettle(), this.reduced ? 40 : 750);
+  }
+
+  /** Шаг вперёд/назад по кругу: от последней карточки — к первой, без разворота. */
+  _advance(dir, user) {
+    this._animateToPhysical(this._phys + dir, user);
+  }
+
+  /** Переход к логической карточке (точки, snap после драга) — к ближайшей копии. */
+  goTo(idx, user) {
+    const n = this.promos.length;
+    if (!n) return;
+    const target = ((idx % n) + n) % n;
+    const sl = this.track.scrollLeft + this._pad();
+    let best = target + n;
+    let bestDist = Infinity;
+    for (const cand of [target, target + n, target + 2 * n]) {
+      const card = this.cards[cand];
+      if (!card) continue;
+      const d = Math.abs(card.offsetLeft - sl);
+      if (d < bestDist) { bestDist = d; best = cand; }
+    }
+    this._animateToPhysical(best, user);
   }
 
   _setActive(idx) {
     this.index = idx;
-    this.cards.forEach((c, i) => c.classList.toggle('is-active', i === idx));
+    this.cards.forEach((c) => c.classList.toggle('is-active', Number(c.dataset.logical) === idx));
     this.host.querySelectorAll('[data-dot]').forEach((d, i) => d.classList.toggle('active', i === idx));
     this._countView(this.promos[idx]?.id);
   }
@@ -272,30 +381,17 @@ class PromoCarousel {
     bumpStat(id, 'views');
   }
 
-  goTo(idx, user) {
-    const n = this.promos.length;
-    if (!n) return;
-    const target = ((idx % n) + n) % n;
-    const card = this.cards[target];
-    if (!card) return;
-    this.lastInteract = Date.now();
-    this._setActive(target);
-    const left = card.offsetLeft - this._pad();
-    try { this.track.scrollTo({ left, behavior: this.reduced ? 'auto' : 'smooth' }); }
-    catch { try { this.track.scrollLeft = left; } catch { /* noop */ } }
-    if (user) this.lastInteract = Date.now();
-  }
-
   _tick() {
     if (this.reduced || this.userPaused || this.hovered || this.focused || this.dragging) return;
     if (document.hidden || !this.inView) return;
     if (storiesOpen) return;
     if (Date.now() - this.lastInteract < 8000) return;
-    this.goTo(this.index + 1, false);
+    this._advance(1, false);
   }
 
   destroy() {
     clearInterval(this._autoplay);
+    clearTimeout(this._settleT);
     this._io?.disconnect();
   }
 }

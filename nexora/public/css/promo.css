@@ -88,6 +88,48 @@
     0 0 16px rgba(0,255,136,.045);
 }
 
+/* ── Анимации карточек ──────────────────────────────────────────────────── */
+/* Появление каждой карточки (класс снимается по animationend в JS) */
+.promo-card.promo-enter {
+  animation: promoIn .9s cubic-bezier(.2,.8,.2,1) backwards;
+  animation-delay: var(--d, 0s);
+}
+.promo-card.promo-enter .promo-image {
+  animation: promoImgIn .9s cubic-bezier(.2,.8,.2,1) backwards;
+  animation-delay: var(--d, 0s);
+}
+@keyframes promoIn {
+  from { opacity: 0; transform: translateY(26px) scale(.93); }
+  to   { opacity: 1; transform: scale(.97); }
+}
+@keyframes promoImgIn {
+  from { transform: scale(1.22); filter: saturate(1.35); }
+  to   { transform: scale(1); filter: saturate(1); }
+}
+/* Активная карточка оживает: парение, медленный зум изображения, блик */
+.promo-card.is-active {
+  animation: promoFloat var(--fdu, 5s) ease-in-out var(--fd, 0s) infinite alternate;
+}
+.promo-card.is-active .promo-image {
+  animation: promoKenburns 9s ease-in-out infinite alternate;
+}
+.promo-card.is-active::after {
+  animation: promoShine 6.5s ease-in-out infinite;
+}
+@keyframes promoFloat {
+  from { transform: scale(1) translateY(0); }
+  to   { transform: scale(1) translateY(-6px); }
+}
+@keyframes promoKenburns {
+  from { transform: scale(1.03); }
+  to   { transform: scale(1.15); }
+}
+@keyframes promoShine {
+  0%        { transform: translateX(-130%); }
+  55%       { transform: translateX(-130%); }
+  85%, 100% { transform: translateX(130%); }
+}
+
 .promo-image {
   position: absolute;
   z-index: 0;
@@ -513,5 +555,16 @@
   .promo-image,
   .promo-dot {
     transition: none;
+  }
+}
+
+
+@media(prefers-reduced-motion:reduce) {
+  .promo-card.promo-enter,
+  .promo-card.promo-enter .promo-image,
+  .promo-card.is-active,
+  .promo-card.is-active .promo-image,
+  .promo-card.is-active::after {
+    animation: none !important;
   }
 }
