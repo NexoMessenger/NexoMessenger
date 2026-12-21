@@ -29,7 +29,7 @@ const jsFiles = [
   'public/js/content/python.js', 'public/js/content/html.js',
   'public/js/content/css.js', 'public/js/content/javascript.js',
   'public/js/content/python-part2.js', 'public/js/content/sql.js',
-  'public/js/content/challenges.js', 'public/js/content/premium.js', 'public/js/wallet.js', 'public/js/shop.js', 'public/js/shop-data.js', 'public/js/content/threejs.js', 'public/js/easy-match.js', 'public/js/sqlrunner.js',
+  'public/js/content/challenges.js', 'public/js/content/premium.js', 'public/js/wallet.js', 'public/js/shop.js', 'public/js/shop-data.js', 'public/js/content/threejs.js', 'public/js/easy-match.js', 'public/js/cert-data.js', 'public/js/cert.js', 'public/js/verify.js', 'public/js/sqlrunner.js',
   'public/js/supabase-sync.js', 'public/js/daily-challenge.js',
   'public/js/project-page.js',
   'public/js/rail/rail.js', 'public/js/rail/rail-workspace.js',
@@ -347,6 +347,27 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   const pubScript = readFileSync(new URL('../scripts/publish-pages.sh', import.meta.url), 'utf8');
   check('pages: скрипт публикации на NexoMessenger.github.io',
     pubScript.includes('NexoMessenger.github.io') && pubScript.includes('cp -r public/.'));
+}
+
+// ─── 18. Сертификаты с QR-проверкой ─────────────────────────────────────────
+{
+  const certData = await import(new URL('../public/js/cert-data.js', import.meta.url));
+  const payload = certData.buildCertPayload({ name: 'Артём Леончик', courseSlug: 'python', courseName: 'Python с нуля', date: '2026-12-21', lessons: 20, xp: 540, finished: true });
+  payload.no = certData.certNumberFor(payload);
+  const enc = certData.encodeCert(payload);
+  const dec = certData.decodeCert(enc);
+  check('cert: payload roundtrip + подпись верна', dec?.valid === true && dec.data.n === 'Артём Леончик' && dec.data.no === payload.no);
+  check('cert: номер формата NXA-ГОД-NNNN', /^NXA-2026-\d{4}$/.test(payload.no));
+  const tampered = enc.slice(0, -1) + (enc.endsWith('a') ? 'b' : 'a');
+  const dec2 = certData.decodeCert(tampered);
+  check('cert: подмена подписи ловится', dec2 === null || dec2.valid === false);
+  const dashSrcC = readFileSync(new URL('../public/js/dashboard.js', import.meta.url), 'utf8');
+  check('cert: кабинет ведёт на страницу сертификата', dashSrcC.includes('/cert.html?course='));
+  const courseSrcC = readFileSync(new URL('../public/js/course-page.js', import.meta.url), 'utf8');
+  check('cert: баннер после 100% курса', courseSrcC.includes('cert-banner') && courseSrcC.includes('/cert.html?course='));
+  const certHtml = readFileSync(new URL('../public/cert.html', import.meta.url), 'utf8');
+  const verifyHtml = readFileSync(new URL('../public/verify.html', import.meta.url), 'utf8');
+  check('cert: страницы cert/verify + QR-вендор', certHtml.includes('certCanvas') && certHtml.includes('qrcode.min.js') && verifyHtml.includes('verifyMain'));
 }
 
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Сертификат — NEXORA ACADEMY</title>
+<meta name="description" content="Свободная песочница NEXORA ACADEMY: пиши и запускай код на Python и в браузере без заданий и проверок.">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/components.css">
+<link rel="stylesheet" href="/css/academy.css">
+<link rel="stylesheet" href="/css/responsive.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<script type="importmap">
+{
+  "imports": {
+    "codemirror": "/assets/js/vendor/cm/codemirror.js",
+    "@codemirror/state": "/assets/js/vendor/cm/codemirror-state.js",
+    "@codemirror/view": "/assets/js/vendor/cm/codemirror-view.js",
+    "@codemirror/commands": "/assets/js/vendor/cm/codemirror-commands.js",
+    "@codemirror/language": "/assets/js/vendor/cm/codemirror-language.js",
+    "@codemirror/autocomplete": "/assets/js/vendor/cm/codemirror-autocomplete.js",
+    "@codemirror/search": "/assets/js/vendor/cm/codemirror-search.js",
+    "@codemirror/lang-python": "/assets/js/vendor/cm/codemirror-lang-python.js",
+    "@codemirror/lang-html": "/assets/js/vendor/cm/codemirror-lang-html.js",
+    "@codemirror/lang-css": "/assets/js/vendor/cm/codemirror-lang-css.js",
+    "@codemirror/lang-javascript": "/assets/js/vendor/cm/codemirror-lang-javascript.js",
+    "@lezer/common": "/assets/js/vendor/cm/lezer-common.js",
+    "@lezer/highlight": "/assets/js/vendor/cm/lezer-highlight.js",
+    "@lezer/lr": "/assets/js/vendor/cm/lezer-lr.js",
+    "@lezer/python": "/assets/js/vendor/cm/lezer-python.js",
+    "@lezer/html": "/assets/js/vendor/cm/lezer-html.js",
+    "@lezer/css": "/assets/js/vendor/cm/lezer-css.js",
+    "@lezer/javascript": "/assets/js/vendor/cm/lezer-javascript.js",
+    "crelt": "/assets/js/vendor/cm/crelt.js",
+    "style-mod": "/assets/js/vendor/cm/style-mod.js",
+    "@codemirror/lint": "/assets/js/vendor/cm/codemirror-lint.js",
+    "@codemirror/streamparser": "/assets/js/vendor/cm/codemirror-streamparser.js",
+    "@marijn/find-cluster-break": "/assets/js/vendor/cm/marijn-find-cluster-break.js",
+    "w3c-keyname": "/assets/js/vendor/cm/w3c-keyname.js"
+  }
+}
+</script>
+</head>
+<body>
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="logo" href="/" aria-label="NEXORA ACADEMY — на главную">
+      <span class="logo-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 64 64"><path d="M18 46V18l28 28V18" stroke="#00ff88" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="logo-text">NEXORA<small style="display:block">ACADEMY</small></span>
+    </a>
+    <span class="demo-badge">Демо-режим</span>
+    <nav class="main-nav" id="main-nav" aria-label="Основная навигация">
+      <a href="/">Главная</a>
+      <a href="/courses">Курсы</a>
+      <a href="/playground" class="active">Практика</a>
+      <a href="/dashboard.html#projects">Проекты</a>
+      <a href="/rail" class="rail-link">NEXORA RAIL<span class="nav-new">NEW</span></a><a href="/playground" class="active">Песочница</a>
+      <a href="/dashboard.html#rating">Рейтинг</a>
+    </nav>
+    <div class="header-actions" data-auth-area></div>
+    <button class="burger" id="burger" aria-label="Меню" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 18h16"/></svg>
+    </button>
+  </div>
+</header>
+
+
+<main class="container cert-page" style="padding-top:28px;padding-bottom:70px">
+  <h1 style="margin:0 0 8px;font-size:28px">Сертификат</h1>
+  <p style="color:var(--muted);margin:0 0 20px;line-height:1.65;max-width:760px">Сертификат о прохождении курса с QR-кодом проверки. Имя можно поправить перед скачиванием — QR пересчитается автоматически.</p>
+  <div class="glass cert-controls no-print">
+    <label class="cert-field"><span>Имя выпускника</span><input id="certName" type="text" placeholder="Имя и фамилия" autocomplete="name"></label>
+    <label class="cert-field"><span>Курс</span><select id="certCourse" class="pg-lang-select"></select></label>
+    <span id="certStatus" class="cert-status"></span>
+  </div>
+  <div class="cert-canvas-wrap">
+    <canvas id="certCanvas" width="1600" height="1131" aria-label="Сертификат NEXORA ACADEMY"></canvas>
+    <div id="certFallback" class="glass" hidden style="padding:26px;text-align:center">В этом окружении не удалось нарисовать сертификат (нет поддержки canvas). Открой эту страницу в обычном браузере — сертификат нарисуется сам.</div>
+  </div>
+  <div class="cert-actions no-print">
+    <button type="button" class="btn btn-primary" id="certDownload">Скачать PNG</button>
+    <button type="button" class="btn btn-ghost" id="certPrint">Печать / PDF</button>
+    <button type="button" class="btn btn-ghost" id="certCopy">Копировать ссылку проверки</button>
+    <a class="btn btn-ghost" href="/dashboard.html#certificates">Мои сертификаты</a>
+  </div>
+  <p class="cert-hint no-print">QR-код в углу сертификата: друг наведёт камеру — откроется страница проверки с именем, курсом и номером. Контрольная подпись внутри QR защищает данные от ручной правки.</p>
+</main>
+
+<footer class="site-footer">
+  <div class="container" style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;padding:22px 0">
+    <span style="font-weight:800">NEXORA <span style="color:var(--green)">ACADEMY</span></span>
+    <nav style="display:flex;gap:18px;flex-wrap:wrap">
+      <a href="/courses">Курсы</a><a href="/playground">Песочница</a><a href="/dashboard.html">Кабинет</a><a href="/legal.html">Правовая информация</a>
+    </nav>
+    <span style="color:var(--muted);font-size:13px">© <span id="yearNow"></span> NEXORA ACADEMY · Обучение бесплатно</span>
+  </div>
+</footer>
+
+
+</body>
+</html>
+<script src="/js/vendor/qrcode.min.js"></script>
+<script type="module" src="/js/cert.js"></script>
+</body>
+</html>

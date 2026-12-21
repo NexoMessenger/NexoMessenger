@@ -1119,3 +1119,42 @@ body.ui-desktop .ah-chip-lvl { display: inline-flex; }
   .check-btn.easy-ready { animation: none; }
   .easy-progress i { transition: none; }
 }
+
+/* ─── Сертификаты (cert.html) и проверка (verify.html) ───────────────────── */
+.cert-controls { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end; padding: 18px 20px; margin-bottom: 18px; }
+.cert-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.cert-field input {
+  background: #0A0F0C; border: 1px solid rgba(0,255,136,.25); border-radius: 10px;
+  padding: 10px 14px; color: var(--text); font: inherit; min-width: 240px;
+}
+.cert-field input:focus { outline: none; border-color: rgba(0,255,136,.7); box-shadow: 0 0 0 3px rgba(0,255,136,.15); }
+.cert-status { font-size: 13.5px; font-weight: 700; padding-bottom: 10px; }
+.cert-status.ok { color: var(--mint); }
+.cert-status.warn { color: var(--warn); }
+.cert-canvas-wrap { border-radius: 18px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+.cert-canvas-wrap canvas { display: block; width: 100%; height: auto; }
+.cert-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.cert-hint { color: var(--muted); font-size: 13.5px; line-height: 1.65; margin-top: 14px; max-width: 760px; }
+.cert-banner {
+  display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 16px;
+  padding: 14px 18px; border-radius: 14px; background: rgba(0,255,136,.10);
+  border: 1px solid rgba(0,255,136,.4); color: var(--text);
+}
+.cert-banner svg { color: var(--mint); flex: none; }
+.cert-banner .btn { margin-left: auto; }
+.verify-card { padding: 34px; text-align: center; max-width: 640px; margin: 0 auto; }
+.verify-ico { width: 84px; height: 84px; margin: 0 auto 18px; border-radius: 50%; display: grid; place-items: center; }
+.verify-ico.ok { background: rgba(0,255,136,.14); color: var(--mint); box-shadow: 0 0 30px rgba(0,255,136,.25); }
+.verify-ico.warn { background: rgba(255,204,85,.14); color: var(--warn); }
+.verify-ico.bad { background: rgba(255,82,104,.14); color: #FF5268; }
+.verify-card h2 { margin: 0 0 10px; }
+.verify-card p { color: var(--muted); line-height: 1.65; }
+.verify-row { display: flex; justify-content: space-between; gap: 16px; padding: 11px 4px; border-bottom: 1px solid rgba(255,255,255,.07); text-align: left; font-size: 15px; }
+.verify-row span { color: var(--muted); }
+.verify-note { font-size: 12.5px; margin-top: 16px; }
+@media print {
+  .no-print { display: none !important; }
+  .site-header, .site-footer { display: none !important; }
+  .cert-page { padding: 0 !important; max-width: none !important; }
+  .cert-canvas-wrap { box-shadow: none; border-radius: 0; overflow: visible; }
+}

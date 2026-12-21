@@ -82,6 +82,7 @@ function defaultState() {
       ledger: [{ id: uid('nx'), at: Date.now(), delta: 100, balance: 100, kind: 'welcome', reason: 'Стартовый бонус нового аккаунта' }]
     },
     shop: { owned: {}, equipped: { frame: null, background: null } },
+    certificates: [], // выданные сертификаты: {number, course, courseName, name, date, at}
     createdAt: Date.now()
   };
 }
@@ -602,6 +603,27 @@ export function updateSettings(patch) {
   saveState(s);
   try { window.dispatchEvent(new CustomEvent('nexora:settings', { detail: { settings: s.settings } })); } catch { /* вне браузера */ }
   return s.settings;
+}
+
+/** Записать выданный сертификат (идемпотентно по номеру). */
+export function recordCertificate(data) {
+  if (!data?.number || !data?.course) return null;
+  const s = loadState();
+  if (!Array.isArray(s.certificates)) s.certificates = [];
+  const existing = s.certificates.find(c => c.number === data.number);
+  if (existing) return existing;
+  const rec = {
+    number: data.number, course: data.course, courseName: data.courseName || '',
+    name: data.name || '', date: data.date || '', at: Date.now()
+  };
+  s.certificates.push(rec);
+  saveState(s);
+  return rec;
+}
+
+export function getCertificates() {
+  const list = loadState().certificates;
+  return Array.isArray(list) ? list.slice() : [];
 }
 
 /** Режим интерфейса: 'auto' (по размеру экрана), 'mobile' (телефон) или 'desktop' (компьютер). */

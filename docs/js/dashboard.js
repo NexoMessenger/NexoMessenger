@@ -546,7 +546,8 @@ function renderCertificates() {
           <h2>${esc(c.name)}</h2>
           <p style="color:var(--muted);line-height:1.65">Настоящим подтверждается, что <strong style="color:var(--text)">${esc(u?.name || '')}</strong> успешно завершил(а) интерактивный курс «${esc(c.name)}» и выполнил(а) все практические задания и тесты.</p>
           <p style="color:var(--muted);font-size:13px">Дата выдачи: ${new Date(date).toLocaleDateString('ru-RU')} · отметка «локально проверено» (демо-режим)</p>
-          <button type="button" class="btn btn-primary" onclick="window.print()">${icon('download', 16)} Распечатать / сохранить PDF</button>
+          <a class="btn btn-primary" href="/NexoMessenger/cert.html?course=${esc(c.slug)}">${icon('graduation', 16)} Сертификат с QR-кодом</a>
+          <button type="button" class="btn btn-ghost" onclick="window.print()">${icon('download', 16)} Распечатать / PDF</button>
         </div>`;
       }).join('')
     : `<div class="glass" style="padding:26px;text-align:center"><p style="color:var(--muted);margin-top:0">Сертификат выдаётся после завершения всех уроков курса. Ближе всего ты к курсу:</p><a class="btn btn-primary" href="/NexoMessenger/courses">Выбрать курс</a></div>`);

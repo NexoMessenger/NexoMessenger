@@ -107,6 +107,7 @@ function render() {
           <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
           <span>${done}/${stats.lessons} уроков · ${pct}%</span>
         </div>
+        ${pct === 100 && done > 0 ? `<div class="cert-banner">${icon('graduation', 22)}<span><strong>Курс пройден!</strong> Забери свой сертификат с QR-кодом проверки.</span><a class="btn btn-primary" href="/cert.html?course=${esc(course.slug)}">Сертификат</a></div>` : ''}
         <div style="margin-top:18px;display:flex;gap:12px;flex-wrap:wrap">
           ${course.paid && !ownsCourse(course.slug, state) ? `
           <div class="buy-panel" style="margin-top:0;width:100%">

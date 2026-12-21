@@ -192,3 +192,12 @@
 - Токен песочницы не может менять настройки Pages (403) и писать в отдельный репозиторий сайта — поэтому Академия публикуется из этого репозитория: коммит `c242216` добавил `docs/` — зеркало `nexora/public/` с приставкой `/NexoMessenger/` во всех абсолютных ссылках; в `lesson.js`/`course-page.js` добавлен гард, срезающий сегмент `NexoMessenger` из pathname (иначе ломался разбор /learn/<курс>/<урок>).
 - Остался ручной шаг владельца: Settings → Pages → Source: Deploy from a branch → branch `arena/3e335e78-nexomessenger`, folder `/docs` → Save. Адрес: https://nexomessenger.github.io/NexoMessenger/
 - После merge PR #184 в main ветку источника в настройках Pages нужно переключить на main (docs/ попадёт в main тем же PR).
+
+## Сертификаты с QR-проверкой
+
+- Графический сертификат на canvas (`public/cert.html` + `js/cert.js`): имя (из профиля, редактируемо), курс, дата, номер NXA-год-####, подпись, золотая печать, QR на страницу проверки. Кнопки: PNG-скачивание, печать/PDF, копирование ссылки проверки.
+- Данные и подпись: `public/js/cert-data.js` (чистые функции) — payload base64url + djb2-подпись; verify-страница (`public/verify.html` + `js/verify.js`) сверяет подпись офлайн: настоящий / учебный образец / подделка отклоняется.
+- QR рисуется вендоренной библиотекой `js/vendor/qrcode.min.js` (qrcode-generator 1.5.2, MIT) — модули на canvas напрямую.
+- Точки входа: кабинет → Сертификаты (кнопка вместо прежней текстовой печати), баннер на странице курса при 100%. Запись выданных — `certificates[]` в хранилище (`recordCertificate/getCertificates`, идемпотентно по номеру).
+- docs/-зеркало для Pages пересинхронизировано с префиксом /NexoMessenger/; QR-ссылка строится от текущего origin+префикса, работает и локально, и на Pages.
+- Тесты: check.mjs секция 18; /tmp/ptest/cert.mjs — 17/17 (roundtrip кириллицы, подделка, реестр, verify-страница valid/bad/demo, загрузка cert-страницы, генерация QR).

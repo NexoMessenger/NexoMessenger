@@ -21,5 +21,5 @@ export {
   NEX_REWARDS, WELCOME_BONUS_NEX, PROMO_CODES,
   getNexBalance, addNex, listNexLedger, ownsCourse, ownedCourseSlugs, buyCourse, claimPromo,
   cosmeticState, getEquippedCosmetic, buyCosmetic, equipCosmetic, shopFrameClass,
-  applyUiMode
+  applyUiMode, recordCertificate, getCertificates
 } from './academy-store.js';
