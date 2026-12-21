@@ -357,7 +357,6 @@ function renderVideoPanel() {
           <option value="1.5">1.5×</option><option value="2">2×</option>
         </select>
         <button type="button" class="lt-btn" id="demoRestartBtn">${icon('refresh', 15)} Сначала</button>
-        <button type="button" class="lt-btn" id="demoVoiceBtn">${icon('volume', 15)} Озвучить</button>
         <button type="button" class="btn btn-primary btn-sm" id="demoToEditor">Открыть в редакторе</button>
         <button type="button" class="btn btn-ghost btn-sm" data-goto="practice">Практика ${icon('arrowRight', 15)}</button>
       </div>
@@ -368,7 +367,6 @@ function renderVideoPanel() {
   $('#demoRestartBtn').addEventListener('click', () => { stopDemo(false); demo.step = 0; demoStyleStep(0, ''); playDemo(); });
   $('#demoRange').addEventListener('input', (e) => { stopDemo(false); demo.step = Number(e.target.value); demo.char = 0; renderDemoFull(); updateDemoPlayIcon(); });
   $('#demoSpeed').addEventListener('change', (e) => { demo.speed = Number(e.target.value) || 1; });
-  $('#demoVoiceBtn').addEventListener('click', () => guide?.speak(steps[demo.step]?.caption || ''));
   $('#demoToEditor').addEventListener('click', async () => {
     const step = steps[steps.length - 1];
     await openInEditor(
@@ -940,7 +938,6 @@ function showPythonErrorCard(res) {
   $('#explainBtn').addEventListener('click', () => {
     const ex = $('#errorExplain');
     ex.hidden = !ex.hidden;
-    if (!ex.hidden) guide?.speak(ex.textContent);
   });
   if (type === 'EOFError') {
     guide?.reactError('Программе не хватило ввода: input() ждёт данные, а они закончились. При запуске вручную введи каждую строку в панель stdin. Проверю автоматическими тестами.');
@@ -1478,7 +1475,6 @@ function createGuide() {
       }
     }
   });
-  if (getSettings().guide === false) guide.root.hidden = true;
 }
 
 // ─── Сборка страницы ────────────────────────────────────────────────────────

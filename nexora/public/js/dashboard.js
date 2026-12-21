@@ -597,15 +597,6 @@ function renderSettings() {
         <input type="checkbox" id="setGuide" ${set.guide !== false ? 'checked' : ''} style="margin-top:3px;width:18px;height:18px;accent-color:var(--green)">
         <span><strong>Гид NEX</strong><br><small style="color:var(--muted)">Робот-наставник показывает шаги и подсвечивает элементы урока. Никогда не пишет код за тебя.</small></span>
       </label>
-      <label style="display:flex;gap:12px;align-items:flex-start;cursor:pointer">
-        <input type="checkbox" id="setVoice" ${set.voice ? 'checked' : ''} style="margin-top:3px;width:18px;height:18px;accent-color:var(--green)">
-        <span><strong>Озвучка подсказок NEX</strong><br><small style="color:var(--muted)">Русская речь через Web Speech API. Звук — только после твоего явного включения здесь или кнопкой «Озвучить».</small></span>
-      </label>
-      <label style="display:flex;gap:12px;align-items:center">
-        <span style="min-width:170px"><strong>Скорость речи</strong></span>
-        <input type="range" id="setVoiceRate" min="0.7" max="1.3" step="0.02" value="${set.voiceRate || 0.98}" style="flex:1;accent-color:var(--green)">
-        <span id="setVoiceRateVal" style="color:var(--mint);font-weight:700">${(set.voiceRate || 0.98).toFixed(2)}×</span>
-      </label>
       <label style="display:flex;gap:12px;align-items:center">
         <span style="min-width:170px"><strong>Размер шрифта редактора</strong></span>
         <select id="setFontSize" class="pg-lang-select">
@@ -635,11 +626,6 @@ function renderSettings() {
     </div>`;
 
   $('#setGuide').addEventListener('change', (e) => { updateSettings({ guide: e.target.checked }); toast('Настройка сохранена.', 'ok'); });
-  $('#setVoice').addEventListener('change', (e) => { updateSettings({ voice: e.target.checked }); toast('Настройка сохранена.', 'ok'); });
-  $('#setVoiceRate').addEventListener('input', (e) => {
-    $('#setVoiceRateVal').textContent = `${Number(e.target.value).toFixed(2)}×`;
-    updateSettings({ voiceRate: Number(e.target.value) });
-  });
   $('#setFontSize').addEventListener('change', (e) => { updateSettings({ fontSize: Number(e.target.value) }); toast('Размер шрифта применяется в уроках и песочнице.', 'ok'); });
   $('#setAdmin').addEventListener('change', (e) => {
     localStorage.setItem(ADMIN_FLAG, e.target.checked ? '1' : '0');

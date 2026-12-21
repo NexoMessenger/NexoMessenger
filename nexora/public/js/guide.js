@@ -1,7 +1,7 @@
 // ─── NEXORA ACADEMY · Гид NEX ───────────────────────────────────────────────
 // Оригинальный робот-наставник: SVG-маскот с состояниями, стеклянная карточка
-// поверх редактора, спотлайт-подсветка цели, пошаговый тур, подсказки по
-// уровням и озвучка на русском (Web Speech API, только по действию ученика).
+// поверх редактора, спотлайт-подсветка цели, пошаговый тур и подсказки по
+// уровням. Без озвучки: помощник работает только текстом.
 // Гид НЕ пишет код за ученика: объяснение → попытка → подсказка → ещё
 // подсказка → готовый пример только по явному запросу.
 
@@ -66,10 +66,10 @@ export class NexGuide {
     this.waitingFor = null;
     this.enabled = getSettings().guide !== false;
     this.typing = null;
-    this.speaking = false;
     this.active = false;
     this.collapsed = false;
     this._build();
+    if (!this.enabled) this.fab.hidden = false;
     this._reposition = () => this._placeSpotlight();
     window.addEventListener('resize', this._reposition);
     window.addEventListener('scroll', this._reposition, true);
@@ -100,7 +100,6 @@ export class NexGuide {
           <button type="button" class="btn btn-primary btn-sm" data-act="next">Далее ${icon('arrowRight', 14)}</button>
         </div>
         <div class="nex-actions nex-actions-sub">
-          <button type="button" class="nex-text-btn" data-act="voice">${icon('volume', 14)} <span>Озвучить</span></button>
           <button type="button" class="nex-text-btn" data-act="understood">Я понял</button>
           <button type="button" class="nex-text-btn" data-act="skip">Пропустить тур</button>
           <button type="button" class="nex-text-btn danger" data-act="disable">Отключить гида</button>
@@ -122,14 +121,13 @@ export class NexGuide {
 
     wrap.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-act]');
-      if (this.fab.contains(e.target)) { this.expand(); return; }
+      if (this.fab.contains(e.target)) { this._onFab(); return; }
       if (!btn) return;
       const act = btn.dataset.act;
       if (act === 'next' || act === 'understood') this._advance();
       else if (act === 'back') this.showStep(this.index - 1);
-      else if (act === 'simpler') { this.stopVoice(); this._typeText(simpleText(this.steps[this.index] || {})); this._setState('explaining'); }
+      else if (act === 'simpler') { this._typeText(simpleText(this.steps[this.index] || {})); this._setState('explaining'); }
       else if (act === 'hint') this._showHint();
-      else if (act === 'voice') this._toggleVoice(btn);
       else if (act === 'collapse') this.collapse();
       else if (act === 'skip') this.finishTour();
       else if (act === 'disable') this.disable();
@@ -172,7 +170,6 @@ export class NexGuide {
     this.nextBtn.innerHTML = step.wait ? 'Жду от тебя действие…' : `Далее ${icon('arrowRight', 14)}`;
     this.progressEl.textContent = `Шаг ${i + 1} из ${this.steps.length}`;
     this._spotlight(step.target);
-    if (getSettings().voice) this.speak(step.text || '');
     this.onEvent?.('step', { index: i, step });
   }
 
@@ -209,7 +206,6 @@ export class NexGuide {
     this.nextBtn.disabled = false;
     this.nextBtn.innerHTML = 'Продолжить';
     this.waitingFor = null;
-    if (getSettings().voice) this.speak(text);
   }
 
   reactError(text) {
@@ -228,7 +224,6 @@ export class NexGuide {
     this.card.hidden = true;
     this.fab.hidden = false;
     this.clearSpotlight();
-    this.stopVoice();
     this._setState('calm');
   }
 
@@ -237,6 +232,11 @@ export class NexGuide {
     this.fab.hidden = false;
     this.collapsed = true;
   }
+  _onFab() {
+    if (!this.enabled) { this.enable(); this.start(); }
+    else this.expand();
+  }
+
   expand() {
     this.collapsed = false;
     this.fab.hidden = true;
@@ -247,9 +247,13 @@ export class NexGuide {
   disable() {
     updateSettings({ guide: false });
     this.enabled = false;
-    this.root.hidden = true;
+    this.active = false;
+    this.waitingFor = null;
+    this.card.hidden = true;
+    this.fab.hidden = false;
+    this.root.hidden = false;
     this.clearSpotlight();
-    this.stopVoice();
+    this._setState('calm');
     this.onDisable?.();
   }
 
@@ -270,8 +274,7 @@ export class NexGuide {
       this.hintLevel++;
       zone.innerHTML = `<div class="nex-hint">${icon('lightbulb', 14)} <span>${esc(text)}</span></div>`;
       this._setState('thinking');
-      if (getSettings().voice) this.speak(text);
-      return;
+        return;
     }
     // Все подсказки исчерпаны — готовый пример только по явному запросу.
     if (this.solution) {
@@ -343,49 +346,8 @@ export class NexGuide {
     this._litEl = null;
   }
 
-  // ─── Озвучка (Web Speech API, русский) ────────────────────────────────────
-  _russianVoice() {
-    const voices = window.speechSynthesis?.getVoices() || [];
-    return voices.find(v => v.lang?.toLowerCase().startsWith('ru')) || null;
-  }
-
-  _toggleVoice(btn) {
-    if (this.speaking) { this.stopVoice(); return; }
-    const settings = getSettings();
-    if (!settings.voice) updateSettings({ voice: true });
-    const text = this.textEl.textContent || this._fullText || '';
-    this.speak(text);
-    const label = btn.querySelector('span');
-    if (label) label.textContent = 'Стоп';
-    setTimeout(() => { if (label && !this.speaking) label.textContent = 'Озвучить'; }, 300);
-  }
-
-  speak(text) {
-    if (!('speechSynthesis' in window) || !text) return;
-    this.stopVoice();
-    const settings = getSettings();
-    const u = new SpeechSynthesisUtterance(String(text));
-    u.lang = 'ru-RU';
-    const voice = this._russianVoice();
-    if (voice) u.voice = voice;
-    u.rate = settings.voiceRate || 0.98;
-    u.pitch = 1.05;
-    u.volume = 0.9;
-    u.onstart = () => { this.speaking = true; this.mascot?.classList.add('speaking'); this._setState('talking'); };
-    const done = () => { this.speaking = false; this.mascot?.classList.remove('speaking'); };
-    u.onend = done; u.onerror = done;
-    try { window.speechSynthesis.speak(u); } catch {}
-  }
-
-  stopVoice() {
-    if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch {} }
-    this.speaking = false;
-    this.mascot?.classList.remove('speaking');
-  }
-
   destroy() {
     this.clearSpotlight();
-    this.stopVoice();
     this._finishTyping();
     window.removeEventListener('resize', this._reposition);
     window.removeEventListener('scroll', this._reposition, true);
