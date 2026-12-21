@@ -177,7 +177,7 @@ function render() {
     app.innerHTML = `<div class="rail-card" style="margin:30px 0">
       <h2>Что-то пошло не так на этом маршруте</h2>
       <p>Попробуй обновить страницу. Если ошибка повторяется — вернись на главную академию.</p>
-      <div class="rail-actions"><a class="btn btn-primary" href="/">На главную</a><a class="btn btn-ghost" href="/NexoMessenger/rail">В NEXORA RAIL</a></div>
+      <div class="rail-actions"><a class="btn btn-primary" href="/NexoMessenger/">На главную</a><a class="btn btn-ghost" href="/NexoMessenger/rail">В NEXORA RAIL</a></div>
       <p style="color:var(--muted,#93A49A);font-size:12px">${esc(String(err?.message || err).slice(0, 200))}</p></div>`;
   }
   mountAcademyHeader();
@@ -344,7 +344,7 @@ function viewHome() {
     <div class="rail-actions" style="margin-top:16px">
       <a class="btn btn-ghost" href="/NexoMessenger/rail/statistics">Подробная статистика</a>
       <a class="btn btn-ghost" href="/NexoMessenger/rail/settings">Настройки рейла</a>
-      <a class="btn btn-ghost" href="/">В академию</a>
+      <a class="btn btn-ghost" href="/NexoMessenger/">В академию</a>
     </div>
   </section>`;
 

@@ -450,7 +450,7 @@ function ensureStoryOverlay() {
       <div class="story-content">
         <h3></h3><p></p>
         <div class="story-meta"></div>
-        <a class="story-cta" href="/">Открыть</a>
+        <a class="story-cta" href="/NexoMessenger/">Открыть</a>
       </div>
     </div>`;
   document.body.appendChild(ov);
