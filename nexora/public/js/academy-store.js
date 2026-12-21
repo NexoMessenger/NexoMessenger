@@ -77,6 +77,10 @@ function defaultState() {
     daily: null,         // задания дня: {date, items:[{id,label,kind,target,reward,progress,done}]}
     reviews: {},         // повторение: 'lessonId:idx' -> {level, due, last}
     stats: { runs: 0, checks: 0, errors: 0, minutes: 0 },
+    wallet: {
+      balance: 100, flags: {}, owned: {},
+      ledger: [{ id: uid('nx'), at: Date.now(), delta: 100, balance: 100, kind: 'welcome', reason: 'Стартовый бонус нового аккаунта' }]
+    },
     createdAt: Date.now()
   };
 }
@@ -89,11 +93,117 @@ export function loadState() {
     const cur = (all && typeof all === 'object' && !Array.isArray(all)) ? all[k] : null;
     if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return d;
     const settings = (cur.settings && typeof cur.settings === 'object' && !Array.isArray(cur.settings)) ? cur.settings : {};
-    return { ...d, ...cur, settings: { ...d.settings, ...settings } };
+    const merged = { ...d, ...cur, settings: { ...d.settings, ...settings } };
+    merged.wallet = normalizeWallet(merged.wallet);
+    return merged;
   } catch {
     return d;
   }
 }
+// ─── Кошелёк NEX: валюта платформы ──────────────────────────────────────────
+// NEX Coin — внутренняя валюта NEXORA: монеты начисляются за обучение
+// (уроки, задания дня, достижения, миссии RAIL) и тратятся на PRO-курсы.
+// Пополнение за деньги (карты/СБП) подключается в wallet.js — пакеты там же.
+// В демо-режиме баланс живёт в том же localStorage-состоянии ученика.
+
+export const NEX_REWARDS = { theory: 5, practice: 15, project: 30, quiz: 10, course: 100, achievement: 15, railMission: 5 };
+export const WELCOME_BONUS_NEX = 100;
+// Демо-промокоды: каждый активируется один раз на аккаунт.
+export const PROMO_CODES = { NEXSTART: 300, FIRST100: 100 };
+
+function normalizeWallet(w) {
+  const base = { balance: WELCOME_BONUS_NEX, flags: {}, owned: {}, ledger: [] };
+  if (!w || typeof w !== 'object' || Array.isArray(w)) return base;
+  return {
+    balance: Number.isFinite(Number(w.balance)) ? Math.max(0, Math.floor(Number(w.balance))) : WELCOME_BONUS_NEX,
+    flags: (w.flags && typeof w.flags === 'object' && !Array.isArray(w.flags)) ? w.flags : {},
+    owned: (w.owned && typeof w.owned === 'object' && !Array.isArray(w.owned)) ? w.owned : {},
+    ledger: Array.isArray(w.ledger) ? w.ledger : []
+  };
+}
+
+function ensureWallet(s) {
+  s.wallet = normalizeWallet(s.wallet);
+  return s.wallet;
+}
+
+/** Записать операцию в историю и изменить баланс (мутирует переданное состояние, не сохраняет). */
+function creditNex(s, amount, reason, kind = 'bonus', notify = true) {
+  const w = ensureWallet(s);
+  const delta = Math.trunc(Number(amount) || 0);
+  if (!delta) return 0;
+  w.balance = Math.max(0, (w.balance || 0) + delta);
+  w.ledger.unshift({ id: uid('nx'), at: Date.now(), delta, balance: w.balance, kind, reason: String(reason || kind) });
+  if (w.ledger.length > 300) w.ledger.length = 300;
+  if (notify) pushNotification(s, `${delta > 0 ? '+' : ''}${delta} NEX — ${reason}`, 'nex');
+  return delta;
+}
+
+function dispatchNex(s, gained = 0) {
+  try {
+    window.dispatchEvent(new CustomEvent('nexora:nex', { detail: { gained, balance: getNexBalance(s) } }));
+  } catch { /* вне браузера */ }
+}
+
+export function getNexBalance(state = null) {
+  const s = state || loadState();
+  return normalizeWallet(s.wallet).balance;
+}
+
+/** Начислить NEX один раз по флагу (идемпотентно, как addXP). */
+export function addNex(amount, flag, label = '', kind = 'bonus') {
+  const s = loadState();
+  const w = ensureWallet(s);
+  if (flag && w.flags[flag]) return { gained: 0, balance: w.balance, state: s };
+  if (flag) w.flags[flag] = Date.now();
+  const gained = creditNex(s, amount, label || kind, kind);
+  saveState(s);
+  if (gained) dispatchNex(s, gained);
+  return { gained, balance: w.balance, state: s };
+}
+
+export function listNexLedger(n = 40, state = null) {
+  const s = state || loadState();
+  return normalizeWallet(s.wallet).ledger.slice(0, Math.max(1, n));
+}
+
+export function ownsCourse(slug, state = null) {
+  const s = state || loadState();
+  return !!normalizeWallet(s.wallet).owned[slug];
+}
+
+export function ownedCourseSlugs(state = null) {
+  const s = state || loadState();
+  return Object.keys(normalizeWallet(s.wallet).owned);
+}
+
+/** Купить PRO-курс за NEX. Возвращает {ok, balance, reason}: 'owned' | 'not-enough' | 'bad-price'. */
+export function buyCourse(slug, price, courseName = '') {
+  const s = loadState();
+  const w = ensureWallet(s);
+  const cost = Math.floor(Number(price) || 0);
+  if (!(cost > 0)) return { ok: false, balance: w.balance, reason: 'bad-price' };
+  if (w.owned[slug]) return { ok: true, balance: w.balance, reason: 'owned' };
+  if (w.balance < cost) return { ok: false, balance: w.balance, reason: 'not-enough', need: cost - w.balance };
+  w.owned[slug] = { boughtAt: Date.now(), price: cost };
+  creditNex(s, -cost, `Покупка курса «${courseName || slug}»`, 'purchase', false);
+  pushNotification(s, `Курс «${courseName || slug}» куплен за ${cost} NEX`, 'nex');
+  if (!s.enrollments[slug]) s.enrollments[slug] = { startedAt: Date.now(), finishedAt: null, paidNex: cost };
+  saveState(s);
+  dispatchNex(s, -cost);
+  return { ok: true, balance: w.balance, reason: 'bought' };
+}
+
+/** Активировать промокод (один раз на аккаунт). */
+export function claimPromo(rawCode) {
+  const code = String(rawCode || '').trim().toUpperCase();
+  const amount = PROMO_CODES[code];
+  if (!amount) return { ok: false, reason: 'unknown', gained: 0 };
+  const r = addNex(amount, `promo:${code}`, `Промокод ${code}`, 'promo');
+  if (!r.gained) return { ok: false, reason: 'used', gained: 0, balance: r.balance };
+  return { ok: true, gained: r.gained, balance: r.balance };
+}
+
 export function saveState(s) {
   try {
     let all = store.get(KEY, {});
@@ -153,6 +263,7 @@ export function unlockAchievement(id, stateIn = null) {
   if (s.achievements.includes(id)) return false;
   s.achievements.push(id);
   pushNotification(s, `Достижение получено: «${meta.name}»`, 'achievement');
+  creditNex(s, NEX_REWARDS.achievement, `Достижение «${meta.name}»`, 'achievement');
   if (!stateIn) saveState(s);
   window.dispatchEvent(new CustomEvent('nexora:achievement', { detail: { id, achievement: meta } }));
   return true;
@@ -192,6 +303,9 @@ export function addXP(amount, flag, label = '') {
   const gained = Math.max(0, Math.round(amount || 0)) * (doubled ? 2 : 1);
   s.xp += gained;
   if (gained > 0 && label) pushNotification(s, `+${gained} XP — ${label}${doubled ? ' (×2 выходные)' : ''}`, 'xp');
+  if (flag && (String(flag).startsWith('rail-mission-') || String(flag).startsWith('rail-quiz-'))) {
+    creditNex(s, NEX_REWARDS.railMission, 'Миссия NEXORA RAIL пройдена', 'rail');
+  }
   autoAchievements(s);
   saveState(s);
   const info = levelInfo(s.xp);
@@ -209,9 +323,10 @@ export function statRun(ok = true) {
   bumpQuest('runs');
 }
 
-export function completeLessonPart(lessonId, part) {
+export function completeLessonPart(lessonId, part, opts = {}) {
   const s = loadState();
   const cur = s.completed[lessonId] || {};
+  const firstTimePart = !cur[part];
   cur[part] = true;
   cur.at = Date.now();
   if (cur.theory && cur.practice && cur.quiz) cur.done = true;
@@ -219,8 +334,17 @@ export function completeLessonPart(lessonId, part) {
   recordActivity(3);
   const fresh = loadState();
   fresh.completed[lessonId] = cur;
+  let nexGained = 0;
+  if (firstTimePart) {
+    const reward = part === 'practice' && opts?.project ? NEX_REWARDS.project : (NEX_REWARDS[part] || 0);
+    if (reward > 0) {
+      const partLabel = part === 'theory' ? 'теория урока' : part === 'practice' ? 'практика урока' : 'мини-тест урока';
+      nexGained = creditNex(fresh, reward, `${partLabel} ${lessonId}`, 'lesson');
+    }
+  }
   autoAchievements(fresh);
   saveState(fresh);
+  if (nexGained) dispatchNex(fresh, nexGained);
   window.dispatchEvent(new CustomEvent('nexora:progress', { detail: { lessonId, part } }));
   bumpQuest(part);
   return fresh;
@@ -277,6 +401,7 @@ export function bumpQuest(kind, n = 1) {
         s.awarded[flag] = Date.now();
         s.xp += item.reward;
         rewardGained = item.reward;
+        creditNex(s, Math.max(1, Math.round(item.reward / 2)), `Задание дня «${item.label}»`, 'quest');
       }
       pushNotification(s, `Задание дня выполнено: «${item.label}» (+${item.reward} XP)`, 'xp');
     }
@@ -360,6 +485,7 @@ export function finishCourseIfDone(slug, totalLessons) {
   if (s.enrollments[slug] && !s.enrollments[slug].finishedAt) {
     s.enrollments[slug].finishedAt = Date.now();
     pushNotification(s, 'Курс завершён! Сертификат доступен в кабинете.', 'achievement');
+    creditNex(s, NEX_REWARDS.course, `Курс завершён: ${slug}`, 'course');
     unlockAchievement('first-course', s);
     if (slug === 'python') unlockAchievement('master-python', s);
     if (slug === 'html') unlockAchievement('master-html', s);
@@ -432,6 +558,7 @@ export function mountAcademyHeader() {
       : `<span class="ah-avatar-init">${esc(initial)}</span>`;
     host.innerHTML = `
       <span class="ah-chip" title="Серия дней обучения">${icon('flame', 15)} ${streak}</span>
+      <button type="button" class="ah-chip ah-chip-nex" id="ahNexBtn" title="Кошелёк NEX — монеты платформы. Нажми, чтобы открыть">${icon('coin', 15)} ${getNexBalance(s).toLocaleString('ru-RU')} NEX</button>
       <span class="ah-chip ah-chip-xp" title="Опыт (XP)">${icon('zap', 15)} ${s.xp.toLocaleString('ru-RU')} XP</span>
       <span class="ah-chip ah-chip-lvl" title="Уровень: ${esc(info.name)}">Lv ${info.level}</span>
       <span class="ah-menu-wrap">
@@ -476,8 +603,12 @@ export function mountAcademyHeader() {
       return;
     }
     if (!e.target.closest('.ah-menu-wrap')) closeAll(null);
+    if (e.target.closest('#ahNexBtn')) {
+      import('./wallet.js').then(m => m.openWallet()).catch(() => {});
+    }
   });
   window.addEventListener('nexora:xp', () => mountAcademyHeader());
+  window.addEventListener('nexora:nex', () => mountAcademyHeader());
   window.addEventListener('nexora:achievement', () => mountAcademyHeader());
   window.addEventListener('nexora:auth', () => mountAcademyHeader());
 }

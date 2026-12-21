@@ -8,8 +8,10 @@ import {
   loadState, addXP, completeLessonPart, saveQuizResult, bumpQuest,
   setDraft, getDraft, getNote, setNote, getSettings, updateSettings,
   statRun, enrollCourse, finishCourseIfDone, unlockAchievement, toggleBookmark,
-  levelInfo, computeStreak, recordActivity, currentUser, openAuth
+  levelInfo, computeStreak, recordActivity, currentUser, openAuth,
+  buyCourse, ownsCourse, getNexBalance
 } from './core-academy.js';
+import { openWallet } from './wallet.js';
 import {
   getLesson, lessonsOfCourse, courseModules, courseStats,
   isLocked, isLessonDone, nextLessonOf, practiceXP, lessonPosition, completedParts
@@ -1286,7 +1288,7 @@ function onPracticeSuccess() {
   const s0 = loadState();
   const already = !!s0.completed[lesson.id]?.practice;
   const res = addXP(practiceXP(lesson), `practice:${lesson.id}`, 'Практическое задание');
-  completeLessonPart(lesson.id, 'practice');
+  completeLessonPart(lesson.id, 'practice', { project: !!lesson.task?.project });
   recordActivity(5);
   if (lesson.task?.project) unlockAchievement('first-project');
   confetti();
@@ -1601,9 +1603,43 @@ function showAuthGate() {
   setTimeout(() => openAuth('register'), 400);
 }
 
+function showPaywall() {
+  $('#lockPanel').hidden = false;
+  $('#lessonContent').hidden = true;
+  const price = course?.priceNex || 0;
+  const balance = getNexBalance(loadState());
+  $('#lockPanel').innerHTML = `<div class="glass" style="padding:38px 30px;max-width:600px;margin:48px auto;text-align:center">
+    <div style="color:#FFCC55;display:grid;place-items:center;margin-bottom:12px">${icon('crown', 38)}</div>
+    <span class="meta-chip nex-price">${icon('coin', 14)} PRO-курс · ${price} NEX</span>
+    <h2 style="margin:12px 0 10px">${esc(course?.name || '')}</h2>
+    <p style="color:var(--muted);line-height:1.65;margin:0 auto 16px;max-width:480px">${esc(course?.desc || '')}</p>
+    ${course?.builds?.length ? `<div class="builds-row" style="justify-content:center;margin:0 0 18px"><span class="meta-chip">${icon('sparkles', 13)} Создашь:</span>${course.builds.map(b => `<span class="meta-chip">${esc(b)}</span>`).join('')}</div>` : ''}
+    <p style="color:var(--muted);font-size:14px;margin:0 0 18px">Твой баланс: <strong style="color:#ffe3a3">${balance} NEX</strong>${balance < price ? ` · не хватает <strong style="color:#ffe3a3">${price - balance} NEX</strong> — монеты дают бесплатные уроки, задания дня и промокоды в кошельке` : ''}</p>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+      <button type="button" class="btn btn-primary" id="payBuyBtn" style="padding:13px 26px;font-size:15px">${icon('coin', 17)} Купить за ${price} NEX</button>
+      <button type="button" class="btn btn-ghost" id="payWalletBtn" style="padding:13px 22px;font-size:15px">${icon('wallet', 17)} Кошелёк NEX</button>
+    </div>
+    <p style="color:var(--muted);font-size:13.5px;margin:18px 0 0">Или набери монеты на <a href="/courses" style="color:var(--mint)">бесплатных курсах</a> — Python с нуля даёт больше 500 NEX.</p>
+  </div>`;
+  $('#payBuyBtn')?.addEventListener('click', () => {
+    const res = buyCourse(course.slug, price, course.name);
+    if (res.ok) {
+      toast(`Курс «${course.name}» куплен! Доступ открыт навсегда.`, 'ok');
+      location.reload();
+    } else if (res.reason === 'not-enough') {
+      toast(`Не хватает ${res.need} NEX — открой кошелёк и активируй промокод или заработай монеты в уроках.`, 'warn');
+      openWallet();
+    } else {
+      toast('Не удалось купить курс. Попробуй ещё раз.', 'warn');
+    }
+  });
+  $('#payWalletBtn')?.addEventListener('click', () => openWallet());
+}
+
 function init() {
   renderTopbar();
   if (!currentUser()) { showAuthGate(); return; }
+  if (course?.paid && !ownsCourse(course.slug, loadState())) { showPaywall(); return; }
   renderSidebar();
 
   const locked = isLocked(loadState(), lesson);

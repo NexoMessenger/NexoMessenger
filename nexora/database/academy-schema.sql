@@ -528,3 +528,31 @@ create policy "rail user achievements own" on public.rail_user_achievements for 
 create policy "rail programs own" on public.rail_saved_programs for all to anon, authenticated using (true) with check (true);
 create policy "rail statistics own" on public.rail_statistics for all to anon, authenticated using (true) with check (true);
 create policy "rail settings own" on public.rail_user_settings for all to anon, authenticated using (true) with check (true);
+
+-- ─── Валюта NEX и покупки PRO-курсов (production-схема; демо = localStorage) ──
+-- Баланс ученика живёт в academy_state.wallet {balance, owned, ledger, flags};
+-- в облачной версии каждая операция пишется сюда одной транзакцией с балансом.
+create table if not exists public.nex_ledger (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  delta int not null,                  -- + начисление / − списание
+  balance_after int not null,
+  kind text not null,                  -- welcome|lesson|quest|course|achievement|rail|promo|purchase|topup
+  reason text not null default '',
+  ref text,                            -- lessonId / course slug / promo code
+  idempotency_key text unique,         -- защита от двойного начисления
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.course_purchases (
+  user_id uuid not null,
+  course_slug text not null,
+  price_nex int not null,
+  bought_at timestamptz not null default now(),
+  primary key (user_id, course_slug)
+);
+
+alter table public.nex_ledger enable row level security;
+alter table public.course_purchases enable row level security;
+create policy "nex ledger own" on public.nex_ledger for all to anon, authenticated using (true) with check (true);
+create policy "nex purchases own" on public.course_purchases for all to anon, authenticated using (true) with check (true);

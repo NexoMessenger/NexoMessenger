@@ -3,7 +3,7 @@
 // контент всех уроков подгружается после первой отрисовки и дополняет счётчики.
 
 import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader } from './core-academy.js';
-import { COURSES, LEVEL_LABELS, CATEGORY_LABELS } from './content/courses.js';
+import { COURSES, LEVEL_LABELS, CATEGORY_LABELS, coursePrice } from './content/courses.js';
 
 initChrome();
 mountAcademyHeader();
@@ -26,7 +26,8 @@ const CATEGORY_FILTERS = [
   ['web', 'Веб-разработка'],
   ['programming', 'Разработка программ'],
   ['games', 'Разработка игр'],
-  ['data', 'Базы данных']
+  ['data', 'Базы данных'],
+  ['pro', 'PRO за NEX']
 ];
 
 function pillRow(hostId, items, current, onPick) {
@@ -59,7 +60,8 @@ function renderGrid() {
   const list = COURSES.filter(c => {
     if (levelFilter !== 'all' && c.level !== levelFilter) return false;
     if (mineOnly && !enrolled.has(c.slug)) return false;
-    if (!mineOnly && categoryFilter !== 'all' && !c.categories.includes(categoryFilter)) return false;
+    if (!mineOnly && categoryFilter === 'pro' && !c.paid) return false;
+    if (!mineOnly && categoryFilter !== 'all' && categoryFilter !== 'pro' && !c.categories.includes(categoryFilter)) return false;
     return true;
   });
 
@@ -84,10 +86,15 @@ function renderGrid() {
     const pct = info && info.total ? Math.round((done / info.total) * 100) : 0;
     const started = done > 0;
     const finished = !!info && info.total > 0 && done >= info.total;
-    const btnLabel = !c.implemented ? 'Смотреть план курса' : finished ? 'Пройти ещё раз' : started ? 'Продолжить обучение' : 'Начать обучение';
+    const price = coursePrice(c);
+    const ownedPaid = c.paid && (state.wallet?.owned || {})[c.slug];
+    const btnLabel = !c.implemented ? 'Смотреть план курса и цену'
+      : c.paid && !ownedPaid ? `Купить за ${price} NEX`
+      : finished ? 'Пройти ещё раз' : started ? 'Продолжить обучение' : 'Начать обучение';
     const cnt = (v) => (stats ? String(v) : '…');
     return `<a class="course-card" href="/course/${esc(c.slug)}" style="--cc:${esc(c.color || '#00FF88')}">
       ${!c.implemented ? '<span class="course-soon">СКОРО</span>' : ''}
+      ${c.paid ? `<span class="course-pro ${ownedPaid ? 'owned' : ''}">${icon(ownedPaid ? 'check' : 'crown', 13)} ${ownedPaid ? 'КУПЛЕН' : `PRO · ${price} NEX`}</span>` : ''}
       <div class="course-card-top">
         <span class="course-logo"><img src="${esc(c.logo)}" alt="Логотип ${esc(c.name)}" loading="lazy"></span>
         <div><h3>${esc(c.name)}</h3>
@@ -100,6 +107,7 @@ function renderGrid() {
         <span class="meta-chip">${icon('sparkles', 13)} ${c.implemented ? `${cnt(stats?.projects)} проекта` : '—'}</span>
         <span class="meta-chip">${icon('clock', 13)} ${c.implemented ? (stats ? formatTime(stats.minutes) : '…') : 'скоро'}</span>
         ${c.implemented ? `<span class="meta-chip">${icon('zap', 13)} до ${stats ? stats.xp : '…'} XP</span>` : ''}
+        ${c.paid ? `<span class="meta-chip nex-price">${icon('coin', 13)} ${ownedPaid ? 'куплен' : `${price} NEX`}</span>` : ''}
       </div>
       ${c.implemented && started ? `<div class="course-progress-row"><div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div><span>${pct}%</span></div>` : ''}
       <span class="btn ${c.implemented ? 'btn-primary' : 'btn-ghost'}" style="justify-content:center">${esc(btnLabel)} ${icon('arrowRight', 15)}</span>
@@ -134,5 +142,6 @@ $('#coursesEmptyReset')?.addEventListener('click', () => {
 });
 
 window.addEventListener('nexora:xp', renderGrid);
+window.addEventListener('nexora:nex', renderGrid);
 window.addEventListener('nexora:content', renderGrid);
 window.addEventListener('nexora:auth', () => { mountAcademyHeader(); renderGrid(); });

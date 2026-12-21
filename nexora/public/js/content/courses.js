@@ -42,6 +42,41 @@ export const COURSES = [
     projects: 5, implemented: true, color: '#F7DF1E'
   },
   {
+    slug: 'python-pro', name: 'Python PRO: свои проекты', logo: `${DEVICON}/python/python-original.svg`,
+    desc: 'Платный PRO-курс: пять собственных проектов на Python — текстовый квест, RPG-битва, учёт расходов и умный помощник. Никакой сухой теории: сразу собираешь работающие программы.',
+    level: 'intermediate', categories: ['programming', 'games'], hours: '≈ 3 часа', xp: 540,
+    projects: 5, implemented: true, color: '#8B5CF6', paid: true, priceNex: 400,
+    builds: ['Текстовый квест с инвентарём', 'RPG-битва герой против монстра', 'Учёт расходов с отчётом', 'Карта сокровищ на словаре', 'Помощник NEX-lite']
+  },
+  {
+    slug: 'js-games', name: 'Игры на JavaScript', logo: `${DEVICON}/javascript/javascript-original.svg`,
+    desc: 'Платный PRO-курс: собираешь пять браузерных игр на JS — счётчик очков, угадай число, крестики-нолики, гонку и финальный кликер. Всё запускается прямо на странице.',
+    level: 'intermediate', categories: ['web', 'games'], hours: '≈ 3 часа', xp: 520,
+    projects: 5, implemented: true, color: '#F7DF1E', paid: true, priceNex: 300,
+    builds: ['Счётчик очков кликер-игры', 'Игра «Угадай число»', 'Крестики-нолики 3×3', 'Гонка по полоске', 'Финальный кликер с бонусом']
+  },
+  {
+    slug: 'telegram-bot', name: 'Telegram-боты на Python', logo: `${DEVICON}/python/python-original.svg`,
+    desc: 'PRO-курс: свой Telegram-бот с кнопками, викториной и игрой — от первой команды до бота-магазина. Скоро: нужна серверная среда выполнения.',
+    level: 'intermediate', categories: ['programming'], hours: 'скоро', xp: 0,
+    projects: 0, implemented: false, color: '#2AABEE', paid: true, priceNex: 350,
+    builds: ['Бот-викторина', 'Бот-игра «Угадай число»', 'Бот с кнопками-меню']
+  },
+  {
+    slug: 'ai-python', name: 'ИИ и нейросети на Python', logo: `${DEVICON}/tensorflow/tensorflow-original.svg`,
+    desc: 'PRO-курс: как «думают» нейросети — собираешь свой распознаватель цифр и чат-помощник на чистом Python, без магии библиотек. Скоро.',
+    level: 'advanced', categories: ['programming', 'data'], hours: 'скоро', xp: 0,
+    projects: 0, implemented: false, color: '#FF6F00', paid: true, priceNex: 600,
+    builds: ['Нейросеть с нуля на Python', 'Распознаватель цифр', 'Своя мини-нейросеть для текста']
+  },
+  {
+    slug: 'web-store', name: 'Сайт-магазин с нуля', logo: `${DEVICON}/html5/html5-original.svg`,
+    desc: 'PRO-курс: настоящий интернет-магазин на HTML + CSS + JS — каталог товаров, корзина, форма заказа и страница товара. Скоро.',
+    level: 'intermediate', categories: ['web'], hours: 'скоро', xp: 0,
+    projects: 0, implemented: false, color: '#00C978', paid: true, priceNex: 500,
+    builds: ['Каталог товаров', 'Рабочая корзина', 'Форма оформления заказа']
+  },
+  {
     slug: 'java', name: 'Java', logo: `${DEVICON}/java/java-original.svg`,
     desc: 'Строгий и мощный язык для приложений, серверов и Android. Курс в разработке.',
     level: 'intermediate', categories: ['programming', 'games'], hours: 'скоро', xp: 0,
@@ -95,8 +130,30 @@ export function getCourse(slug) {
   return COURSES.find(c => c.slug === slug) || null;
 }
 
+/** Платный PRO-курс? Цена — в монетах NEX (0 у бесплатных). */
+export function isPaidCourse(course) {
+  return !!course?.paid;
+}
+export function coursePrice(course) {
+  return course?.paid ? Math.max(0, Math.floor(Number(course.priceNex) || 0)) : 0;
+}
+
 // Планы модулей для курсов, которые ещё пишутся (честно показываем как «скоро»).
 export const PLANNED_MODULES = {
+  'telegram-bot': [
+    { title: 'Первый бот', lessons: ['Как боты общаются с Telegram', 'Эхо-бот: повторяет твои слова', 'Команды /start и /help'] },
+    { title: 'Интерактив', lessons: ['Кнопки-клавиатуры', 'Бот-викторина с вопросами', 'Игра «Угадай число» в Telegram'] },
+    { title: 'Финал', lessons: ['Бот-магазин: каталог и корзина', 'Как запустить бота 24/7'] }
+  ],
+  'ai-python': [
+    { title: 'Как работает нейросеть', lessons: ['Нейрон и веса', 'Своя нейросеть на Python с нуля', 'Обучение на примерах'] },
+    { title: 'Практика', lessons: ['Распознаватель рукописных цифр', 'Чат-помощник на правилах и словах'] }
+  ],
+  'web-store': [
+    { title: 'Витрина', lessons: ['Карточки товаров', 'Каталог с фильтрами по категориям'] },
+    { title: 'Корзина', lessons: ['Добавление товаров в корзину', 'Сумма заказа и удаление товаров'] },
+    { title: 'Заказ', lessons: ['Форма оформления', 'Страница «Заказ принят»'] }
+  ],
   java: [
     { title: 'Первые шаги', lessons: ['Первая программа на Java', 'Переменные и типы данных', 'Ввод и вывод', 'Мини-тест'] },
     { title: 'Логика и циклы', lessons: ['if и else', 'Циклы for во while', 'Проект «Угадай число»'] },

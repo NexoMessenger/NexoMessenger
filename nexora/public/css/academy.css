@@ -14,6 +14,15 @@
 .ah-chip-xp { color: #d9ffe9; }
 .ah-chip-lvl { background: rgba(85, 220, 255, 0.08); border-color: rgba(85, 220, 255, 0.25); color: #bdefff; }
 .ah-chip-lvl svg { color: #55dcff; }
+.ah-chip-nex {
+  font: inherit; cursor: pointer;
+  background: linear-gradient(180deg, rgba(255,204,85,.18), rgba(255,170,0,.08));
+  border-color: rgba(255,204,85,.5); color: #ffe3a3;
+  box-shadow: 0 0 14px rgba(255,190,60,.18);
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.ah-chip-nex:hover { transform: translateY(-1px); box-shadow: 0 0 20px rgba(255,190,60,.32); }
+.ah-chip-nex svg { color: #FFCC55; }
 .ah-menu-wrap { position: relative; display: inline-flex; }
 .ah-icon-btn, .ah-avatar-btn {
   width: 38px; height: 38px; border-radius: 50%;
@@ -159,6 +168,18 @@
   position: absolute; top: 14px; right: 14px; font-size: 11px; font-weight: 800; letter-spacing: .05em;
   padding: 4px 10px; border-radius: 999px; background: rgba(255,209,102,.14); color: var(--warn); border: 1px solid rgba(255,209,102,.4);
 }
+.course-pro {
+  position: absolute; top: 14px; right: 14px; display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 800; letter-spacing: .04em; padding: 5px 11px; border-radius: 999px;
+  background: linear-gradient(135deg, rgba(255,204,85,.28), rgba(255,149,0,.16));
+  color: #ffe3a3; border: 1px solid rgba(255,204,85,.55);
+  box-shadow: 0 0 16px rgba(255,190,60,.22);
+}
+.course-pro svg { color: #FFCC55; }
+.course-pro.owned { background: rgba(0,255,136,.14); color: var(--mint); border-color: rgba(0,255,136,.45); box-shadow: 0 0 14px rgba(0,255,136,.18); }
+.course-pro.owned svg { color: var(--green); }
+.meta-chip.nex-price { border-color: rgba(255,204,85,.5); color: #ffe3a3; background: rgba(255,190,60,.10); }
+.meta-chip.nex-price svg { color: #FFCC55; }
 .filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 20px 0 26px; }
 .filter-bar .sep { width: 1px; height: 26px; background: var(--line); margin: 0 4px; }
 
@@ -811,3 +832,89 @@
 /* Бейдж NEW у пункта NEXORA RAIL (все страницы академии) */
 .nav-new{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:linear-gradient(135deg,#00FF88,#00C978);color:#03210F;font-size:10px;font-weight:800;letter-spacing:.06em;vertical-align:2px}
 .main-nav a.rail-link{color:#8AFFCB;font-weight:800}
+
+
+/* ─── Кошелёк NEX и покупка PRO-курсов ──────────────────────────────────── */
+.nex-modal-backdrop {
+  position: fixed; inset: 0; z-index: 120; display: flex; align-items: flex-start; justify-content: center;
+  padding: 6vh 16px 24px; background: rgba(2, 6, 4, .72); backdrop-filter: blur(6px);
+  overflow-y: auto;
+}
+.nex-modal-backdrop[hidden] { display: none; }
+body.nex-modal-open { overflow: hidden; }
+.nex-wallet-card { position: relative; width: min(660px, 100%); padding: 26px 26px 22px; border-radius: 20px; }
+.nex-wallet-close {
+  position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; display: grid; place-items: center;
+  border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--muted); cursor: pointer;
+}
+.nex-wallet-close:hover { color: #fff; border-color: rgba(255,255,255,.3); }
+.wallet-balance-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 18px 20px; border-radius: 16px; margin-bottom: 6px;
+  background: linear-gradient(135deg, rgba(255,204,85,.16), rgba(255,149,0,.06) 55%, rgba(0,255,136,.06));
+  border: 1px solid rgba(255,204,85,.45);
+}
+.wb-label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; letter-spacing: .10em; text-transform: uppercase; color: #ffe3a3; }
+.wb-label svg { color: #FFCC55; }
+.wb-value { display: block; font-size: 40px; line-height: 1.05; margin: 4px 0 2px; color: #fff; }
+.wb-sub { color: var(--muted); font-size: 13px; }
+.wb-coin { color: #FFCC55; filter: drop-shadow(0 0 12px rgba(255,190,60,.5)); flex: none; }
+.wallet-h { margin: 22px 0 10px; font-size: 16px; }
+.wallet-note { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 8px 0 0; }
+.pack-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.pack-card {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.03);
+}
+.pack-card:hover { border-color: rgba(255,204,85,.45); }
+.pack-badge {
+  position: absolute; top: -9px; right: 12px; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+  padding: 2px 9px; border-radius: 999px; background: linear-gradient(135deg, #FFCC55, #FF9500); color: #241500;
+}
+.pack-nex { display: inline-flex; align-items: center; gap: 6px; font-size: 19px; color: #ffe3a3; }
+.pack-nex svg { color: #FFCC55; }
+.pack-title { color: var(--muted); font-size: 13px; }
+.pack-rub { font-weight: 800; font-size: 15px; margin: 2px 0 8px; }
+.pack-buy { width: 100%; justify-content: center; margin-top: auto; }
+.promo-row { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.promo-input {
+  flex: 1; min-width: 180px; padding: 10px 14px; border-radius: 12px; font: inherit; font-size: 14px;
+  background: #090E0B; border: 1px solid var(--line); color: #fff; text-transform: uppercase;
+}
+.promo-input:focus { outline: none; border-color: rgba(0,255,136,.55); }
+.earn-list { display: flex; flex-direction: column; gap: 7px; }
+.earn-row {
+  display: flex; align-items: center; gap: 10px; padding: 10px 13px; border-radius: 12px;
+  border: 1px solid var(--line); background: rgba(255,255,255,.02); font-size: 14px;
+}
+.earn-ico { color: var(--green); display: grid; place-items: center; flex: none; }
+.earn-text { flex: 1; min-width: 0; }
+.earn-nex { color: #ffe3a3; font-size: 13px; white-space: nowrap; }
+a.earn-row.earn-link { text-decoration: none; color: inherit; }
+a.earn-row.earn-link:hover { border-color: rgba(0,255,136,.45); }
+.ledger-list { display: flex; flex-direction: column; }
+.ledger-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 2px; border-bottom: 1px solid rgba(255,255,255,.05); font-size: 13.5px; }
+.ledger-row:last-child { border-bottom: 0; }
+.ledger-row strong { color: var(--mint); }
+.ledger-reason { color: var(--muted); }
+.ledger-meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.buy-panel {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 18px; padding: 16px 18px;
+  border-radius: 16px; background: linear-gradient(135deg, rgba(255,204,85,.14), rgba(255,149,0,.05));
+  border: 1px solid rgba(255,204,85,.5);
+}
+.buy-panel .buy-price { display: flex; flex-direction: column; }
+.buy-panel .buy-price strong { font-size: 22px; color: #ffe3a3; display: inline-flex; align-items: center; gap: 7px; }
+.buy-panel .buy-price strong svg { color: #FFCC55; }
+.buy-panel .buy-price small { color: var(--muted); font-size: 12.5px; }
+.buy-panel .buy-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-left: auto; }
+.builds-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.builds-row .meta-chip { border-color: rgba(0,255,136,.35); color: var(--mint); }
+@media (max-width: 640px) {
+  .pack-grid { grid-template-columns: 1fr; }
+  .wb-value { font-size: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ah-chip-nex { transition: none; }
+  .ah-chip-nex:hover { transform: none; }
+}

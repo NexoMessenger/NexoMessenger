@@ -2,7 +2,7 @@
 // Запуск: npm run check
 // Проверяет: синтаксис JS, целостность контента курсов (уроки, задания,
 // тесты, цепочки nextLesson), логику XP/уровней, сборку веб-превью,
-// importmap редактора и отсутствие платных элементов в интерфейсе.
+// importmap редактора, валюты NEX и платных PRO-курсов.
 // Не требует браузера и сети. Тяжёлые runtime-тесты (Pyodide в Node,
 // jsdom-проверки веб-уроков) лежат в /tmp/ptest и запускаются вручную —
 // см. PROGRESS.md.
@@ -29,7 +29,7 @@ const jsFiles = [
   'public/js/content/python.js', 'public/js/content/html.js',
   'public/js/content/css.js', 'public/js/content/javascript.js',
   'public/js/content/python-part2.js', 'public/js/content/sql.js',
-  'public/js/content/challenges.js', 'public/js/sqlrunner.js',
+  'public/js/content/challenges.js', 'public/js/content/premium.js', 'public/js/wallet.js', 'public/js/sqlrunner.js',
   'public/js/supabase-sync.js', 'public/js/daily-challenge.js',
   'public/js/project-page.js',
   'public/js/rail/rail.js', 'public/js/rail/rail-workspace.js',
@@ -58,7 +58,8 @@ const html = await import(new URL('../public/js/content/html.js', import.meta.ur
 const css = await import(new URL('../public/js/content/css.js', import.meta.url));
 const js = await import(new URL('../public/js/content/javascript.js', import.meta.url));
 const sqlC = await import(new URL('../public/js/content/sql.js', import.meta.url));
-const all = [...py.PYTHON_LESSONS, ...html.HTML_LESSONS, ...css.CSS_LESSONS, ...js.JS_LESSONS, ...sqlC.SQL_LESSONS];
+const prem = await import(new URL('../public/js/content/premium.js', import.meta.url));
+const all = [...py.PYTHON_LESSONS, ...html.HTML_LESSONS, ...css.CSS_LESSONS, ...js.JS_LESSONS, ...sqlC.SQL_LESSONS, ...prem.PYTHON_PRO_LESSONS, ...prem.JS_GAMES_LESSONS];
 check('контент: уроков всего ≥ 20', all.length >= 20, String(all.length));
 
 const ids = new Set(all.map(l => l.id));
@@ -76,8 +77,8 @@ function lessonShape(l) {
     }
   }
   if ((l.lang === 'python' || l.course === 'python') && !l.task?.tests?.length) errs.push('у python-урока нет тестов');
-  if (l.course === 'python' && !l.task?.tests?.every(t => typeof t.expectedOutput === 'string')) errs.push('нет expectedOutput');
-  if (['html', 'css', 'javascript'].includes(l.course) && !l.task?.checks?.length) errs.push('у веб-урока нет checks');
+  if (l.lang === 'python' && !l.task?.tests?.every(t => typeof t.expectedOutput === 'string')) errs.push('нет expectedOutput');
+  if (['html', 'css', 'javascript', 'js-games'].includes(l.course) && !l.task?.checks?.length) errs.push('у веб-урока нет checks');
   if (l.course === 'sql' && (!l.task?.seed || !l.task?.tests?.every(t => Array.isArray(t.expectedRows)))) errs.push('у sql-урока нет seed/expectedRows');
   if (l.nextLesson && !ids.has(l.nextLesson)) errs.push(`nextLesson не существует: ${l.nextLesson}`);
   return errs;
@@ -89,7 +90,7 @@ for (const l of all) {
 }
 check('контент: структура всех уроков', shapeOk);
 
-const chains = { python: py.PYTHON_LESSONS, html: html.HTML_LESSONS, css: css.CSS_LESSONS, javascript: js.JS_LESSONS, sql: sqlC.SQL_LESSONS };
+const chains = { python: py.PYTHON_LESSONS, html: html.HTML_LESSONS, css: css.CSS_LESSONS, javascript: js.JS_LESSONS, sql: sqlC.SQL_LESSONS, 'python-pro': prem.PYTHON_PRO_LESSONS, 'js-games': prem.JS_GAMES_LESSONS };
 for (const [slug, list] of Object.entries(chains)) {
   const sorted = [...list].sort((a, b) => a.order - b.order);
   let chainOk = true;
@@ -108,7 +109,7 @@ for (const c of coursesMod.COURSES) {
   if (c.implemented) check(`каталог: ${c.slug} реализован и имеет уроки`, statsBySlug[c.slug] > 0, String(statsBySlug[c.slug]));
   else check(`каталог: ${c.slug} честно помечен как «скоро»`, statsBySlug[c.slug] === 0);
 }
-check('каталог: 12 языков', coursesMod.COURSES.length === 12, String(coursesMod.COURSES.length));
+check('каталог: 17 курсов (12 языков + 5 PRO)', coursesMod.COURSES.length === 17, String(coursesMod.COURSES.length));
 check('каталог: у всех курсов есть логотипы Devicon', coursesMod.COURSES.every(c => c.logo.includes('devicon')));
 
 // 4. XP и уровни
@@ -150,15 +151,15 @@ for (const page of ['public/lesson.html', 'public/playground.html', 'public/rail
   check(`importmap: ${page}`, ok, detail);
 }
 
-// 7. В интерфейсе нет платных элементов старой платформы
+// 7. В интерфейсе нет элементов старой платёжной платформы (PRO за NEX — легально, см. секцию 13)
 const uiFiles = ['public/index.html', 'public/courses.html', 'public/course.html', 'public/dashboard.html', 'public/playground.html', 'public/lesson.html', 'public/js/config.js', 'public/js/home.js', 'public/rail.html'];
-const banned = ['NEXORA PAY', 'NEXORA BOT', 'NEXORA WEB', 'NEXORA QR', 'Оплатить', 'пополн']; // «тариф» допустим только в фразе «нет тарифов»
+const banned = ['NEXORA PAY', 'NEXORA BOT', 'NEXORA WEB', 'NEXORA QR', 'Оплатить']; // «тариф» допустим только в фразе «нет тарифов»; «пополн» NEX-кошелька разрешён
 let clean = true;
 for (const f of uiFiles) {
   const text = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   for (const b of banned) if (text.toLowerCase().includes(b.toLowerCase())) { clean = false; console.log(`  ✗ ${f}: найдено «${b}»`); }
 }
-check('интерфейс: нет тарифов, оплат и старых конструкторов', clean);
+check('интерфейс: нет старых конструкторов и кнопок оплаты', clean);
 check('конфиг: услуг нет (services пуст)', !readFileSync(new URL('../public/js/config.js', import.meta.url), 'utf8').includes('199'));
 
 // 8. ZIP (ядро) собирается
@@ -248,19 +249,38 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
 // ─── 12. Видеоуроки: демо у каждого урока, экран с курсором и субтитрами ───
 {
   const lessonsAll = [];
-  for (const f of ['python.js', 'html.js', 'css.js', 'javascript.js', 'sql.js']) {
+  for (const f of ['python.js', 'html.js', 'css.js', 'javascript.js', 'sql.js', 'premium.js']) {
     const mod = await import(new URL(`../public/js/content/${f}`, import.meta.url));
     for (const v of Object.values(mod)) {
       if (Array.isArray(v) && v[0]?.id && v[0]?.course) lessonsAll.push(...v);
     }
   }
-  check('video: демо есть у всех 42 уроков', lessonsAll.length === 42 && lessonsAll.every(l => l.demo?.length >= 2));
-  check('video: у Python-шагов настоящий вывод программ', lessonsAll.filter(l => l.course === 'python').every(l => l.demo.some(d => d.output)));
+  check('video: демо есть у всех 52 уроков', lessonsAll.length === 52 && lessonsAll.every(l => l.demo?.length >= 2));
+  check('video: у Python-шагов настоящий вывод программ', lessonsAll.filter(l => l.lang === 'python' || l.course === 'python').every(l => l.demo.some(d => d.output)));
   check('video: SQL-демо с выводом', lessonsAll.filter(l => l.course === 'sql').every(l => l.demo.some(d => d.output)));
   const lessonSrc = readFileSync(new URL('../public/js/lesson.js', import.meta.url), 'utf8');
   check('video: плеер с курсором, терминалом и субтитрами', lessonSrc.includes('demoRunSequence') && lessonSrc.includes('demo-subs') && lessonSrc.includes('demoBigPlay'));
   const cssSrc = readFileSync(new URL('../public/css/academy.css', import.meta.url), 'utf8');
   check('video: стили экрана, курсора, терминала и субтитров', cssSrc.includes('.demo-subs') && cssSrc.includes('.demo-cursor') && cssSrc.includes('.term-out') && cssSrc.includes('.demo-rec') && cssSrc.includes('.demo-monitor'));
+}
+
+// ─── 13. Валюта NEX и платные PRO-курсы ─────────────────────────────────────
+{
+  const coursesMod = await import(new URL('../public/js/content/courses.js', import.meta.url));
+  const paid = coursesMod.COURSES.filter(x => x.paid);
+  check('nex: у платных курсов есть цена в монетах', paid.length >= 2 && paid.every(x => x.priceNex > 0) && paid.some(x => x.implemented) && paid.some(x => !x.implemented));
+  check('nex: платные курсы говорят, что создашь', paid.every(x => x.builds?.length >= 2));
+  const storeSrc = readFileSync(new URL('../public/js/academy-store.js', import.meta.url), 'utf8');
+  check('nex: кошелёк умеет баланс, покупку и промокоды', storeSrc.includes('buyCourse') && storeSrc.includes('claimPromo') && storeSrc.includes('nexora:nex') && storeSrc.includes('PROMO_CODES'));
+  check('nex: монеты начисляются за обучение', storeSrc.includes('NEX_REWARDS') && storeSrc.includes('creditNex'));
+  const walletSrc = readFileSync(new URL('../public/js/wallet.js', import.meta.url), 'utf8');
+  check('nex: окно кошелька с пакетами пополнения', walletSrc.includes('NEX_PACKS') && walletSrc.includes('openWallet'));
+  const lessonSrc2 = readFileSync(new URL('../public/js/lesson.js', import.meta.url), 'utf8');
+  check('nex: урок PRO-курса закрыт замком оплаты', lessonSrc2.includes('showPaywall') && lessonSrc2.includes('ownsCourse(course.slug'));
+  const courseSrc = readFileSync(new URL('../public/js/course-page.js', import.meta.url), 'utf8');
+  check('nex: на странице курса есть покупка за NEX', courseSrc.includes('buyCourseBtn') && courseSrc.includes('openWallet'));
+  const cssSrc2 = readFileSync(new URL('../public/css/academy.css', import.meta.url), 'utf8');
+  check('nex: стили баланса, бейджа PRO и кошелька', cssSrc2.includes('.ah-chip-nex') && cssSrc2.includes('.course-pro') && cssSrc2.includes('.wallet-balance-card') && cssSrc2.includes('.pack-card'));
 }
 
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');

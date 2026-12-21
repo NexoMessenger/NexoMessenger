@@ -13,6 +13,7 @@ import {
   dailyQuests, weeklyMinutes, scheduleReview
 } from './core-academy.js';
 import { COURSES, getCourse } from './content/courses.js';
+import { renderWalletSection } from './wallet.js';
 import {
   lessonsOfCourse, courseStats, isLessonDone, getLesson, refreshRegistry
 } from './content/index.js';
@@ -53,6 +54,7 @@ const NAV = [
   { id: 'rating', label: 'Рейтинг', icon: 'award' },
   { id: 'certificates', label: 'Сертификаты', icon: 'graduation' },
   { group: 'АККАУНТ' },
+  { id: 'wallet', label: 'Кошелёк NEX', icon: 'coin' },
   { id: 'profile', label: 'Мой профиль', icon: 'user' },
   { id: 'settings', label: 'Настройки', icon: 'settings' },
   { id: 'notifications', label: 'Уведомления', icon: 'bell', badge: true },
@@ -74,7 +76,7 @@ function renderSide() {
       <span class="ah-avatar-btn" style="width:46px;height:46px;cursor:default">${u.avatar ? `<img class="ah-avatar-img" src="${esc(u.avatar)}" alt="">` : esc(initial)}</span>
       <span style="min-width:0">
         <strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(u.name)}</strong>
-        <small style="color:var(--muted)">Уровень ${info.level} · ${esc(info.name)}</small>
+        <small style="color:var(--muted)">Уровень ${info.level} · ${esc(info.name)} · ${s.wallet?.balance ?? 0} NEX</small>
       </span>
     </div>` : `<strong>Гость</strong><br><small style="color:var(--muted)">Войдите, чтобы сохранять прогресс</small>`;
 
@@ -1131,8 +1133,16 @@ const RENDERERS = {
   notifications: renderNotifications,
   support: renderSupport,
   rail: renderRail,
+  wallet: renderWalletPage,
   admin: renderAdmin
 };
+
+function renderWalletPage() {
+  const host = document.createElement('div');
+  $('#dashMain').innerHTML = '';
+  $('#dashMain').appendChild(host);
+  renderWalletSection(host);
+}
 
 function render() {
   renderSide();

@@ -1,6 +1,8 @@
 // ─── NEXORA ACADEMY · Страница курса (/course/[slug]) ───────────────────────
 
-import { $, $$, esc, icon, toast, initChrome, loadState, mountAcademyHeader, enrollCourse, currentUser } from './core-academy.js';
+import { $, $$, esc, icon, toast, initChrome, loadState, mountAcademyHeader, enrollCourse, currentUser, buyCourse, ownsCourse, getNexBalance } from './core-academy.js';
+import { coursePrice } from './content/courses.js';
+import { openWallet } from './wallet.js';
 import { getCourse, LEVEL_LABELS, PLANNED_MODULES } from './content/courses.js';
 
 initChrome();
@@ -64,6 +66,8 @@ function render() {
         </div>
         <div class="theory-warn" style="margin:18px 0 0;max-width:640px">${icon('lock', 18)}
           <span>Для ${esc(course.name)} нужна отдельная изолированная среда выполнения. Мы не запускаем код учеников на сервере платформы и не имитируем выполнение — честно покажем статус, когда среда будет готова.</span></div>
+        ${course.paid ? `<div class="chip-row" style="margin-top:14px"><span class="meta-chip nex-price">${icon('coin', 14)} Будет стоить ${coursePrice(course)} NEX после запуска</span></div>` : ''}
+        ${course.builds?.length ? `<div class="builds-row"><span class="meta-chip">${icon('sparkles', 13)} Создашь в курсе:</span>${course.builds.map(b => `<span class="meta-chip">${esc(b)}</span>`).join('')}</div>` : ''}
         <div style="margin-top:18px;display:flex;gap:12px;flex-wrap:wrap">
           <button type="button" class="btn btn-primary" id="notifyBtn">${icon('bell', 16)} Сообщить мне о запуске</button>
           <a class="btn btn-ghost" href="/playground">Пока попрактиковаться в песочнице</a>
@@ -95,15 +99,25 @@ function render() {
           <span class="meta-chip">${icon('sparkles', 14)} <strong>${stats.projects || '…'}</strong> проекта</span>
           <span class="meta-chip">${icon('clock', 14)} ${stats.minutes ? formatTime(stats.minutes) : '…'}</span>
           <span class="meta-chip">${icon('zap', 14)} до <strong>${stats.xp || '…'} XP</strong></span>
+          ${course.paid ? `<span class="meta-chip nex-price">${icon('coin', 14)} ${ownsCourse(course.slug, state) ? 'куплен' : `${coursePrice(course)} NEX`}</span>` : ''}
         </div>
+        ${course.builds?.length ? `<div class="builds-row" style="margin-bottom:16px"><span class="meta-chip">${icon('sparkles', 13)} Создашь:</span>${course.builds.map(b => `<span class="meta-chip">${esc(b)}</span>`).join('')}</div>` : ''}
         <div class="course-progress-row" style="max-width:520px">
           <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
           <span>${done}/${stats.lessons} уроков · ${pct}%</span>
         </div>
         <div style="margin-top:18px;display:flex;gap:12px;flex-wrap:wrap">
+          ${course.paid && !ownsCourse(course.slug, state) ? `
+          <div class="buy-panel" style="margin-top:0;width:100%">
+            <span class="buy-price"><strong>${icon('coin', 20)} ${coursePrice(course)} NEX</strong><small>Твой баланс: ${getNexBalance(state)} NEX · после покупки монеты спишутся, доступ останется навсегда</small></span>
+            <span class="buy-actions">
+              <button type="button" class="btn btn-primary" id="buyCourseBtn">${icon('crown', 16)} Купить курс</button>
+              <button type="button" class="btn btn-ghost" id="openWalletBtn">${icon('wallet', 16)} Кошелёк NEX</button>
+            </span>
+          </div>` : `
           ${nextLesson ? `<a class="btn btn-primary" href="/learn/${course.slug}/${nextLesson.id}">${icon('play', 16)} ${done ? 'Продолжить обучение' : 'Начать обучение'}: ${esc(nextLesson.title)}</a>` : ''}
           <a class="btn btn-ghost" href="/courses">Все курсы</a>
-          ${enrolled ? '<span class="meta-chip">' + icon('check', 14) + ' Ты уже записан на курс</span>' : ''}
+          ${enrolled ? '<span class="meta-chip">' + icon('check', 14) + ' Ты уже записан на курс</span>' : ''}`}
         </div>
       </div>
     </div>`;
@@ -119,11 +133,11 @@ function render() {
       html += `<div class="glass module-card">
         <h3><span class="module-num">${mod.num}</span> ${esc(mod.title)}</h3>`;
       for (const l of mod.lessons) {
-        const st = statusOf(l, state);
+        const st = course.paid && !ownsCourse(course.slug, state) ? 'locked' : statusOf(l, state);
         const ico = st === 'done' ? icon('check', 16) : st === 'locked' ? icon('lock', 15) : st === 'current' ? icon('play', 15) : icon('book', 15);
         html += `<a class="lesson-row ${st}" href="/learn/${course.slug}/${l.id}" ${st === 'locked' ? 'data-locked="1"' : ''}>
           <span class="lr-ico">${ico}</span>
-          <span class="lr-main"><strong>${esc(l.title)}</strong><small>${esc(l.description || '')}</small></span>
+          <span class="lr-main"><strong>${esc(l.title)}</strong><small>${esc(st === 'locked' && course.paid && !ownsCourse(course.slug, state) ? 'Откроется после покупки курса' : (l.description || ''))}</small></span>
           <span class="meta-chip">${icon('clock', 13)} ${l.duration || 10} мин</span>
           <span class="lr-xp">+${l.xp || 60} XP</span>
         </a>`;
@@ -136,12 +150,30 @@ function render() {
 
   $$('#courseMain .lesson-row[data-locked="1"]').forEach(a => a.addEventListener('click', (e) => {
     e.preventDefault();
+    if (course.paid && !ownsCourse(course.slug, loadState())) {
+      toast(`Курс открывается после покупки за ${coursePrice(course)} NEX — кнопка покупки вверху страницы.`, 'warn');
+      return;
+    }
     toast('Следующий урок откроется, когда выполнишь практическое задание в предыдущем.', 'warn');
   }));
+  const buyBtn = $('#buyCourseBtn');
+  if (buyBtn) buyBtn.addEventListener('click', () => {
+    const res = buyCourse(course.slug, coursePrice(course), course.name);
+    if (res.ok) {
+      toast(res.reason === 'owned' ? 'Курс у тебя уже куплен!' : `Курс «${course.name}» куплен за ${coursePrice(course)} NEX. Приятной игры в код!`, 'ok');
+      render();
+    } else if (res.reason === 'not-enough') {
+      toast(`Не хватает ${res.need} NEX. Заработай монеты в бесплатных уроках или открой кошелёк.`, 'warn');
+      openWallet();
+    } else {
+      toast('Не удалось купить курс. Попробуй ещё раз.', 'warn');
+    }
+  });
+  $('#openWalletBtn')?.addEventListener('click', () => openWallet());
   const nb = $('#notifyBtn');
   if (nb) nb.addEventListener('click', () => toast('Отлично! Мы напишем тебе в уведомления кабинета, когда курс будет готов.', 'ok'));
 
-  if (course.implemented && currentUser()) enrollCourse(course.slug);
+  if (course.implemented && currentUser() && (!course.paid || ownsCourse(course.slug, state))) enrollCourse(course.slug);
 }
 
 render();
@@ -151,5 +183,6 @@ if (course.implemented) {
     .catch(() => { loadFailed = true; render(); });
 }
 window.addEventListener('nexora:xp', render);
+window.addEventListener('nexora:nex', render);
 window.addEventListener('nexora:content', render);
 window.addEventListener('nexora:auth', () => { mountAcademyHeader(); render(); });

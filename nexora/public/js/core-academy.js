@@ -17,5 +17,7 @@ export {
   getSettings, updateSettings,
   listNotifications, unreadCount, markNotificationsRead,
   toggleBookmark, mountAcademyHeader,
-  bumpQuest, dailyQuests, weeklyMinutes, scheduleReview
+  bumpQuest, dailyQuests, weeklyMinutes, scheduleReview,
+  NEX_REWARDS, WELCOME_BONUS_NEX, PROMO_CODES,
+  getNexBalance, addNex, listNexLedger, ownsCourse, ownedCourseSlugs, buyCourse, claimPromo
 } from './academy-store.js';
