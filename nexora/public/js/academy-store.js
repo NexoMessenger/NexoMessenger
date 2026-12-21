@@ -177,14 +177,21 @@ function autoAchievements(s) {
   if (hours.some(h => h <= 7)) unlockAchievement('early-bird', s);
 }
 
-/** Начислить XP один раз по флагу (идемпотентно). */
+export function isDoubleXpActive(date = new Date()) {
+  const day = date.getDay();
+  const hour = date.getHours();
+  return (day === 5 && hour >= 18) || day === 6 || day === 0;
+}
+
+/** Начислить XP один раз по флагу (идемпотентно). В выходные окно ×2 действует только на первые начисления по флагу. */
 export function addXP(amount, flag, label = '') {
   const s = loadState();
   if (flag && s.awarded[flag]) return { gained: 0, state: s };
   if (flag) s.awarded[flag] = Date.now();
-  const gained = Math.max(0, Math.round(amount || 0));
+  const doubled = !!flag && isDoubleXpActive();
+  const gained = Math.max(0, Math.round(amount || 0)) * (doubled ? 2 : 1);
   s.xp += gained;
-  if (gained > 0 && label) pushNotification(s, `+${gained} XP — ${label}`, 'xp');
+  if (gained > 0 && label) pushNotification(s, `+${gained} XP — ${label}${doubled ? ' (×2 выходные)' : ''}`, 'xp');
   autoAchievements(s);
   saveState(s);
   const info = levelInfo(s.xp);

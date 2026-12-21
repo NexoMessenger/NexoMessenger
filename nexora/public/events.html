@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>События — NEXORA ACADEMY</title>
+<meta name="description" content="Челленджи, марафоны и двойной опыт NEXORA ACADEMY.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23060607'/><path d='M28 72V28l44 44V28' stroke='%2300FF88' stroke-width='11' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/components.css">
+<link rel="stylesheet" href="/css/academy.css">
+<link rel="stylesheet" href="/css/promo.css">
+<link rel="stylesheet" href="/css/responsive.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="logo" href="/" aria-label="NEXORA ACADEMY — на главную">
+      <span class="logo-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 64 64"><path d="M18 46V18l28 28V18" stroke="#00ff88" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="logo-text">NEXORA<small style="display:block">ACADEMY</small></span>
+    </a>
+    <nav class="main-nav" aria-label="Основная навигация">
+      <a href="/">Главная</a>
+      <a href="/courses">Курсы</a>
+      <a href="/events" class="active">События</a>
+      <a class="rail-link" href="/rail">NEXORA RAIL<span class="nav-new">NEW</span></a>
+      <a href="/playground">Песочница</a>
+    </nav>
+    <div class="header-actions" data-auth-area><span data-academy-header></span></div>
+  </div>
+</header>
+<main>
+  <section class="container events-hero">
+    <span class="eyebrow">События академии</span>
+    <h1 class="events-title">Марафоны, челленджи и двойной опыт</h1>
+    <p class="events-sub">Все события бесплатны. Прогресс считается автоматически по твоим занятиям: урокам, практике, миссиям рейла и проектам. Награды зачисляются один раз — после достижения цели.</p>
+    <div id="eventsTabs" class="events-tabs" role="tablist" aria-label="Статус событий">
+      <button type="button" class="events-tab active" data-tab="active" role="tab" aria-selected="true">Активные</button>
+      <button type="button" class="events-tab" data-tab="upcoming" role="tab" aria-selected="false">Предстоящие</button>
+      <button type="button" class="events-tab" data-tab="finished" role="tab" aria-selected="false">Завершённые</button>
+    </div>
+  </section>
+  <section class="container">
+    <div id="eventsGrid" class="events-grid"></div>
+    <p id="eventsEmpty" class="events-empty" hidden>В этой вкладке пока пусто. Загляни в активные события — там всегда что-то происходит.</p>
+  </section>
+</main>
+<footer class="site-footer">
+  <div class="container" style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;padding:22px 0">
+    <span style="font-weight:800">NEXORA <span style="color:var(--green)">ACADEMY</span></span>
+    <nav style="display:flex;gap:18px;flex-wrap:wrap">
+      <a href="/courses">Курсы</a><a href="/events">События</a><a href="/playground">Песочница</a><a href="/dashboard.html">Кабинет</a>
+    </nav>
+    <span style="color:var(--muted);font-size:13px">© 2026 NEXORA ACADEMY · Обучение бесплатно</span>
+  </div>
+</footer>
+<script type="module">
+import { esc, icon } from '/js/core.js';
+import { loadState, grantEventReward, isDoubleXpActive, mountAcademyHeader } from '/js/academy-store.js';
+import { DEFAULT_EVENTS } from '/js/promo-data.js';
+
+mountAcademyHeader();
+
+let events = DEFAULT_EVENTS;
+try {
+  const r = await fetch('/api/admin-events');
+  if (r.ok) {
+    const j = await r.json();
+    if (Array.isArray(j) && j.length) {
+      const byId = new Map(DEFAULT_EVENTS.map(e => [e.id, e]));
+      for (const ov of j) if (ov && ov.id) byId.set(ov.id, { ...(byId.get(ov.id) || {}), ...ov });
+      events = [...byId.values()];
+    }
+  }
+} catch { /* демо без сервера */ }
+events = events.filter(e => e.active !== false);
+
+const now = new Date();
+const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+
+function statusOf(e) {
+  const n = new Date();
+  if (e.endAt && n > new Date(e.endAt)) return 'finished';
+  if (e.startAt && n < new Date(e.startAt)) return 'upcoming';
+  return 'active';
+}
+
+function progressOf(e, s) {
+  if (!s) return { done: 0, total: e.target || 1, pct: 0, label: 'Войди, чтобы видеть прогресс' };
+  const completed = s.completed || {};
+  let done = 0, total = e.target || 1;
+  if (e.progressKind === 'streak') {
+    done = Math.min(total, s.streakDays || 0);
+  } else if (e.progressKind === 'rail') {
+    total = (e.missionIds || []).length || 1;
+    done = (e.missionIds || []).filter(id => completed['rail-' + id]).length;
+  } else if (e.progressKind === 'project') {
+    done = Math.min(total, Object.keys(s.projects || {}).length);
+  } else if (e.progressKind === 'pythonPractice') {
+    done = Object.keys(completed).filter(id => id.startsWith('python-') && (s.practice?.[id] || completed[id])).length;
+    done = Math.min(total, done);
+  } else if (e.progressKind === 'weekendXp') {
+    total = 1;
+    done = isDoubleXpActive() ? 1 : 0;
+  }
+  return { done, total, pct: Math.min(100, Math.round(done / total * 100)), label: `${done} из ${total}` };
+}
+
+function countdownText(e) {
+  const end = e.endAt ? new Date(e.endAt) : null;
+  const start = e.startAt ? new Date(e.startAt) : null;
+  const n = new Date();
+  if (start && n < start) {
+    const ms = start - n;
+    const d = Math.floor(ms / 86400000), h = Math.floor(ms % 86400000 / 3600000);
+    return d > 0 ? `Старт через ${d} дн. ${h} ч.` : `Старт через ${h} ч.`;
+  }
+  if (end && n < end) {
+    const ms = end - n;
+    const d = Math.floor(ms / 86400000), h = Math.floor(ms % 86400000 / 3600000), m = Math.floor(ms % 3600000 / 60000);
+    return d > 0 ? `До конца: ${d} дн. ${h} ч.` : `До конца: ${h} ч. ${m} мин.`;
+  }
+  return '';
+}
+
+function fmtDate(iso) {
+  if (!iso) return '';
+  try { return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }); }
+  catch { return ''; }
+}
+
+let tab = 'active';
+const grid = document.getElementById('eventsGrid');
+const empty = document.getElementById('eventsEmpty');
+
+function render() {
+  const s = loadState();
+  const list = events.filter(e => statusOf(e) === tab);
+  grid.innerHTML = list.map(e => {
+    const pr = progressOf(e, s);
+    const finished = statusOf(e) === 'finished';
+    const claimed = !!(s.eventRewards?.[e.id]);
+    const complete = pr.done >= pr.total && pr.total > 0 && !claimed && tab === 'active';
+    const cd = countdownText(e);
+    const dates = [e.startAt ? `с ${fmtDate(e.startAt)}` : '', e.endAt ? `до ${fmtDate(e.endAt)}` : ''].filter(Boolean).join(' · ');
+    return `<article class="event-card">
+      <div class="ev-media">
+        <img src="${esc(e.image || '')}" alt="" loading="lazy" decoding="async">
+        <span class="promo-badge event">${esc(e.kindLabel || 'СОБЫТИЕ')}</span>
+        ${cd ? `<span class="ev-count">${esc(cd)}</span>` : ''}
+      </div>
+      <div class="ev-body">
+        <h3>${esc(e.title)}</h3>
+        <p>${esc(e.desc || '')}</p>
+        <p class="ev-cond"><strong>Условия:</strong> ${esc(e.conditions || '')}</p>
+        ${dates ? `<p class="ev-dates">${esc(dates)}</p>` : ''}
+        <div class="ev-progress"><i style="width:${pr.pct}%"></i></div>
+        <div class="ev-prow"><span>${esc(pr.label)}</span><span class="ev-reward">${esc(e.rewardText || '')}</span></div>
+        <div class="ev-actions">
+          ${claimed
+            ? `<span class="ev-done">${icon('check', 15)} Награда получена</span>`
+            : complete
+              ? `<button type="button" class="btn ev-claim" data-claim="${esc(e.id)}">${icon('gift', 15)} Забрать награду</button>`
+              : finished
+                ? `<span class="ev-done">Событие завершено</span>`
+                : `<a class="btn ev-join" href="${esc(e.href || '/courses.html')}">${esc(e.ctaText || 'Участвовать')}</a>`}
+        </div>
+      </div>
+    </article>`;
+  }).join('');
+  empty.hidden = list.length > 0;
+  grid.querySelectorAll('[data-claim]').forEach(b => b.addEventListener('click', () => {
+    const ev = events.find(x => x.id === b.dataset.claim);
+    if (!ev) return;
+    const cur = loadState();
+    const pr = progressOf(ev, cur);
+    if (pr.done < pr.total) return;
+    grantEventReward(ev.id, ev.rewardXp || 0, ev.title);
+    render();
+  }));
+}
+
+document.querySelectorAll('#eventsTabs .events-tab').forEach(b => {
+  b.addEventListener('click', () => {
+    tab = b.dataset.tab;
+    document.querySelectorAll('#eventsTabs .events-tab').forEach(x => {
+      const on = x === b;
+      x.classList.toggle('active', on);
+      x.setAttribute('aria-selected', String(on));
+    });
+    render();
+  });
+});
+
+render();
+setInterval(render, 60000);
+</script>
+</body>
+</html>

@@ -734,6 +734,9 @@ function renderAdmin() {
   const custom = store.get('nexora_admin_lessons_v1', []);
   const allCustomIds = new Set((custom || []).map(l => l.id));
   host.innerHTML = `<h1 style="margin:0 0 6px;font-size:28px">Редактор уроков</h1>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <button type="button" class="btn btn-ghost btn-sm" id="adGoPromos">Баннеры и события ↓</button>
+    </div>
     <p style="color:var(--muted);margin:0 0 18px">Управляй материалами школы без кода: создавай уроки Python и веба, пиши теорию, задания и тесты. Изменения применяются сразу и хранятся в демо-базе браузера.</p>
     <div class="glass" style="padding:22px;margin-bottom:18px">
       <h3 style="margin:0 0 14px" id="adminFormTitle">Новый урок</h3>
@@ -770,7 +773,8 @@ function renderAdmin() {
     </div>
     <h2 style="margin:0 0 12px">Уроки платформы</h2>
     <div id="adLessonList"></div>
-    <div id="adRailHost"></div>`;
+    <div id="adRailHost"></div>
+    <div id="adPromoHost"></div>`;
 
   const langOfCourse = (slug) => slug === 'python' ? 'python' : slug === 'html' ? 'html' : slug === 'css' ? 'css' : 'js';
   const fileOfCourse = (slug) => slug === 'python' ? 'main.py' : slug === 'html' ? 'index.html' : slug === 'css' ? 'style.css' : 'script.js';
@@ -894,6 +898,8 @@ function renderAdmin() {
   });
 
   initRailAdmin();
+  import('./promo-admin.js').then(m => m.initPromoAdmin()).catch(() => {});
+  $('#adGoPromos')?.addEventListener('click', () => $('#adPromoHost')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   renderList();
 }
 

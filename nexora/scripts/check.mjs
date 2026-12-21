@@ -214,5 +214,24 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('rail: сервер отдаёт /rail/* и admin-rail API', serverSrc.includes("path.startsWith('/rail/')") && serverSrc.includes('/api/admin-rail'));
 }
 
+// ─── 10. Промо-карусель, stories и события ────────────────────────────────
+{
+  const { DEFAULT_PROMOS, DEFAULT_EVENTS } = await import(new URL('../public/js/promo-data.js', import.meta.url));
+  check('promo: 15 карточек в конфигурации', DEFAULT_PROMOS.length === 15);
+  check('promo: 6 событий школы', DEFAULT_EVENTS.length === 6);
+  const fs = await import('node:fs');
+  const missingImgs = DEFAULT_PROMOS.filter(p => !fs.existsSync(new URL('../public' + p.image, import.meta.url)));
+  check('promo: все обложки существуют локально', missingImgs.length === 0, missingImgs.map(p => p.id).join(','));
+  const badHrefs = DEFAULT_PROMOS.filter(p => !p.href.startsWith('/'));
+  check('promo: все цели карточек — внутренние маршруты', badHrefs.length === 0);
+  const indexHtml = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  check('promo: карусель подключена на главной', indexHtml.includes('id="academyPromos"') && indexHtml.includes('/js/promo-carousel.js') && indexHtml.includes('/css/promo.css'));
+  const serverSrc2 = readFileSync(new URL('../server.mjs', import.meta.url), 'utf8');
+  check('promo: сервер отдаёт /events и admin-promos/events API', serverSrc2.includes("path === '/events'") && serverSrc2.includes('/api/admin-promos') && serverSrc2.includes('/api/admin-events'));
+  check('promo: страница событий есть', fs.existsSync(new URL('../public/events.html', import.meta.url)));
+  const storeSrc = readFileSync(new URL('../public/js/academy-store.js', import.meta.url), 'utf8');
+  check('promo: двойной XP только на первые начисления', storeSrc.includes('isDoubleXpActive') && storeSrc.includes('s.awarded[flag]'));
+}
+
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);

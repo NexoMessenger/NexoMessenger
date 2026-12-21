@@ -13,6 +13,8 @@ const root = fileURLToPath(new URL('./public/', import.meta.url));
 const port = Number(process.env.PORT || 8080);
 const adminLessonsPath = fileURLToPath(new URL('./data/admin-lessons.json', import.meta.url));
 const adminRailPath = fileURLToPath(new URL('./data/admin-rail.json', import.meta.url));
+const adminPromosPath = fileURLToPath(new URL('./data/admin-promos.json', import.meta.url));
+const adminEventsPath = fileURLToPath(new URL('./data/admin-events.json', import.meta.url));
 
 const MIME = {
   '.html': 'text/html;charset=utf-8',
@@ -97,7 +99,37 @@ const server = createServer(async (req, res) => {
       return res.end('Method Not Allowed');
     }
 
+    // ─── Демо-API: баннеры карусели и события школы (data/admin-promos.json, data/admin-events.json) ──
+    if (path === '/api/admin-promos' || path === '/api/admin-events') {
+      const filePath = path === '/api/admin-promos' ? adminPromosPath : adminEventsPath;
+      if (req.method === 'GET') {
+        const raw = await readFile(filePath, 'utf8').catch(() => '[]');
+        res.writeHead(200, { 'content-type': 'application/json;charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(raw);
+      }
+      if (req.method === 'POST') {
+        let body = '';
+        for await (const chunk of req) {
+          body += chunk;
+          if (body.length > 6_000_000) break;
+        }
+        let list = null;
+        try { list = JSON.parse(body); } catch { /* битый JSON */ }
+        if (!Array.isArray(list)) {
+          res.writeHead(400, { 'content-type': 'application/json;charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: 'нужен JSON-массив' }));
+        }
+        await mkdir(new URL('./data/', import.meta.url), { recursive: true }).catch(() => {});
+        await writeFile(filePath, JSON.stringify(list, null, 2), 'utf8');
+        res.writeHead(200, { 'content-type': 'application/json;charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(JSON.stringify({ ok: true, count: list.length }));
+      }
+      res.writeHead(405, { 'content-type': 'text/plain;charset=utf-8' });
+      return res.end('Method Not Allowed');
+    }
+
     // ─── NEXORA ACADEMY · красивые маршруты ────────────────────────────────
+    if (path === '/events' || path === '/events/') path = '/events.html';
     if (path === '/courses' || path === '/courses/') path = '/courses.html';
     else if (path.startsWith('/course/')) path = '/course.html';
     else if (path.startsWith('/learn/')) path = '/lesson.html';

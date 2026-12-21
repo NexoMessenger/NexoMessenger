@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="/css/components.css?v=academy1">
 <link rel="stylesheet" href="/css/academy.css?v=academy1">
 <link rel="stylesheet" href="/css/hero.css?v=academy1">
+<link rel="stylesheet" href="/css/promo.css?v=promo1">
 <link rel="stylesheet" href="/css/responsive.css?v=academy1">
 </head>
 <body>
@@ -28,6 +29,7 @@
     <nav class="main-nav" id="main-nav" aria-label="Основная навигация">
       <a href="/" class="active">Главная</a>
       <a href="/courses">Курсы</a>
+      <a href="/events">События</a>
       <a href="/playground">Практика</a>
       <a href="/dashboard.html#projects">Проекты</a>
       <a href="/rail" class="rail-link">NEXORA RAIL<span class="nav-new">NEW</span></a><a href="/playground">Песочница</a>
@@ -41,6 +43,20 @@
 </header>
 
 <main>
+  <!-- ═══ Промо-карусель (под шапкой и категорией, перед главным экраном) ═══ -->
+  <nav class="promo-cats container" aria-label="Категории">
+    <a href="/courses">Все курсы</a>
+    <a href="/course/python">Python</a>
+    <a href="/course/html">HTML</a>
+    <a href="/course/css">CSS</a>
+    <a href="/course/javascript">JavaScript</a>
+    <a href="/course/sql">SQL</a>
+    <a href="/rail">NEXORA RAIL</a>
+    <a href="/events">События</a>
+    <a href="/playground">Песочница</a>
+  </nav>
+  <section class="academy-promos" id="academyPromos" aria-label="Новинки и события академии"></section>
+
   <!-- ═══ Главный экран ═══ -->
   <section class="container hero">
     <div class="hero-copy">
@@ -190,6 +206,7 @@
 </footer>
 
 <script type="module" src="/js/home.js"></script>
+<script type="module" src="/js/promo-carousel.js"></script>
 <script type="module" src="/js/hero-demo.js"></script>
 </body>
 </html>
