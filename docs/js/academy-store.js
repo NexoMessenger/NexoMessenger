@@ -198,6 +198,30 @@ export function buyCourse(slug, price, courseName = '') {
   return { ok: true, balance: w.balance, reason: 'bought' };
 }
 
+/** Купить пакет курсов одним платежом: оставшиеся (missing) курсы за цену пакета.
+    Вызывающий код передаёт только ещё не купленные slug и итоговую цену.
+    Возвращает {ok, balance, reason, need?, bought}: 'owned' | 'not-enough' | 'bad-price'. */
+export function buyBundle(slugs, price, bundleName = '') {
+  const s = loadState();
+  const w = ensureWallet(s);
+  const list = [...new Set((slugs || []).filter(Boolean))];
+  const cost = Math.floor(Number(price) || 0);
+  if (!list.length || !(cost > 0)) return { ok: false, balance: w.balance, reason: 'bad-price' };
+  const missing = list.filter(slug => !w.owned[slug]);
+  if (!missing.length) return { ok: true, balance: w.balance, reason: 'owned', bought: [] };
+  if (w.balance < cost) return { ok: false, balance: w.balance, reason: 'not-enough', need: cost - w.balance };
+  const at = Date.now();
+  for (const slug of missing) {
+    w.owned[slug] = { boughtAt: at, price: cost, bundle: bundleName || 'bundle' };
+    if (!s.enrollments[slug]) s.enrollments[slug] = { startedAt: at, finishedAt: null, paidNex: cost };
+  }
+  creditNex(s, -cost, `Покупка пакета «${bundleName}» (${missing.length} курса)`, 'purchase', false);
+  pushNotification(s, `Пакет «${bundleName}» куплен за ${cost} NEX — открыто курсов: ${missing.length}`, 'nex');
+  saveState(s);
+  dispatchNex(s, -cost);
+  return { ok: true, balance: w.balance, reason: 'bought', bought: missing };
+}
+
 /** Активировать промокод (один раз на аккаунт). */
 export function claimPromo(rawCode) {
   const code = String(rawCode || '').trim().toUpperCase();
@@ -713,6 +737,7 @@ export function mountAcademyHeader() {
           <a href="dashboard.html">Мой кабинет</a>
           <a href="courses.html">Мои курсы</a>
           <a href="videos.html">Видеоуроки</a>
+          <a href="donate.html">Донат и PRO-пакеты</a>
           <a href="dashboard.html#wallet">Кошелёк NEX</a>
           <a href="dashboard.html#shop">Магазин</a>
           <button type="button" data-logout>Выйти</button>

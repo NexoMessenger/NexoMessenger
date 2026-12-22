@@ -115,6 +115,7 @@ function render() {
             <span class="buy-actions">
               <button type="button" class="btn btn-primary" id="buyCourseBtn">${icon('crown', 16)} Купить курс</button>
               <button type="button" class="btn btn-ghost" id="openWalletBtn">${icon('wallet', 16)} Кошелёк NEX</button>
+              <a class="btn btn-ghost" href="/donate.html">${icon('gift', 16)} PRO-пакеты дешевле</a>
             </span>
           </div>` : `
           ${nextLesson ? `<a class="btn btn-primary" href="/learn/${course.slug}/${nextLesson.id}">${icon('play', 16)} ${done ? 'Продолжить обучение' : 'Начать обучение'}: ${esc(nextLesson.title)}</a>` : ''}

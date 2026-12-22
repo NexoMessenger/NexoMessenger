@@ -71,6 +71,8 @@ export function walletHtml() {
 
   <a class="earn-row earn-link" href="/dashboard.html#shop" style="margin-top:14px"><span class="earn-ico">${icon('cart', 16)}</span><span class="earn-text">Магазин косметики: рамки аватарки и анимированные фоны</span><strong class="earn-nex">открыть</strong></a>
 
+  <a class="earn-row earn-link" href="/donate.html" style="margin-top:10px"><span class="earn-ico">${icon('crown', 16)}</span><span class="earn-text">PRO-пакеты: платные курсы дешевле в наборе — донат со скидкой до 31%</span><strong class="earn-nex">пакеты</strong></a>
+
   <h3 class="wallet-h">История операций</h3>
   ${ledger.length ? `<div class="ledger-list">${ledger.map(e => `<div class="ledger-row">
       <span class="ledger-main"><strong>${e.delta > 0 ? '+' : ''}${e.delta} NEX</strong> <span class="ledger-reason">${esc(e.reason || e.kind || '')}</span></span>

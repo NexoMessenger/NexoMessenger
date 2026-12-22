@@ -464,5 +464,19 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('langs: карточки 7 языков реализованы и бесплатны', starter.every(slug => { const c = coursesMod2.COURSES.find(x => x.slug === slug); return !!c?.implemented && !c.priceNex; }));
 }
 
+// ─── 25. Донат и PRO-пакеты: страница, пакеты курсов, меню ────────────────
+{
+  const bundlesMod = await import(new URL('../public/js/donate-data.js', import.meta.url));
+  const coursesModD = await import(new URL('../public/js/content/courses.js', import.meta.url));
+  const donateSrc = readFileSync(new URL('../public/js/donate.js', import.meta.url), 'utf8');
+  const donateHtml = readFileSync(new URL('../public/donate.html', import.meta.url), 'utf8');
+  const storeSrc2 = readFileSync(new URL('../public/js/academy-store.js', import.meta.url), 'utf8');
+  const bySlugD = Object.fromEntries(coursesModD.COURSES.map(c => [c.slug, c]));
+  const bundlesD = bundlesMod.PRO_BUNDLES || [];
+  check('donate: пакеты состоят из платных реализованных курсов и дешевле суммы по отдельности', bundlesD.length >= 3 && bundlesD.every(b => b.courses.length >= 2 && b.priceNex > 0 && b.courses.every(slug => bySlugD[slug]?.paid && bySlugD[slug]?.implemented) && b.priceNex < b.courses.reduce((a, s) => a + bySlugD[s].priceNex, 0) && b.perks?.length >= 2));
+  check('donate: страница с пакетами и преимуществами на месте', donateHtml.includes('donateRoot') && donateSrc.includes('PRO_BUNDLES') && donateSrc.includes('Преимущества') && donateSrc.includes('buyBundle'));
+  check('donate: пункт «Донат» в шапках страниц и меню Академии', ['index.html', 'courses.html', 'donate.html'].every(f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8').includes('/donate.html')) && storeSrc2.includes('Донат и PRO-пакеты'));
+  check('donate: покупка пакета в сторе одним платежом (buyBundle)', storeSrc2.includes('export function buyBundle'));
+}
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);
