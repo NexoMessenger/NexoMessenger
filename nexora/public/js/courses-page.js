@@ -138,6 +138,7 @@ const ROADMAP = [
   ['Веб-фундамент', ['css', 'javascript', 'typescript', 'react', 'backend']],
   ['Данные и инструменты', ['sql', 'github', 'python-data', 'algorithms']],
   ['Языки по выбору', ['java', 'cpp', 'csharp', 'php', 'go', 'rust']],
+  ['3D и игры', ['threejs', 'threejs-models', 'blender', 'unity']],
   ['PRO-уровень', ['python-pro', 'js-games', 'threejs-racing', 'telegram-bot', 'ai-python', 'web-store']]
 ];
 

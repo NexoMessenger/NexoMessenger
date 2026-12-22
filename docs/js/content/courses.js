@@ -126,6 +126,27 @@ export const COURSES = [
     builds: ['Фильтр товаров', 'Средний чек', 'Отчёт по продажам']
   },
   {
+    slug: 'threejs-models', name: '3D-модели на Three.js', logo: `${DEVICON}/threejs/threejs-original.svg`,
+    desc: 'PRO-курс: моделирование кодом — автомобиль из примитивов, группы и трансформы, металл и стекло, оживление кнопками и проект «3D-витрина» с роботом.',
+    level: 'intermediate', categories: ['games', 'web'], hours: '≈ 3 часа', xp: 330,
+    projects: 5, implemented: true, color: '#00D4FF', paid: true, priceNex: 150,
+    builds: ['Автомобиль из примитивов', 'Колёса-группы и спойлер', '3D-витрина с роботом']
+  },
+  {
+    slug: 'blender', name: 'Blender с нуля', logo: `${DEVICON}/blender/blender-original.svg`,
+    desc: 'Настоящее 3D-моделирование в бесплатном редакторе Blender: установка, трансформации G/R/S, стул из примитивов, материалы и рендер, своя модель с экспортом в glTF для веба.',
+    level: 'beginner', categories: ['games'], hours: '≈ 2 часа', xp: 330,
+    projects: 5, implemented: true, color: '#E87D0D',
+    builds: ['Стул из примитивов', 'Рендер F12', 'Экспорт модели в .glb']
+  },
+  {
+    slug: 'unity', name: 'Unity с нуля на C#', logo: `${DEVICON}/unity/unity-original.svg`,
+    desc: 'Игровой движок Unity от установки до мини-игры: сцена и компоненты, первый скрипт на C#, движение и физика, проект «Собери монеты» с триггерами и счётом.',
+    level: 'beginner', categories: ['games', 'programming'], hours: '≈ 3 часа', xp: 330,
+    projects: 5, implemented: true, color: '#E6E6E6',
+    builds: ['Первый проект Unity', 'Скрипт на C#', 'Мини-игра «Собери монеты»']
+  },
+  {
     slug: 'java', name: 'Java', logo: `${DEVICON}/java/java-original.svg`,
     desc: 'Строгий и мощный язык для приложений, серверов и Android. Первые 5 уроков: первая программа, переменные, условия, циклы и проект — код запускается в онлайн-компиляторе.',
     level: 'beginner', categories: ['programming', 'games'], hours: '1 ч', xp: 0,

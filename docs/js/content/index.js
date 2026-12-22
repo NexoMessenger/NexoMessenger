@@ -23,6 +23,9 @@ import { REACT_LESSONS } from './react.js';
 import { BACKEND_LESSONS } from './backend.js';
 import { ALGORITHMS_LESSONS } from './algorithms.js';
 import { PYTHON_DATA_LESSONS } from './python-data.js';
+import { THREE3D_MODELS_LESSONS } from './threejs-models.js';
+import { BLENDER_LESSONS } from './blender.js';
+import { UNITY_LESSONS } from './unity.js';
 import { store } from '../core.js';
 
 const ADMIN_KEY = 'nexora_admin_lessons_v1';
@@ -40,7 +43,7 @@ export function saveAdminLessons(list) {
 
 function buildRegistry(serverAdmin = []) {
   const map = new Map();
-  for (const l of [...PYTHON_LESSONS, ...HTML_LESSONS, ...CSS_LESSONS, ...JS_LESSONS, ...SQL_LESSONS, ...PYTHON_PRO_LESSONS, ...JS_GAMES_LESSONS, ...THREEJS_LESSONS, ...RACING_LESSONS, ...GITHUB_LESSONS, ...JAVA_LESSONS, ...TYPESCRIPT_LESSONS, ...CPP_LESSONS, ...CSHARP_LESSONS, ...PHP_LESSONS, ...GO_LESSONS, ...RUST_LESSONS, ...TELEGRAM_BOT_LESSONS, ...AI_PYTHON_LESSONS, ...WEB_STORE_LESSONS, ...REACT_LESSONS, ...BACKEND_LESSONS, ...ALGORITHMS_LESSONS, ...PYTHON_DATA_LESSONS]) {
+  for (const l of [...PYTHON_LESSONS, ...HTML_LESSONS, ...CSS_LESSONS, ...JS_LESSONS, ...SQL_LESSONS, ...PYTHON_PRO_LESSONS, ...JS_GAMES_LESSONS, ...THREEJS_LESSONS, ...RACING_LESSONS, ...GITHUB_LESSONS, ...JAVA_LESSONS, ...TYPESCRIPT_LESSONS, ...CPP_LESSONS, ...CSHARP_LESSONS, ...PHP_LESSONS, ...GO_LESSONS, ...RUST_LESSONS, ...TELEGRAM_BOT_LESSONS, ...AI_PYTHON_LESSONS, ...WEB_STORE_LESSONS, ...REACT_LESSONS, ...BACKEND_LESSONS, ...ALGORITHMS_LESSONS, ...PYTHON_DATA_LESSONS, ...THREE3D_MODELS_LESSONS, ...BLENDER_LESSONS, ...UNITY_LESSONS]) {
     map.set(l.id, l);
   }
   for (const l of [...adminLessons(), ...(Array.isArray(serverAdmin) ? serverAdmin : [])]) {
