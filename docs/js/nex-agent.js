@@ -1,7 +1,7 @@
 // ─── NEX-агент: чат-виджет «Спросить NEX» ──────────────────────────────────
-// Живые ответы — цепочка бесплатных провайдеров без ключа (запросы идут
-// прямо из браузера): сначала LLM7 с документированным анонимным токеном
-// «unused», запасной — Pollinations Classic. Если недоступны все,
+// Живые ответы — параллельная гонка бесплатных провайдеров без ключа
+// (запросы идут прямо из браузера): BlockRun, Kilo, OVH, LLM7 и Pollinations
+// стартуют одновременно, первый ответ побеждает. Если недоступны все,
 // отвечает встроенная база знаний Академии (localAnswer) — NEX не молчит никогда.
 (function () {
   try {
@@ -210,18 +210,25 @@
       return 'Хороший вопрос! Сейчас я не смог выйти в живую сеть за подсказкой, но знаю Академию отлично: 27 курсов на /courses, обучение с нуля — с Python (/NexoMessenger/course/python), свой код — в песочнице /playground, а если что-то сломалось — поддержка на /legal.html#support. Сформулируй чуть иначе — или спроси про конкретный курс, монеты NEX или старт обучения. А если живые ответы недоступны в вашей сети, нажмите шестерёнку в шапке этого чата и вставьте бесплатный ключ Groq с сайта console.groq.com — он выдаётся за минуту без карты, дальше NEX будет отвечать через него.';
     }
 
-    // ── Живые ответы: цепочка бесплатных провайдеров без ключа ──
-    // Порядок — от надёжных к капризным (все запросы идут из браузера):
-    // 1) BlockRun: бесплатные модели на инфраструктуре NVIDIA без ключа
-    //    и аккаунта — DeepSeek V4 Flash и GPT-OSS 120B (лимиты по IP,
-    //    бывают холодные старты — тогда отвечает следующая попытка).
+    // ── Живые ответы: параллельная гонка бесплатных провайдеров без ключа ──
+    // Все попытки стартуют ОДНОВРЕМЕННО, первый ответ побеждает, остальные
+    // запросы отменяются (AbortController): ожидание равно скорости самого
+    // быстрого живого провайдера, а не сумме тайм-аутов (последовательная
+    // цепочка давала 60–100 секунд «печатает», пока ученик не сдавался).
+    // 1) BlockRun: актуальные бесплатные модели NVIDIA без ключа и аккаунта —
+    //    Bolt (быстрая), Lightning (1M контекст, думает) и Super 120B.
+    //    Старые ID nvidia/deepseek-v4-flash и nvidia/gpt-oss-120b сняты
+    //    с бесплатного апстрима NVIDIA и редиректятся на чужие модели —
+    //    отсюда тормоза; напрямую их больше не дёргаем.
     // 2) Kilo Code gateway: авто-роутер free-моделей openrouter/free без ключа.
     // 3) OVHcloud AI Endpoints: бесплатный анонимный доступ
     //    (2 запроса/мин на IP и модель) — gpt-oss-20b и Qwen3.8-27B.
     // 4) LLM7: токен «unused»; общая анонимная IP-квота часто забита (429).
     // 5) Pollinations Classic: с ~15.12.2026 сломан на сервере (400);
     //    если починят — подхватится автоматически.
-    // Не ответил ни один — локальная модель в браузере, затем база знаний.
+    // Упавший ДО победы провайдер уходит в предохранитель на 5 минут;
+    // отменённый после победы — нет. Не ответил ни один — локальная модель
+    // в браузере, затем база знаний (localAnswer в send()).
     var PRESETS = {
       groq: { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-120b',
         hint: 'Бесплатный ключ Groq выдаётся за минуту на console.groq.com (API Keys → Create API Key), карта не нужна. Ключ хранится только в вашем браузере — сюда вставляйте только свой ключ.' },
@@ -234,7 +241,7 @@
     };
     function loadBYOK() { try { var v = localStorage.getItem('nexora:agentKey'); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
     function saveBYOK(v) { try { if (v) localStorage.setItem('nexora:agentKey', JSON.stringify(v)); else localStorage.removeItem('nexora:agentKey'); } catch (e) { /* ключ не сохранился — браузер без хранилища */ } }
-    function postChat(url, model, headers, history, timeoutMs) {
+    function postChat(url, model, headers, history, timeoutMs, extSignal) {
       var msgs = [{ role: 'system', content: SYSTEM }];
       history.slice(-10).forEach(function (m) {
         var c = String(m.content).replace(/```[\s\S]*?```/g, function (mm) {
@@ -244,6 +251,10 @@
       });
       var ctrl = ('AbortController' in window) ? new AbortController() : null;
       var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs || 20000) : null;
+      if (extSignal && ctrl) {
+        if (extSignal.aborted) ctrl.abort();
+        else if (extSignal.addEventListener) extSignal.addEventListener('abort', function () { ctrl.abort(); });
+      }
       var hdrs = { 'Content-Type': 'application/json' };
       if (headers) for (var k in headers) hdrs[k] = headers[k];
       return fetch(url, {
@@ -258,22 +269,45 @@
         var txt = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
         if (!txt) throw new Error('empty');
         return String(txt).trim();
-      });
+      }).catch(function (e) { if (timer) clearTimeout(timer); throw e; });
     }
     var deadUntil = {};
     function attempt(name, url, model, headers, timeoutMs) {
-      return function (history) {
+      return function (history, signal) {
         if (deadUntil[name] && deadUntil[name] > Date.now()) return Promise.reject(new Error('skip:' + name));
-        return postChat(url, model, headers, history, timeoutMs).catch(function (e) {
-          deadUntil[name] = Date.now() + 5 * 60 * 1000;
+        return postChat(url, model, headers, history, timeoutMs, signal).catch(function (e) {
+          // Отменён после победы другого провайдера — это не поломка, в бан не отправляем.
+          if (!(signal && signal.aborted)) deadUntil[name] = Date.now() + 5 * 60 * 1000;
           throw e;
         });
       };
     }
+    // Параллельная гонка: все попытки стартуют сразу, первый успех побеждает,
+    // остальные запросы отменяются. Упавшие до победы уже помечены в attempt().
+    function raceAttempts(fns, history) {
+      return new Promise(function (resolve, reject) {
+        if (!fns.length) { reject(new Error('no attempts')); return; }
+        var ctrls = fns.map(function () { return ('AbortController' in window) ? new AbortController() : null; });
+        var settled = false, failures = 0;
+        fns.forEach(function (fn, i) {
+          Promise.resolve().then(function () { return fn(history, ctrls[i] ? ctrls[i].signal : undefined); }).then(function (txt) {
+            if (settled) return;
+            settled = true;
+            ctrls.forEach(function (c, j) { if (j !== i && c) c.abort(); });
+            resolve(txt);
+          }, function (err) {
+            if (settled) return;
+            failures++;
+            if (failures >= fns.length) { settled = true; reject(err); }
+          });
+        });
+      });
+    }
     function askAI(history, onProgress) {
-      var attempts = [
-        attempt('blockrun-ds', 'https://blockrun.ai/api/v1/chat/completions', 'nvidia/deepseek-v4-flash', null, 20000),
-        attempt('blockrun-gpt', 'https://blockrun.ai/api/v1/chat/completions', 'nvidia/gpt-oss-120b', null, 15000),
+      var keyless = [
+        attempt('blockrun-bolt', 'https://blockrun.ai/api/v1/chat/completions', 'nvidia/nemotron-3.5-bolt', null, 15000),
+        attempt('blockrun-lightning', 'https://blockrun.ai/api/v1/chat/completions', 'nvidia/nemotron-3.5-lightning', null, 20000),
+        attempt('blockrun-super', 'https://blockrun.ai/api/v1/chat/completions', 'nvidia/nemotron-3-super-120b', null, 18000),
         attempt('kilo', 'https://api.kilo.ai/api/gateway/chat/completions', 'openrouter/free', null, 12000),
         attempt('ovh-gpt', 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'gpt-oss-20b', null, 10000),
         attempt('ovh-qwen', 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'Qwen3.8-27B', null, 10000),
@@ -282,13 +316,16 @@
         attempt('pollinations', API, MODEL, null, 12000)
       ];
       var byok = loadBYOK();
+      var first;
       if (byok && byok.key && byok.url && byok.model) {
-        attempts.unshift(attempt('byok', byok.url, byok.model, { Authorization: 'Bearer ' + byok.key }, 30000));
+        // Свой ключ — по-прежнему первым и в одиночку (не тратим квоту впустую),
+        // но ждём его не 30, а 20 секунд, потом в гонку идут бесплатные линии.
+        first = attempt('byok', byok.url, byok.model, { Authorization: 'Bearer ' + byok.key }, 20000)(history);
+      } else {
+        first = Promise.reject(new Error('start'));
       }
-      var chain = Promise.reject(new Error('start'));
-      attempts.forEach(function (fn) { chain = chain.catch(function () { return fn(history); }); });
-      chain = chain.catch(function () { return askLocal(history, onProgress); });
-      return chain;
+      return first.catch(function () { return raceAttempts(keyless, history); })
+        .catch(function () { return askLocal(history, onProgress); });
     }
 
     // ── Локальный мозг: модель в браузере (Transformers.js, Web Worker) ──
@@ -571,8 +608,9 @@
         var cur = loadBYOK();
         if (cur && cur.key) probes.push(['Ваш ключ: ' + cur.model, cur.url, cur.model, { Authorization: 'Bearer ' + cur.key }]);
         probes.push(
-          ['BlockRun DeepSeek', 'https://blockrun.ai/api/v1/chat/completions', 'nvidia/deepseek-v4-flash', null],
-          ['BlockRun GPT-OSS', 'https://blockrun.ai/api/v1/chat/completions', 'nvidia/gpt-oss-120b', null],
+          ['BlockRun Bolt', 'https://blockrun.ai/api/v1/chat/completions', 'nvidia/nemotron-3.5-bolt', null],
+          ['BlockRun Lightning', 'https://blockrun.ai/api/v1/chat/completions', 'nvidia/nemotron-3.5-lightning', null],
+          ['BlockRun Super', 'https://blockrun.ai/api/v1/chat/completions', 'nvidia/nemotron-3-super-120b', null],
           ['Kilo (без ключа)', 'https://api.kilo.ai/api/gateway/chat/completions', 'openrouter/free', null],
           ['OVH gpt-oss-20b', 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'gpt-oss-20b', null],
           ['OVH Qwen3.8-27B', 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'Qwen3.8-27B', null],
@@ -582,17 +620,14 @@
         );
         var testHist = [{ role: 'user', content: 'Ответь одним словом: ок' }];
         var results = [];
-        setStatus.textContent = 'Проверяю провайдеров по очереди…';
-        var seq = Promise.resolve();
-        probes.forEach(function (pr) {
-          seq = seq.then(function () {
-            return postChat(pr[1], pr[2], pr[3], testHist, 15000).then(
-              function () { results.push('✓ ' + pr[0]); },
-              function () { results.push('✗ ' + pr[0]); }
-            );
-          });
+        setStatus.textContent = 'Проверяю провайдеров параллельно…';
+        var jobs = probes.map(function (pr, i) {
+          return postChat(pr[1], pr[2], pr[3], testHist, 15000).then(
+            function () { results[i] = '✓ ' + pr[0]; },
+            function () { results[i] = '✗ ' + pr[0]; }
+          );
         });
-        seq.then(function () { setStatus.textContent = 'Проверка связи:\n' + results.join('\n'); });
+        Promise.all(jobs).then(function () { setStatus.textContent = 'Проверка связи:\n' + results.join('\n'); });
       });
 
       function send(text) {
