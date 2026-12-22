@@ -10,7 +10,7 @@ import {
   computeStreak, ACHIEVEMENTS, ACHIEVEMENT_MAP, listNotifications,
   markNotificationsRead, getSettings, updateSettings, unreadCount,
   store, fileToDataUrl, downloadText, downloadBlob, buildZip,
-  dailyQuests, weeklyMinutes, scheduleReview, applyUiMode
+  dailyQuests, weeklyMinutes, scheduleReview, applyUiMode, getCertificates
 } from './core-academy.js';
 import { COURSES, getCourse } from './content/courses.js';
 import { renderWalletSection } from './wallet.js';
@@ -20,6 +20,7 @@ import {
 } from './content/index.js';
 import { saveAdminLessons } from './content/index.js';
 import { mountDailyChallenge } from './daily-challenge.js';
+import { xpSeries, buildCardData, drawStudentCard, studentCardBlob } from './student-card.js';
 import { cloudConfigured, syncNow } from './supabase-sync.js';
 import { getConfig } from './config.js';
 
@@ -277,6 +278,11 @@ function renderOverview() {
     }
   }
 
+  const xpDays = xpSeries(s.xpDays || {}, 14);
+  const xpMax = Math.max(1, ...xpDays.map(d => d.xp));
+  const xpChart = xpDays.map(d => `<span class="ac-col"><span class="ac-bar" style="height:${Math.max(4, (d.xp / xpMax) * 78)}px" title="${d.key}: ${d.xp} XP"></span><small>${d.label}</small></span>`).join('');
+  const xpTotal14 = xpDays.reduce((a, d) => a + d.xp, 0);
+
   const enrolledCards = Object.keys(s.enrollments || {}).map(slug => {
     const c = getCourse(slug);
     const stats = courseStats(slug);
@@ -309,6 +315,14 @@ function renderOverview() {
     </div>
     ${nextLessonCard()}
     <div id="ovRail" style="margin-top:16px"></div>
+    <div class="glass" style="padding:20px;margin-top:16px">
+      <h3 style="margin:0 0 12px">${icon('sparkles', 17)} Твоя карточка ученика</h3>
+      <canvas id="studentCardCanvas" width="1200" height="675" style="width:100%;max-width:760px;height:auto;display:block;border-radius:14px;border:1px solid var(--line)" aria-label="Карточка ученика"></canvas>
+      <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="btn btn-primary btn-sm" id="studentCardDownload">${icon('download', 15)} Скачать карточку (PNG)</button>
+        <small style="color:var(--muted)">Картинка с уровнем, серией, уроками и сертификатами — покажи друзьям или поставь на аватар.</small>
+      </div>
+    </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:16px">
       <div class="glass" style="padding:20px">
         <h3 style="margin:0 0 10px">${icon('target', 17)} Задания дня</h3>
@@ -334,6 +348,11 @@ function renderOverview() {
         <div class="heatmap">${heat}</div>
         <small style="color:var(--muted)">Каждая клетка — день за последние 12 недель. Ярче = больше учебных действий.</small>
       </div>
+      <div class="glass" style="padding:20px">
+        <h3 style="margin:0 0 6px">XP по дням за 14 дней</h3>
+        <div class="activity-chart">${xpChart}</div>
+        <small style="color:var(--muted)">Заработано опыта: <strong style="color:var(--mint)">${xpTotal14.toLocaleString('ru-RU')} XP</strong> за две недели.</small>
+      </div>
     </div>
     ${enrolledCards ? `<h2 style="margin:26px 0 12px">Твои курсы</h2><div class="saved-list">${enrolledCards}</div>` : `
       <div class="glass" style="padding:24px;margin-top:16px;text-align:center">
@@ -345,6 +364,49 @@ function renderOverview() {
       <div class="chip-row">${recentAch.map(a => `<span class="meta-chip">${icon(a.icon, 14)} ${esc(a.name)}</span>`).join('')}</div>` : ''}`;
   mountOverviewWidgets();
   mountRailOverview();
+  mountStudentCard();
+}
+
+function studentCardData() {
+  const u = currentUser();
+  const s = loadState();
+  const info = levelInfo(s.xp);
+  const lessonsDone = Object.values(s.completed || {}).filter(c => c.done).length;
+  let coursesDone = 0;
+  for (const c of COURSES) {
+    const list = lessonsOfCourse(c.slug);
+    if (list.length && list.every(l => isLessonDone(s, l.id))) coursesDone++;
+  }
+  let certs = 0;
+  try { certs = getCertificates().length; } catch { certs = 0; }
+  return buildCardData({
+    name: u?.name || 'Ученик',
+    level: info.level, levelName: info.name, xp: s.xp,
+    pct: info.pct, toNext: info.toNext,
+    streak: computeStreak(s),
+    lessonsDone, coursesDone, certificates: certs,
+    dateLabel: new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+  });
+}
+
+function mountStudentCard() {
+  const cv = $('#studentCardCanvas');
+  if (!cv) return;
+  const data = studentCardData();
+  try {
+    const ctx = cv.getContext('2d');
+    if (ctx) drawStudentCard(ctx, data);
+  } catch { /* превью не критично */ }
+  $('#studentCardDownload')?.addEventListener('click', async () => {
+    try {
+      const blob = await studentCardBlob(data);
+      if (!blob) throw new Error('no blob');
+      downloadBlob('nexora-student-card.png', blob);
+      toast('Карточка ученика скачана.', 'ok');
+    } catch {
+      toast('Не удалось создать картинку в этом браузере.', 'error');
+    }
+  });
 }
 
 function renderContinue() {

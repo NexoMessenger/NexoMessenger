@@ -73,6 +73,7 @@ function defaultState() {
     videoProgress: {}, // lessonId -> секунд
     settings: { guide: true, voice: false, voiceRate: 0.98, fontSize: 14, weeklyGoal: 100, uiMode: 'auto' },
     activityMinutes: {}, // 'YYYY-MM-DD' -> минут учебных действий (для цели недели)
+    xpDays: {},          // 'YYYY-MM-DD' -> XP, заработанный за день (график в кабинете)
     hours: [],           // часы суток, в которые ученик занимался
     daily: null,         // задания дня: {date, items:[{id,label,kind,target,reward,progress,done}]}
     reviews: {},         // повторение: 'lessonId:idx' -> {level, due, last}
@@ -383,6 +384,15 @@ export function addXP(amount, flag, label = '') {
   const doubled = !!flag && isDoubleXpActive();
   const gained = Math.max(0, Math.round(amount || 0)) * (doubled ? 2 : 1);
   s.xp += gained;
+  if (gained > 0) {
+    if (!s.xpDays || typeof s.xpDays !== 'object' || Array.isArray(s.xpDays)) s.xpDays = {};
+    const day = todayKey();
+    s.xpDays[day] = (s.xpDays[day] || 0) + gained;
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - 120);
+    const cutoff = todayKey(cutoffDate);
+    for (const k of Object.keys(s.xpDays)) if (k < cutoff) delete s.xpDays[k];
+  }
   if (gained > 0 && label) pushNotification(s, `+${gained} XP — ${label}${doubled ? ' (×2 выходные)' : ''}`, 'xp');
   if (flag && (String(flag).startsWith('rail-mission-') || String(flag).startsWith('rail-quiz-'))) {
     creditNex(s, NEX_REWARDS.railMission, 'Миссия NEXORA RAIL пройдена', 'rail');

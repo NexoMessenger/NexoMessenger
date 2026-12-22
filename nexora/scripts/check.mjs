@@ -417,5 +417,15 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('sandbox: сниппеты вставляются в редактор', pgSrc.includes('insertAtCursor(sn.code)'));
 }
 
+// ─── 21. Карточка ученика и график XP по дням ───────────────────────────────
+{
+  const scSrc = readFileSync(new URL('../public/js/student-card.js', import.meta.url), 'utf8');
+  const storeSrc = readFileSync(new URL('../public/js/academy-store.js', import.meta.url), 'utf8');
+  const dashSrc2 = readFileSync(new URL('../public/js/dashboard.js', import.meta.url), 'utf8');
+  check('student-card: модуль карточки и серии XP', scSrc.includes('export function drawStudentCard') && scSrc.includes('export function xpSeries') && scSrc.includes('export function buildCardData'));
+  check('xp-days: addXP записывает дневной XP (график кабинета)', storeSrc.includes('xpDays: {}') && storeSrc.includes('s.xpDays[day]'));
+  check('dashboard: карточка ученика и график XP смонтированы', dashSrc2.includes('mountStudentCard') && dashSrc2.includes('studentCardCanvas') && dashSrc2.includes('XP по дням за 14 дней'));
+}
+
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);
