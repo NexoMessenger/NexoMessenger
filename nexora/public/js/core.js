@@ -823,9 +823,9 @@ export function ensureAuthModal() {
     });
   });
 
-  $('#auth-form').addEventListener('submit', async e => {
-    e.preventDefault();
-    if (!codeView.hidden) return;
+  async function handleAuthSubmit(e) {
+    if (e) e.preventDefault();
+    if (!codeView.hidden) return; // уже на экране кода — повторные вызовы (клик+сабмит) отсекаются здесь
     err.hidden = true;
     const payload = {
       name: $('#auth-name').value,
@@ -836,12 +836,15 @@ export function ensureAuthModal() {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) throw new Error('Введи корректный email — на него придёт код.');
       if (!AUTH_API_URL && mode === 'register' && payload.password.length < 6) throw new Error('Пароль должен быть не короче 6 символов.');
       startCodeFlow(payload);
-      return;
     } catch (ex) {
       err.textContent = ex.message;
       err.hidden = false;
     }
-  });
+  }
+  $('#auth-form').addEventListener('submit', handleAuthSubmit);
+  // Клик по кнопке ведём напрямую, минуя нативную отправку формы: так не мешают
+  // ни валидация браузера, ни особенности method="dialog" в разных браузерах.
+  $('#auth-submit').addEventListener('click', handleAuthSubmit);
 
   dlg.addEventListener('click', e => {
     const sw = e.target.closest('[data-switch]');
