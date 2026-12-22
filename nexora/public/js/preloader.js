@@ -117,9 +117,11 @@
       if (glyphTimer) { clearInterval(glyphTimer); glyphTimer = null; }
       paint(100);
       if (statusEl) statusEl.textContent = 'Готово!';
-      document.documentElement.classList.add('hero-go');
       el.classList.add('done');
-      setTimeout(function () { el.remove(); }, 550);
+      setTimeout(function () {
+        el.remove();
+        document.documentElement.classList.add('hero-go');
+      }, 550);
     }
     render();
     pollTimer = setInterval(function () {
