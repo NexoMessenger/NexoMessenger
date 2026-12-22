@@ -131,10 +131,13 @@
     }
 
     // ── Живые ответы: цепочка бесплатных провайдеров без ключа ──
-    // 1) LLM7 (api.llm7.io, токен «unused» — документированный анонимный
-    //    доступ): модели gpt-oss:20b и codestral-latest из turbo-тарифа.
-    // 2) Pollinations Classic — с ~15.12.2026 сломан на сервере (400 на
-    //    каждый запрос), но если починят, подхватится автоматически.
+    // Порядок — от надёжных к капризным (все запросы идут из браузера):
+    // 1) Kilo Code gateway: авто-роутер free-моделей openrouter/free без ключа.
+    // 2) OVHcloud AI Endpoints: постоянный бесплатный анонимный доступ
+    //    (2 запроса/мин на IP и модель) — gpt-oss-20b и Qwen3.8-27B.
+    // 3) LLM7: токен «unused»; общая анонимная IP-квота часто забита (429).
+    // 4) Pollinations Classic: с ~15.12.2026 сломан на сервере (400);
+    //    если починят — подхватится автоматически.
     // Не ответил ни один — локальная база знаний (localAnswer в send()).
     function postChat(url, model, headers, history, timeoutMs) {
       var msgs = [{ role: 'system', content: SYSTEM }];
@@ -164,6 +167,9 @@
     }
     function askAI(history) {
       var attempts = [
+        function () { return postChat('https://api.kilo.ai/api/gateway/chat/completions', 'openrouter/free', null, history, 30000); },
+        function () { return postChat('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'gpt-oss-20b', null, history); },
+        function () { return postChat('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'Qwen3.8-27B', null, history); },
         function () { return postChat('https://api.llm7.io/v1/chat/completions', 'gpt-oss:20b', { Authorization: 'Bearer unused' }, history); },
         function () { return postChat('https://api.llm7.io/v1/chat/completions', 'codestral-latest', { Authorization: 'Bearer unused' }, history); },
         function () { return postChat(API, MODEL, null, history); }
