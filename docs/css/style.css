@@ -121,11 +121,14 @@ p { margin: 0 0 1em; }
   display: flex;
   align-items: center;
   gap: 18px;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .logo {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: 10px;
   color: var(--text);
   font-weight: 800;
@@ -155,6 +158,8 @@ p { margin: 0 0 1em; }
   display: flex;
   gap: 4px;
   margin-left: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 .main-nav a {
   color: var(--muted);
@@ -162,6 +167,7 @@ p { margin: 0 0 1em; }
   font-weight: 600;
   padding: 8px 12px;
   border-radius: 10px;
+  white-space: nowrap;
 }
 .main-nav a:hover, .main-nav a.active {
   color: var(--text);
@@ -174,6 +180,7 @@ p { margin: 0 0 1em; }
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 0 0 auto;
 }
 
 .burger {

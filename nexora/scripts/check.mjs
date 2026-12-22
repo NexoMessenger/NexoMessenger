@@ -282,6 +282,8 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   const homeJs = readFileSync(new URL('../public/js/home.js', import.meta.url), 'utf8');
   check('home: карточка «Продолжим?» и пример урока на главной', homeIndex.includes('id="continueCard"') && homeIndex.includes('id="tryLesson"') && homeIndex.includes('data-try') && homeJs.includes('renderContinue()') && homeJs.includes('randomLessonUrl') && homeJs.includes('dataset.try'));
   check('home: конструктор маршрута курсов', homeIndex.includes('id="routeBuilder"') && homeJs.includes('nexora_my_route_v1') && homeJs.includes('const ROUTES') && homeJs.includes('renderRoute()'));
+  const respCss = readFileSync(new URL('../public/css/responsive.css', import.meta.url), 'utf8');
+  check('адаптив: шапка ноутбука — ступени 1500/1320, бургер ≤1080, без переполнения', respCss.includes('max-width: 1500px') && respCss.includes('overflow-x: clip') && respCss.includes('.demo-badge') && respCss.includes('@media (max-width: 1080px)'));
 }
 
 // ─── 12. Видеоуроки: демо у каждого урока, экран с курсором и субтитрами ───

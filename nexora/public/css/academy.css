@@ -1695,3 +1695,7 @@ body::before{animation:auroraBreath 14s ease-in-out infinite alternate}
   .auth-slogan { font-size:19px; min-height:0; margin-bottom:10px; }
 }
 @media (prefers-reduced-motion: reduce) { .auth-tab, .auth-soc, .auth-back, .auth-dots button { transition:none; } .auth-soc:hover { transform:none; } }
+@media (max-height: 860px) {
+  .nex-agent-fab { width:46px; height:46px; left:12px; bottom:12px; }
+  .nex-agent-fab svg { width:20px; height:20px; }
+}

@@ -1,6 +1,41 @@
 /* ─── NEXORA CLOUD · Адаптив ─── */
+body { overflow-x: clip; }
+
+@media (max-width: 1500px) {
+  .header-inner { gap: 10px; }
+  .main-nav a { padding: 8px 10px; font-size: 13.5px; }
+  .demo-badge { font-size: 11px; padding: 5px 9px; white-space: nowrap; }
+  .header-actions .btn { padding: 8px 13px; font-size: 13.5px; }
+}
+
+@media (max-width: 1320px) {
+  .demo-badge { display: none; }
+  .logo-text small { display: none !important; }
+  .main-nav a { padding: 7px 8px; font-size: 13px; }
+  .main-nav { margin-left: 0; }
+}
 
 @media (max-width: 1080px) {
+  .header-inner { flex-wrap: nowrap; }
+  .main-nav {
+    position: absolute;
+    top: var(--header-h);
+    left: 12px;
+    right: 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 12px;
+    border-radius: 16px;
+    background: rgba(13, 20, 16, 0.97);
+    border: 1px solid var(--line-strong);
+    box-shadow: var(--shadow);
+    display: none;
+  }
+  .main-nav.open { display: flex; }
+  .main-nav a { padding: 11px 14px; font-size: 15px; white-space: normal; }
+  .burger { display: grid; }
+  .header-actions { margin-left: 0; }
   .hero { grid-template-columns: 1fr; gap: 26px; }
   .hero-art { max-width: 560px; }
   .steps-grid { grid-template-columns: 1fr 1fr; }
