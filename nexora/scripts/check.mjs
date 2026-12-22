@@ -277,6 +277,7 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('auth: форма блочная без растяжения кнопок, преимущества под формой', coreSrc.includes('auth-perks') && acadCss.includes('#auth-dialog .auth-card { display:block'));
   check('auth: витрина с кодом в левой панели', coreSrc.includes('auth-showcase') && acadCss.includes('.auth-code-card'));
   check('auth: проверка на робота и анимированные плитки', coreSrc.includes('authRobot') && coreSrc.includes('auth-visual') && acadCss.includes('.auth-robot-check'));
+  check('auth: модалка влезает без прокрутки (dvh + ступени высоты)', acadCss.includes('100dvh') && acadCss.includes('max-height:720px') && acadCss.includes('.auth-split { overflow:hidden;'));
   check('auth: шкала силы пароля (scorePassword)', coreSrc.includes('scorePassword') && coreSrc.includes('auth-pw-fill'));
   const cssSrc = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
   check('auth: стили шкалы (weak/medium/strong) и OTP-ячеек', cssSrc.includes('.pw-bar i.strong') && cssSrc.includes('.pw-bar i.weak') && cssSrc.includes('.otp-box.ok'));
