@@ -489,5 +489,12 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('donate: пункт «Донат» в шапках страниц и меню Академии', ['index.html', 'courses.html', 'donate.html'].every(f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8').includes('/donate.html')) && storeSrc2.includes('Донат и PRO-пакеты'));
   check('donate: покупка пакета в сторе одним платежом (buyBundle)', storeSrc2.includes('export function buyBundle'));
 }
+// ─── 26. Агент NEX: виджет чата, бесплатный API и локальная база знаний ────
+{
+  const agentSrc = readFileSync(new URL('../public/js/nex-agent.js', import.meta.url), 'utf8');
+  const agentPages = ['index.html', 'courses.html', 'dashboard.html', 'donate.html', 'events.html', 'legal.html', 'lesson.html', 'playground.html', 'project.html', 'rail.html', 'verify.html', 'videos.html', 'course.html', 'cert.html'];
+  check('nex-agent: бесплатный Pollinations (gpt-oss-20b) без ключа + локальный запас', agentSrc.includes('text.pollinations.ai') && agentSrc.includes('gpt-oss-20b') && agentSrc.includes('localAnswer'));
+  check('nex-agent: виджет подключён на всех страницах', agentPages.every(f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8').includes('nex-agent.js')));
+}
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);

@@ -1,0 +1,252 @@
+// ─── NEX-агент: чат-виджет «Спросить NEX» ──────────────────────────────────
+// Живые ответы даёт бесплатная анонимная линия Pollinations (модель
+// gpt-oss-20b, без ключа и регистрации — запрос идёт прямо из браузера).
+// Если API недоступен, упёрся в лимит или ответил пусто, отвечает
+// встроенная база знаний Академии (localAnswer) — NEX не молчит никогда.
+(function () {
+  try {
+    var API = 'https://text.pollinations.ai/openai/chat/completions';
+    var MODEL = 'gpt-oss-20b';
+
+    var COURSES = [
+      ['python', 'Python', 'бесплатный'], ['html', 'HTML', 'бесплатный'],
+      ['css', 'CSS', 'бесплатный'], ['javascript', 'JavaScript', 'бесплатный'],
+      ['github', 'Git и GitHub', 'бесплатный'], ['react', 'React с нуля', 'бесплатный'],
+      ['backend', 'Бэкенд и API на JS', 'бесплатный'], ['algorithms', 'Алгоритмы и структуры данных', 'бесплатный'],
+      ['python-data', 'Python для данных', 'бесплатный'], ['threejs', 'Three.js', 'бесплатный'],
+      ['blender', 'Blender с нуля', 'бесплатный'], ['unity', 'Unity с нуля на C#', 'бесплатный'],
+      ['java', 'Java', 'бесплатный'], ['typescript', 'TypeScript', 'бесплатный'],
+      ['cpp', 'C++', 'бесплатный'], ['csharp', 'C#', 'бесплатный'],
+      ['sql', 'SQL', 'бесплатный'], ['php', 'PHP', 'бесплатный'],
+      ['go', 'Go', 'бесплатный'], ['rust', 'Rust', 'бесплатный'],
+      ['python-pro', 'Python PRO: свои проекты', 'PRO за 400 NEX'],
+      ['js-games', 'Игры на JavaScript', 'PRO за 300 NEX'],
+      ['threejs-racing', '3D Гонки на Three.js', 'PRO за 20 NEX'],
+      ['telegram-bot', 'Telegram-боты на Python', 'PRO за 350 NEX'],
+      ['ai-python', 'ИИ и нейросети на Python', 'PRO за 600 NEX'],
+      ['web-store', 'Сайт-магазин с нуля', 'PRO за 500 NEX'],
+      ['threejs-models', '3D-модели на Three.js', 'PRO за 150 NEX']
+    ];
+    var ALIASES = [
+      ['питон', 'python'], ['джаваскрипт', 'javascript'], ['реакт', 'react'],
+      ['юнити', 'unity'], ['блендер', 'blender'], ['три джейс', 'threejs'],
+      ['three.js', 'threejs'], ['плюсы', 'cpp'], ['шарп', 'csharp'],
+      ['телеграм', 'telegram-bot'], ['гитхаб', 'github'], ['гит', 'github'],
+      ['нейросет', 'ai-python'], ['машин', 'threejs-models']
+    ];
+
+    var SYSTEM = [
+      'Ты — NEX, дружелюбный наставник онлайн-школы программирования NEXORA Academy.',
+      'Отвечай по-русски, просто, тепло и коротко (несколько абзацев максимум), без занудства.',
+      'Помогай ученикам: объясняй программирование простыми словами, советуй курсы Академии, подбадривай.',
+      'Факты об Академии: 27 курсов и 271 урок. Бесплатные: Python, HTML, CSS, JavaScript, Git и GitHub, React, Бэкенд и API, Алгоритмы, Python для данных, Three.js, Blender, Unity, Java, TypeScript, C++, C#, SQL, PHP, Go, Rust.',
+      'PRO-курсы за монеты NEX: Python PRO (400), Игры на JavaScript (300), 3D Гонки (20), Telegram-боты (350), ИИ и нейросети (600), Сайт-магазин (500), 3D-модели (150). Пакеты выгоднее суммы по отдельности.',
+      'Ученики получают XP за уроки и монеты NEX; новичку дают 100 NEX, каждый день можно забрать ещё 50 NEX. Прогресс хранится в браузере ученика.',
+      'Полезные страницы: /courses — каталог курсов, /dashboard.html — кабинет, /videos.html — видеоуроки, /playground — песочница (код прямо в браузере), /donate.html — PRO-пакеты, /legal.html#support — поддержка.',
+      'Если спрашивают про код — веди подсказками по шагам, а не выдавай готовое решение целиком; приглашай попробовать в песочнице или уроке.',
+      'Не выдумывай функции и цены, которых не существует. Если не знаешь — честно скажи и направь в раздел поддержки.'
+    ].join(' ');
+
+    var LOGO = '<svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="19" fill="#00C978"/><ellipse cx="21" cy="13" rx="11" ry="5.5" fill="#FFFFFF" opacity="0.22" transform="rotate(-16 21 13)"/><path d="M21 46V20L43 46V20" stroke="#F5FFF9" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49" cy="14" r="4" fill="#F5FFF9"/></svg>';
+    var SPARK = '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3z"/></svg>';
+    var SEND = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 20v-6l8-2-8-2V4l19 8z"/></svg>';
+    var CLOSE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>';
+
+    // ── Локальная база знаний Академии (запасной мозг) ──
+    function findCourse(t) {
+      var i, c;
+      for (i = 0; i < COURSES.length; i++) {
+        c = COURSES[i];
+        if (t.indexOf(c[1].toLowerCase()) !== -1) return c;
+      }
+      for (i = 0; i < ALIASES.length; i++) {
+        if (t.indexOf(ALIASES[i][0]) !== -1) {
+          for (var j = 0; j < COURSES.length; j++) if (COURSES[j][0] === ALIASES[i][1]) return COURSES[j];
+        }
+      }
+      var toks = t.split(/[^a-z0-9+#]+/);
+      for (i = 0; i < COURSES.length; i++) {
+        if (toks.indexOf(COURSES[i][0]) !== -1) return COURSES[i];
+      }
+      return null;
+    }
+
+    function localAnswer(raw) {
+      var t = String(raw || '').toLowerCase();
+      var c = findCourse(t);
+      if (c) {
+        return '«' + c[1] + '» — ' + (c[2] === 'бесплатный' ? 'бесплатный курс' : 'курс ' + c[2]) +
+          ' в Академии. Открыть его можно на странице курса: /course/' + c[0] +
+          ' — а в каталоге /courses видно все 27 курсов сразу.';
+      }
+      if (/монет|\bnex\b.*(валют|цена|стоим|сколько)|купить|pro-|про-курс|пакет/.test(t)) {
+        return 'NEX — монеты Академии. Новичкам дают 100 NEX, каждый день в кабинете можно забрать бонус +50 NEX. Монетами открывают PRO-курсы (от 20 NEX за «3D Гонки» до 600 NEX за «ИИ и нейросети»), а пакеты на странице /donate.html выгоднее, чем по отдельности.';
+      }
+      if (/видео|ролик|посмотреть урок/.test(t)) {
+        return 'Видеоуроки лежат на странице /videos.html — Python, HTML, CSS и JavaScript примерно по 6–10 минут каждый. А ещё код из видео можно сразу повторить в песочнице: /playground';
+      }
+      if (/песочниц|попробовать|поиграть с кодом|сво(й|ю) код|запустить код/.test(t)) {
+        return 'Песочница — /playground: пиши код прямо в браузере и запускай, ничего устанавливать не нужно. Там же есть сниппеты-подсказки для Python, HTML, CSS и JavaScript.';
+      }
+      if (/кабинет|прогресс|сери(я|ю) дн|статистик/.test(t)) {
+        return 'Твой кабинет — /dashboard.html: там прогресс по курсам, серия дней подряд, XP, монеты NEX и карточка ученика. Всё хранится в твоём браузере.';
+      }
+      if (/сертификат/.test(t)) {
+        return 'Сертификат выдаётся после полного прохождения курса. Проверить любой сертификат можно на странице /verify.html — она работает без сети.';
+      }
+      if (/поддержк|ошибк.*(сайт|академи)|сломал|не работает|баг|жалоб/.test(t)) {
+        return 'Напиши нам на странице поддержки: /legal.html#support — там описан порядок обращений и как удалить свои данные из браузера.';
+      }
+      if (/сколько.*(курс|урок)|какие.*курс|каталог|что.*изуч/.test(t)) {
+        return 'В Академии 27 курсов и 271 интерактивный урок: от Python и веб-разработки до 3D-моделей, Blender и Unity. Каталог — /courses. Скажи, что тебе интересно (сайты, игры, боты, нейросети), и я подскажу конкретный курс.';
+      }
+      if (/начать|с нуля|новичок|первый урок|никогда не код/.test(t)) {
+        return 'Отличный старт: начни с Python (/NexoMessenger/course/python) — он прощает ошибки новичкам и сразу показывает результат, — или с HTML (/NexoMessenger/course/html), если нравятся сайты. Первый урок: /learn/python/python-001 — обещаю, скучно не будет.';
+      }
+      if (/кто ты|что умеешь|твои возможности|как зовут/.test(t)) {
+        return 'Я NEX — помощник Академии. Подсказываю, какой курс выбрать, объясняю сложное простыми словами, помогаю не застрять в задании и отвечаю про монеты, прогресс и сертификаты. Спрашивай что угодно!';
+      }
+      if (/код|программ|задани|урок|не понимаю|помоги|объясни/.test(t)) {
+        return 'Давай разберёмся по шагам: открой урок /courses и двигайся по подсказкам — гид NEX в уроке ведёт за руку. А свой код можно прогнать в песочнице /playground и посмотреть, где именно что-то пошло не так.';
+      }
+      if (/спасибо|благодар/.test(t)) return 'Всегда пожалуйста! Учись в своём темпе — я рядом.';
+      if (/привет|здравствуй|добрый|приветствую/.test(t)) {
+        return 'Привет! Я NEX, помощник Академии. Могу подобрать курс, объяснить тему или подсказать, с чего начать. Что тебя интересует?';
+      }
+      return 'Хороший вопрос! Сейчас я не смог выйти в живую сеть за подсказкой, но знаю Академию отлично: 27 курсов на /courses, обучение с нуля — с Python (/NexoMessenger/course/python), свой код — в песочнице /playground, а если что-то сломалось — поддержка на /legal.html#support. Сформулируй чуть иначе — или спроси про конкретный курс, монеты NEX или старт обучения.';
+    }
+
+    // ── Живой ответ из бесплатного API ──
+    function askAI(history) {
+      var msgs = [{ role: 'system', content: SYSTEM }];
+      history.slice(-10).forEach(function (m) { msgs.push({ role: m.role, content: m.content }); });
+      var ctrl = ('AbortController' in window) ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 25000) : null;
+      return fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: MODEL, messages: msgs }),
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (r) {
+        if (timer) clearTimeout(timer);
+        if (!r.ok) throw new Error('http ' + r.status);
+        return r.json();
+      }).then(function (j) {
+        var txt = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+        if (!txt) throw new Error('empty');
+        return String(txt).trim();
+      });
+    }
+
+    function ready(fn) {
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
+      else fn();
+    }
+
+    ready(function () {
+      var fab = document.createElement('button');
+      fab.type = 'button';
+      fab.className = 'nex-agent-fab';
+      fab.setAttribute('aria-label', 'Спросить NEX — чат помощника Академии');
+      fab.innerHTML = SPARK + '<span class="nex-agent-badge" aria-hidden="true"></span>';
+
+      var panel = document.createElement('section');
+      panel.className = 'nex-agent-panel';
+      panel.setAttribute('aria-label', 'Чат с помощником NEX');
+      panel.innerHTML =
+        '<div class="nex-agent-head">' +
+          '<span class="nex-agent-ava" aria-hidden="true">' + LOGO + '</span>' +
+          '<span class="nex-agent-headtext"><span class="nex-agent-name">NEX · помощник Академии</span>' +
+          '<span class="nex-agent-status"><span class="nex-agent-dot"></span>на связи</span></span>' +
+          '<button type="button" class="nex-agent-close" aria-label="Закрыть чат">' + CLOSE + '</button>' +
+        '</div>' +
+        '<div class="nex-agent-msgs" role="log" aria-live="polite"></div>' +
+        '<div class="nex-agent-chips">' +
+          '<button type="button" class="nex-agent-chip" data-q="Подбери курс для новичка">Подбери курс</button>' +
+          '<button type="button" class="nex-agent-chip" data-q="Что такое монеты NEX и PRO-курсы?">Что такое NEX-монеты?</button>' +
+          '<button type="button" class="nex-agent-chip" data-q="С чего начать учиться программировать?">С чего начать?</button>' +
+          '<button type="button" class="nex-agent-chip" data-q="Где посмотреть видеоуроки?">Видеоуроки</button>' +
+        '</div>' +
+        '<form class="nex-agent-form">' +
+          '<input class="nex-agent-input" type="text" autocomplete="off" maxlength="600" placeholder="Спроси NEX о чём угодно…" aria-label="Сообщение для NEX">' +
+          '<button type="submit" class="nex-agent-send" aria-label="Отправить">' + SEND + '</button>' +
+        '</form>' +
+        '<div class="nex-agent-note">NEX может ошибаться — проверяй код запуском в уроке или песочнице.</div>';
+
+      document.body.appendChild(fab);
+      document.body.appendChild(panel);
+
+      var msgsEl = panel.querySelector('.nex-agent-msgs');
+      var form = panel.querySelector('.nex-agent-form');
+      var input = panel.querySelector('.nex-agent-input');
+      var sendBtn = panel.querySelector('.nex-agent-send');
+      var greeted = false, busy = false, opened = false;
+      var history = [];
+
+      function scrollDown() { msgsEl.scrollTop = msgsEl.scrollHeight; }
+      function addMsg(role, text) {
+        var row = document.createElement('div');
+        row.className = 'nex-agent-row ' + role;
+        var b = document.createElement('div');
+        b.className = 'nex-agent-bubble';
+        b.textContent = text;
+        row.appendChild(b);
+        msgsEl.appendChild(row);
+        scrollDown();
+        return row;
+      }
+      function setOpen(open) {
+        panel.classList.toggle('open', open);
+        panel.setAttribute('aria-hidden', open ? 'false' : 'true');
+        if (open) {
+          opened = true;
+          fab.classList.add('seen');
+          if (!greeted) {
+            greeted = true;
+            addMsg('bot', 'Привет! Я NEX — помощник Академии. Подскажу, какой курс выбрать, объясню сложное простыми словами и помогу, если застрянешь. Что тебя интересует?');
+          }
+          setTimeout(function () { input.focus(); }, 60);
+        }
+      }
+      fab.addEventListener('click', function () { setOpen(!panel.classList.contains('open')); });
+      panel.querySelector('.nex-agent-close').addEventListener('click', function () { setOpen(false); });
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && panel.classList.contains('open')) setOpen(false);
+      });
+      Array.prototype.forEach.call(panel.querySelectorAll('.nex-agent-chip'), function (chip) {
+        chip.addEventListener('click', function () { send(chip.getAttribute('data-q')); });
+      });
+
+      function send(text) {
+        text = String(text == null ? input.value : text).trim();
+        if (!text || busy) return;
+        input.value = '';
+        addMsg('user', text);
+        history.push({ role: 'user', content: text });
+        busy = true;
+        sendBtn.disabled = true;
+        var typing = addMsg('bot', '');
+        typing.querySelector('.nex-agent-bubble').innerHTML =
+          '<span class="nex-agent-typing"><i></i><i></i><i></i></span>';
+        function finish(reply, fromAI) {
+          typing.querySelector('.nex-agent-bubble').textContent = reply;
+          history.push({ role: 'assistant', content: reply });
+          if (history.length > 24) history = history.slice(-24);
+          busy = false;
+          sendBtn.disabled = false;
+          scrollDown();
+          input.focus();
+        }
+        var p;
+        try { p = askAI(history); } catch (e) { p = Promise.reject(e); }
+        p.then(function (reply) { finish(reply, true); })
+         .catch(function () { finish(localAnswer(text), false); });
+      }
+
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        send(null);
+      });
+    });
+  } catch (e) { /* агент необязателен */ }
+})();

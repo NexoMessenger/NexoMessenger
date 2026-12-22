@@ -1416,3 +1416,45 @@ html{scroll-behavior:smooth}
   .courses-grid .course-card,.bundle-card{animation:none}
   .marquee-track,.bubble{animation:none!important}
 }
+
+/* ═══ NEX-АГЕНТ: плавающий чат-виджет «Спросить NEX» ═══ */
+.nex-agent-fab{position:fixed;left:18px;bottom:18px;z-index:950;width:58px;height:58px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:linear-gradient(150deg,var(--green),var(--emerald));color:#052e1b;display:grid;place-items:center;cursor:pointer;box-shadow:0 14px 30px rgba(0,201,120,.4);transition:transform .15s ease,box-shadow .15s ease;font:inherit}
+.nex-agent-fab:hover{transform:translateY(-3px) scale(1.04);box-shadow:0 20px 38px rgba(0,201,120,.5)}
+.nex-agent-fab:active{transform:translateY(1px) scale(.97)}
+.nex-agent-badge{position:absolute;top:2px;right:2px;width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--emerald);animation:nexAgentPulse 1.8s ease-in-out infinite}
+.nex-agent-fab.seen .nex-agent-badge{display:none}
+@keyframes nexAgentPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.35)}}
+.nex-agent-panel{position:fixed;left:18px;bottom:88px;z-index:950;width:min(384px,calc(100vw - 24px));max-height:min(640px,calc(100vh - 120px));display:flex;flex-direction:column;border-radius:26px;border:1px solid var(--line-strong);background:rgba(9,15,11,.97);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 30px 70px rgba(0,0,0,.6);opacity:0;pointer-events:none;transform:translateY(18px) scale(.97);transform-origin:bottom left;transition:opacity .25s ease,transform .25s cubic-bezier(.22,1,.36,1)}
+.nex-agent-panel.open{opacity:1;pointer-events:auto;transform:none}
+.nex-agent-head{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line)}
+.nex-agent-ava{display:grid;place-items:center}
+.nex-agent-headtext{display:flex;flex-direction:column;line-height:1.3;flex:1}
+.nex-agent-name{font-weight:800;font-size:15px}
+.nex-agent-status{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;font-weight:600}
+.nex-agent-dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px rgba(0,255,136,.8)}
+.nex-agent-close{background:none;border:1px solid var(--line-strong);color:var(--text);width:34px;height:34px;border-radius:50%;display:grid;place-items:center;cursor:pointer;transition:background .15s ease}
+.nex-agent-close:hover{background:rgba(0,255,136,.12)}
+.nex-agent-msgs{padding:16px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;min-height:180px}
+.nex-agent-row{display:flex}
+.nex-agent-row.user{justify-content:flex-end}
+.nex-agent-bubble{max-width:85%;padding:10px 15px;border-radius:19px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.nex-agent-row.bot .nex-agent-bubble{background:rgba(255,255,255,.06);border:1px solid var(--line);border-bottom-left-radius:6px}
+.nex-agent-row.user .nex-agent-bubble{background:linear-gradient(150deg,var(--green),var(--emerald));color:#04150b;font-weight:600;border-bottom-right-radius:6px}
+.nex-agent-typing{display:inline-flex;gap:5px;align-items:center;padding:2px 0}
+.nex-agent-typing i{width:8px;height:8px;border-radius:50%;background:var(--mint);animation:nexTypeDot 1s ease-in-out infinite}
+.nex-agent-typing i:nth-child(2){animation-delay:.15s}
+.nex-agent-typing i:nth-child(3){animation-delay:.3s}
+@keyframes nexTypeDot{0%,100%{transform:translateY(0);opacity:.5}40%{transform:translateY(-5px);opacity:1}}
+.nex-agent-chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 12px}
+.nex-agent-chip{padding:8px 14px;border-radius:999px;border:1px solid var(--line-strong);background:rgba(0,255,136,.06);color:var(--mint);font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;transition:background .15s ease,transform .12s ease}
+.nex-agent-chip:hover{background:rgba(0,255,136,.14);transform:translateY(-1px)}
+.nex-agent-chip:active{transform:translateY(1px)}
+.nex-agent-form{display:flex;gap:10px;padding:0 16px 12px}
+.nex-agent-input{flex:1;min-width:0;padding:12px 16px;border-radius:999px;border:1.5px solid var(--line-strong);background:rgba(255,255,255,.04);color:var(--text);font-size:14px;font-family:inherit;outline:none;transition:border-color .15s ease}
+.nex-agent-input:focus{border-color:rgba(0,255,136,.55)}
+.nex-agent-send{width:46px;height:46px;flex:0 0 auto;border-radius:50%;border:none;background:linear-gradient(150deg,var(--green),var(--emerald));color:#052e1b;display:grid;place-items:center;cursor:pointer;transition:transform .12s ease,opacity .15s ease}
+.nex-agent-send:hover{transform:scale(1.07)}
+.nex-agent-send:disabled{opacity:.45;cursor:wait;transform:none}
+.nex-agent-note{padding:0 18px 14px;color:var(--muted);font-size:11px;line-height:1.45}
+@media (max-width:560px){.nex-agent-panel{left:12px;right:12px;width:auto;bottom:84px}.nex-agent-fab{left:12px;bottom:12px}}
+@media (prefers-reduced-motion:reduce){.nex-agent-badge,.nex-agent-typing i{animation:none}.nex-agent-panel{transition:opacity .2s ease}}
