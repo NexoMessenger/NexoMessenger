@@ -1695,6 +1695,19 @@ body::before{animation:auroraBreath 14s ease-in-out infinite alternate}
   .auth-slogan { font-size:19px; min-height:0; margin-bottom:10px; }
 }
 @media (prefers-reduced-motion: reduce) { .auth-tab, .auth-soc, .auth-back, .auth-dots button { transition:none; } .auth-soc:hover { transform:none; } }
+
+/* ─── Модалка входа: форма обычным блоком (без растяжения grid-строк) ───── */
+#auth-dialog .auth-card { display:block; padding-top:54px; }
+.auth-tab { display:flex; align-items:center; justify-content:center; min-height:42px; font-weight:800; }
+#auth-dialog #auth-note { margin-bottom:14px; }
+#auth-dialog .field { margin-bottom:14px; }
+.auth-agree { margin:4px 0 14px; }
+#auth-error { margin:0 0 12px; }
+#auth-view-code > * { margin-bottom:12px; }
+.auth-perks { margin-top:20px; padding-top:18px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:8px; }
+.auth-perks span { display:flex; align-items:center; gap:9px; color:var(--muted); font-size:13.5px; line-height:1.4; }
+.auth-perks svg { color:var(--emerald); flex:0 0 auto; }
+#auth-dialog input:-webkit-autofill, #auth-dialog input:-webkit-autofill:hover, #auth-dialog input:-webkit-autofill:focus { -webkit-text-fill-color:var(--text); caret-color:var(--text); -webkit-box-shadow:0 0 0 1000px var(--card-2) inset; transition:background-color 999999s ease-in-out 0s; }
 @media (max-height: 860px) {
   .nex-agent-fab { width:46px; height:46px; left:12px; bottom:12px; }
   .nex-agent-fab svg { width:20px; height:20px; }

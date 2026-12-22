@@ -273,6 +273,8 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('auth: модалка с видом кода и ручным вводом', coreSrc.includes('auth-view-code') && coreSrc.includes('offerDemoCode') && !coreSrc.includes('playAutofill') && coreSrc.includes('finishDemoLogin') && coreSrc.includes('novalidate') && coreSrc.includes('handleAuthSubmit') && !coreSrc.includes('type="password" required'));
   check('auth: переключатель «Создать аккаунт / Войти» сверху модалки', coreSrc.includes('auth-tab') && coreSrc.includes('Создать аккаунт') && coreSrc.includes('data-switch="login"'));
   check('auth: сплит-панель, глаз пароля, согласие, соцзаглушки', coreSrc.includes('auth-split') && coreSrc.includes('authEye') && coreSrc.includes('auth-agree') && coreSrc.includes('authGoogle'));
+  const acadCss = readFileSync(new URL('../public/css/academy.css', import.meta.url), 'utf8');
+  check('auth: форма блочная без растяжения кнопок, преимущества под формой', coreSrc.includes('auth-perks') && acadCss.includes('#auth-dialog .auth-card { display:block'));
   check('auth: шкала силы пароля (scorePassword)', coreSrc.includes('scorePassword') && coreSrc.includes('auth-pw-fill'));
   const cssSrc = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
   check('auth: стили шкалы (weak/medium/strong) и OTP-ячеек', cssSrc.includes('.pw-bar i.strong') && cssSrc.includes('.pw-bar i.weak') && cssSrc.includes('.otp-box.ok'));

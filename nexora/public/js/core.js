@@ -608,6 +608,11 @@ export function ensureAuthModal() {
             <button type="button" class="nex-text-btn" id="auth-code-back">Назад</button>
           </div>
         </div>
+        <div class="auth-perks">
+          <span>${icon('check', 15)} 271 урок — практика прямо в браузере</span>
+          <span>${icon('check', 15)} 27 курсов: от Python до 3D</span>
+          <span>${icon('check', 15)} XP, проекты и сертификаты</span>
+        </div>
       </form>
     </div>`;
   document.body.appendChild(dlg);
