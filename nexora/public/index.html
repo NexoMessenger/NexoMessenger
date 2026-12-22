@@ -13,10 +13,10 @@
 <link rel="stylesheet" href="/css/style.css?v=academy1">
 <link rel="stylesheet" href="/css/components.css?v=academy1">
 <link rel="stylesheet" href="/css/academy.css?v=academy5">
-<link rel="stylesheet" href="/css/hero.css?v=hero3">
+<link rel="stylesheet" href="/css/hero.css?v=hero4">
 <link rel="stylesheet" href="/css/promo.css?v=promo1">
 <link rel="stylesheet" href="/css/responsive.css?v=academy1">
-<script src="/js/preloader.js?v=tile4"></script>
+<script src="/js/preloader.js?v=tile5"></script>
 <script src="/js/nex-agent.js"></script>
 </head>
 <body>
@@ -65,7 +65,7 @@
     <div class="bubbles" aria-hidden="true"><span class="bubble" style="left:4%;width:18px;height:18px;animation-duration:11s;animation-delay:-2s"></span><span class="bubble" style="left:12%;width:34px;height:34px;animation-duration:15s;animation-delay:-7s"></span><span class="bubble" style="left:22%;width:12px;height:12px;animation-duration:9s;animation-delay:-4s"></span><span class="bubble" style="left:30%;width:52px;height:52px;animation-duration:17s;animation-delay:-10s"></span><span class="bubble" style="left:45%;width:16px;height:16px;animation-duration:10s;animation-delay:-3s"></span><span class="bubble" style="left:58%;width:28px;height:28px;animation-duration:14s;animation-delay:-8s"></span><span class="bubble" style="left:68%;width:12px;height:12px;animation-duration:9s;animation-delay:-5s"></span><span class="bubble" style="left:78%;width:44px;height:44px;animation-duration:16s;animation-delay:-11s"></span><span class="bubble" style="left:90%;width:20px;height:20px;animation-duration:12s;animation-delay:-6s"></span></div>
     <div class="hero-copy">
       <span class="badge"><span class="dot"></span> Интерактивная школа программирования</span>
-      <h1><span class="hw hw-bulb">Научись</span> <span class="hw" style="--d:1.35s">программировать</span><br><span class="accent-word"><span class="hw" style="--d:1.65s">с</span> <span class="hw" style="--d:1.9s">нуля.</span></span></h1>
+      <h1><span class="hw">Научись</span> <span class="hw">программировать</span><br><span class="accent-word"><span class="hw">с</span> <span class="hw">нуля.</span></span></h1>
       <p class="lead">Пиши настоящий код прямо в браузере, запускай программы и создавай сайты с нуля. Без установки программ и оплаты — первый урок уже ждёт тебя, а наставник NEX проведёт по шагам.</p>
     </div>
 
@@ -272,8 +272,8 @@
   // Страховка запуска анимации заголовка: как только прелоадер реально ушёл из DOM —
   // включаем hero-go. Работает даже со старым кэшем preloader.js.
   var saw = !!document.querySelector('.preloader'), done = false;
-  function go() { if (done) return; done = true; document.documentElement.classList.add('hero-go'); }
-  if (!saw) return;
+  function go() { if (done) return; done = true; document.documentElement.classList.add('hero-go', 'hero-play'); }
+  if (!saw) { go(); return; } // прелоадера нет (уже ушёл или JS не загрузился) — играем сразу, на виду
   var mo = new MutationObserver(function () {
     if (!document.querySelector('.preloader')) { go(); mo.disconnect(); }
   });

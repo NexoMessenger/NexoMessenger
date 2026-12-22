@@ -120,7 +120,7 @@
       el.classList.add('done');
       setTimeout(function () {
         el.remove();
-        document.documentElement.classList.add('hero-go');
+        document.documentElement.classList.add('hero-go', 'hero-play');
       }, 550);
     }
     render();
