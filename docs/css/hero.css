@@ -72,3 +72,14 @@
   .hero-arm .hero-copy .hw{opacity:1}
   .hero-play .hero-copy .hw{animation:none;opacity:1}
 }
+
+/* Ветряк над заголовком (как в Rust): ротор из 12 лопастей крутится непрерывно */
+.windmill{display:block;width:72px;height:72px;margin:2px 0 8px 4px}
+.windmill svg{width:100%;height:100%;overflow:visible}
+.wm-rotor{transform-box:fill-box;transform-origin:center;animation:windSpin 2.2s linear infinite}
+@keyframes windSpin{to{transform:rotate(360deg)}}
+.wm-blade{fill:rgba(0,255,136,.8)}
+.wm-ring{fill:none;stroke:rgba(138,255,203,.45);stroke-width:2}
+.wm-hub{fill:#04150b;stroke:var(--mint);stroke-width:2}
+.wm-pole{stroke:var(--muted);stroke-width:3;stroke-linecap:round}
+@media(prefers-reduced-motion:reduce){.wm-rotor{animation:none}}
