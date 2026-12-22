@@ -712,6 +712,7 @@ export function mountAcademyHeader() {
           <span class="ah-drop-head"><strong>${esc(user.name)}</strong><small>${esc(user.email)}</small></span>
           <a href="dashboard.html">Мой кабинет</a>
           <a href="courses.html">Мои курсы</a>
+          <a href="videos.html">Видеоуроки</a>
           <a href="dashboard.html#wallet">Кошелёк NEX</a>
           <a href="dashboard.html#shop">Магазин</a>
           <button type="button" data-logout>Выйти</button>

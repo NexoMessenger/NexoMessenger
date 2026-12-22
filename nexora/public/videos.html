@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Видеоуроки — NEXORA ACADEMY</title>
+<meta name="description" content="Видеоуроки NEXORA ACADEMY: «Python за 10 минут. Легко!» и «HTML за 10 минут. Легко!» — живые уроки с озвучкой, кодом и запуском программ на экране.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307100b'/%3E%3Cpath d='M18 46V18l28 28V18' stroke='%2300ff88' stroke-width='7' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/components.css">
+<link rel="stylesheet" href="/css/academy.css">
+<link rel="stylesheet" href="/css/responsive.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="logo" href="/" aria-label="NEXORA ACADEMY — на главную">
+      <span class="logo-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 64 64"><path d="M18 46V18l28 28V18" stroke="#00ff88" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="logo-text">NEXORA<small style="display:block">ACADEMY</small></span>
+    </a>
+    <span class="demo-badge">Демо-режим</span>
+    <nav class="main-nav" id="main-nav" aria-label="Основная навигация">
+      <a href="/">Главная</a>
+      <a href="/courses">Курсы</a>
+      <a href="/videos.html" class="active">Видеоуроки</a>
+      <a href="/playground">Практика</a>
+      <a href="/dashboard.html#projects">Проекты</a>
+      <a href="/playground">Песочница</a>
+      <a href="/dashboard.html#rating">Рейтинг</a>
+    </nav>
+    <div class="header-actions" data-auth-area></div>
+    <button class="burger" id="burger" aria-label="Меню" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 18h16"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="container" style="max-width:1000px;padding-top:30px;padding-bottom:60px">
+  <h1 style="margin:0 0 8px;font-size:32px">Видеоуроки</h1>
+  <p style="color:var(--muted);line-height:1.7;margin:0 0 26px">Живые уроки по десять минут: рассказчик объясняет, за что отвечает код, пишет программы прямо на твоих глазах — и тут же запускает их, чтобы ты видел результат. Смотри видео, а потом повторяй всё руками в песочнице Академии.</p>
+
+  <section class="glass" style="padding:22px;margin-bottom:22px">
+    <h2 style="margin:0 0 6px">Python за 10 минут. Легко!</h2>
+    <p style="color:var(--muted);line-height:1.6;margin:0 0 14px">Весь фундамент языка в одном ролике: команда print, переменные и ввод input, числа и калькулятор, условия if и else, циклы for и while, списки, функции — и первая настоящая мини-игра. После видео открывай курс Python и закрепляй всё практикой.</p>
+    <video controls preload="metadata" poster="/images/promos/video-python.jpg" src="/videos/python-10min.mp4" style="width:100%;border-radius:14px;background:#000"></video>
+    <div style="margin-top:14px;display:flex;gap:12px;flex-wrap:wrap">
+      <a class="btn btn-primary" href="/course/python">Открыть курс Python</a>
+      <a class="btn" href="/playground">Повторить в песочнице</a>
+    </div>
+  </section>
+
+  <section class="glass" style="padding:22px">
+    <h2 style="margin:0 0 6px">HTML за 10 минут. Легко!</h2>
+    <p style="color:var(--muted);line-height:1.6;margin:0 0 14px">Собираем первую веб-страницу с нуля: скелет документа, заголовки и абзацы, картинки, ссылки и списки, первый CSS и живая кнопка на JavaScript. В финале — страница целиком одним файлом, которую не стыдно показать друзьям по ссылке.</p>
+    <video controls preload="metadata" poster="/images/promos/video-html.jpg" src="/videos/html-10min.mp4" style="width:100%;border-radius:14px;background:#000"></video>
+    <div style="margin-top:14px;display:flex;gap:12px;flex-wrap:wrap">
+      <a class="btn btn-primary" href="/courses">Выбрать веб-курс</a>
+      <a class="btn" href="/playground">Собрать свою страницу</a>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container" style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;padding:22px 0">
+    <span style="font-weight:800">NEXORA <span style="color:var(--green)">ACADEMY</span></span>
+    <nav style="display:flex;gap:18px;flex-wrap:wrap">
+      <a href="/courses">Курсы</a><a href="/videos.html">Видеоуроки</a><a href="/playground">Песочница</a><a href="/dashboard.html">Кабинет</a><a href="/legal.html">Правовая информация</a>
+    </nav>
+    <span style="color:var(--muted);font-size:13px">© <span id="yearNow"></span> NEXORA ACADEMY · Обучение бесплатно</span>
+  </div>
+</footer>
+
+<script type="module">
+import { initChrome, mountAcademyHeader } from '/js/core-academy.js';
+initChrome();
+mountAcademyHeader();
+document.getElementById('yearNow').textContent = new Date().getFullYear();
+</script>
+</body>
+</html>

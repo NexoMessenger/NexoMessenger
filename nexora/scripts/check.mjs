@@ -220,7 +220,7 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
 // ─── 10. Промо-карусель, stories и события ────────────────────────────────
 {
   const { DEFAULT_PROMOS, DEFAULT_EVENTS } = await import(new URL('../public/js/promo-data.js', import.meta.url));
-  check('promo: 16 карточек в конфигурации', DEFAULT_PROMOS.length === 16);
+  check('promo: 18 карточек в конфигурации', DEFAULT_PROMOS.length === 18);
   check('promo: 6 событий школы', DEFAULT_EVENTS.length === 6);
   const fs = await import('node:fs');
   const missingImgs = DEFAULT_PROMOS.filter(p => !fs.existsSync(new URL('../public' + p.image, import.meta.url)));
@@ -436,6 +436,15 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   const simSrc = readFileSync(new URL('../public/js/git-sim.js', import.meta.url), 'utf8');
   const lsnSrc = readFileSync(new URL('../public/js/lesson.js', import.meta.url), 'utf8');
   check('github: ядро симулятора и ветка isGit в движке урока', simSrc.includes('export function simAdvance') && simSrc.includes('export function normalizeGitCmd') && lsnSrc.includes('const isGit') && lsnSrc.includes('await checkGit()'));
+}
+// ─── 23. Видеоуроки: страница, ролики, карусель, меню Академии ─────────────
+{
+  const vidSrc = readFileSync(new URL('../public/videos.html', import.meta.url), 'utf8');
+  const promoSrc = readFileSync(new URL('../public/js/promo-data.js', import.meta.url), 'utf8');
+  const storeSrc = readFileSync(new URL('../public/js/academy-store.js', import.meta.url), 'utf8');
+  check('videos: страница и оба ролика (Python/HTML ~10 мин) на месте', existsSync(new URL('../public/videos/python-10min.mp4', import.meta.url)) && existsSync(new URL('../public/videos/html-10min.mp4', import.meta.url)) && vidSrc.includes('python-10min.mp4') && vidSrc.includes('html-10min.mp4') && vidSrc.includes('video-python.jpg'));
+  check('videos: карточки в карусели главной', promoSrc.includes("id: 'video-python'") && promoSrc.includes("id: 'video-html'") && promoSrc.includes("IMG + 'video-python.jpg'") && promoSrc.includes("IMG + 'video-html.jpg'") && promoSrc.includes("'video-python', 'video-html'"));
+  check('videos: меню Академии и шапки страниц ведут на страницу видео', storeSrc.includes('videos.html') && storeSrc.includes('Видеоуроки') && ['index.html', 'courses.html', 'legal.html', 'videos.html'].every(f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8').includes('/videos.html')));
 }
 
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
