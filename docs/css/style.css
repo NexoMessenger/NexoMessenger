@@ -13,8 +13,8 @@
   --line-strong: rgba(255, 255, 255, 0.16);
   --danger: #ff6b7a;
   --warn: #ffd166;
-  --radius: 16px;
-  --radius-lg: 20px;
+  --radius: 20px;
+  --radius-lg: 28px;
   --header-h: 62px;
   --maxw: 1240px;
   --shadow: 0 18px 50px rgba(0, 0, 0, 0.45);

@@ -5,18 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>События — NEXORA ACADEMY</title>
 <meta name="description" content="Челленджи, марафоны и двойной опыт NEXORA ACADEMY.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23060607'/><path d='M28 72V28l44 44V28' stroke='%2300FF88' stroke-width='11' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='3' y='3' width='58' height='58' rx='19' fill='%2300C978'/%3E%3Cellipse cx='21' cy='13' rx='11' ry='5.5' fill='%23FFFFFF' opacity='0.22' transform='rotate(-16 21 13)'/%3E%3Cpath d='M21 46V20L43 46V20' stroke='%23F5FFF9' stroke-width='8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='49' cy='14' r='4' fill='%23F5FFF9'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/NexoMessenger/css/style.css">
 <link rel="stylesheet" href="/NexoMessenger/css/components.css">
 <link rel="stylesheet" href="/NexoMessenger/css/academy.css">
 <link rel="stylesheet" href="/NexoMessenger/css/promo.css">
 <link rel="stylesheet" href="/NexoMessenger/css/responsive.css">
+<script src="/NexoMessenger/js/preloader.js"></script>
 </head>
 <body>
 <header class="site-header">
   <div class="container header-inner">
     <a class="logo" href="/NexoMessenger/" aria-label="NEXORA ACADEMY — на главную">
-      <span class="logo-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 64 64"><path d="M18 46V18l28 28V18" stroke="#00ff88" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="logo-mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="19" fill="#00C978"/><ellipse cx="21" cy="13" rx="11" ry="5.5" fill="#FFFFFF" opacity="0.22" transform="rotate(-16 21 13)"/><path d="M21 46V20L43 46V20" stroke="#F5FFF9" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49" cy="14" r="4" fill="#F5FFF9"/></svg></span>
       <span class="logo-text">NEXORA<small style="display:block">ACADEMY</small></span>
     </a>
     <nav class="main-nav" aria-label="Основная навигация">
@@ -47,12 +48,32 @@
   </section>
 </main>
 <footer class="site-footer">
-  <div class="container" style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;padding:22px 0">
-    <span style="font-weight:800">NEXORA <span style="color:var(--green)">ACADEMY</span></span>
-    <nav style="display:flex;gap:18px;flex-wrap:wrap">
-      <a href="/NexoMessenger/courses">Курсы</a><a href="/NexoMessenger/events">События</a><a href="/NexoMessenger/playground">Песочница</a><a href="/NexoMessenger/dashboard.html">Кабинет</a>
+  <div class="container footer-grid">
+    <div class="footer-brand">
+      <a class="logo" href="/NexoMessenger/" aria-label="NEXORA ACADEMY — на главную">
+        <span class="logo-mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="19" fill="#00C978"/><ellipse cx="21" cy="13" rx="11" ry="5.5" fill="#FFFFFF" opacity="0.22" transform="rotate(-16 21 13)"/><path d="M21 46V20L43 46V20" stroke="#F5FFF9" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49" cy="14" r="4" fill="#F5FFF9"/></svg></span>
+        <span class="logo-text">NEXORA<small>ACADEMY</small></span>
+      </a>
+      <p class="footer-tag">Учимся программировать играя: курсы, проекты, монеты NEX — и свой первый бот уже на этой неделе.</p>
+    </div>
+    <nav class="footer-col" aria-label="Разделы Академии">
+      <span class="footer-title">Учёба</span>
+      <a class="footer-btn" href="/NexoMessenger/courses">Курсы</a>
+      <a class="footer-btn" href="/NexoMessenger/dashboard.html">Кабинет</a>
+      <a class="footer-btn" href="/NexoMessenger/videos.html">Видеоуроки</a>
+      <a class="footer-btn" href="/NexoMessenger/playground">Песочница</a>
+      <a class="footer-btn" href="/NexoMessenger/donate.html">Донат и PRO-пакеты</a>
     </nav>
-    <span style="color:var(--muted);font-size:13px">© 2026 NEXORA ACADEMY · Обучение бесплатно</span>
+    <nav class="footer-col" aria-label="Правовая информация">
+      <span class="footer-title">Академия</span>
+      <a class="footer-btn" href="/NexoMessenger/">Главная</a>
+      <a class="footer-btn" href="/NexoMessenger/legal.html">Правовая информация</a>
+      <a class="footer-btn" href="/NexoMessenger/legal.html#privacy">Политика конфиденциальности</a>
+    </nav>
+  </div>
+  <div class="container footer-bottom">
+    <span>© <span id="yearNow"></span> NEXORA ACADEMY</span>
+    <span class="footer-note">Обучение бесплатно · Прогресс хранится в вашем браузере</span>
   </div>
 </footer>
 <script type="module">

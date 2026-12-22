@@ -286,3 +286,20 @@ input[type='checkbox'].switch:checked::after { transform: translateX(20px); back
 
 .avail-ok { color: var(--green); font-size: 12.5px; font-weight: 700; display: flex; gap: 6px; align-items: center; }
 .avail-bad { color: var(--danger); font-size: 12.5px; font-weight: 700; display: flex; gap: 6px; align-items: center; }
+
+/* ─── BUBBLY UI: объёмные кнопки-«пузыри» с эффектом нажатия ─── */
+.btn{border-radius:999px;padding:11px 22px;font-weight:800;letter-spacing:.01em;border-width:2px;transition:transform .12s ease,box-shadow .12s ease,background .15s ease,border-color .15s ease}
+.btn-primary{box-shadow:0 5px 0 #009e63,0 12px 24px rgba(0,255,136,.22)}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 6px 0 #009e63,0 16px 28px rgba(0,255,136,.30)}
+.btn-primary:active{transform:translateY(4px);box-shadow:0 1px 0 #009e63,0 6px 14px rgba(0,255,136,.18)}
+.btn:not(.btn-primary){box-shadow:0 5px 0 rgba(0,0,0,.35)}
+.btn:not(.btn-primary):hover{transform:translateY(-1px);box-shadow:0 6px 0 rgba(0,0,0,.35)}
+.btn:not(.btn-primary):active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.35)}
+.btn.btn-ghost{box-shadow:none}
+.btn.btn-ghost:hover,.btn.btn-ghost:active{box-shadow:none;transform:none}
+.btn-sm{border-radius:999px;padding:8px 16px}
+.btn-lg{border-radius:999px;padding:14px 28px}
+.btn.is-loading{pointer-events:none;opacity:.85}
+.btn.is-loading::after{content:'';display:inline-block;width:14px;height:14px;margin-left:10px;vertical-align:-2px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:nex-spin .7s linear infinite}
+.btn-ghost.is-loading::after{border-color:rgba(255,255,255,.25);border-top-color:var(--mint)}
+@keyframes nex-spin{to{transform:rotate(360deg)}}

@@ -1308,3 +1308,58 @@ body.ui-desktop .ah-chip-lvl { display: inline-flex; }
 .viz-controls { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
 .case-card { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 18px 20px; margin: 18px 0 6px; border-color: rgba(255,204,85,.5); }
 @media (max-width: 640px) { .roadmap-stage > strong { min-width: 0; width: 100%; } }
+
+/* ═══ BUBBLY UI: шапка-пилюля, подвал, прелоадер, скелетоны, мягкие карточки ═══ */
+/* Точечный фон вместо сетки — мягче и теплее на вид */
+body::after{
+  background-image:radial-gradient(rgba(138,255,203,.08) 1.5px,transparent 1.7px);
+  background-size:26px 26px;
+}
+/* Шапка-плюшка */
+.site-header{background:transparent;border-bottom:none;backdrop-filter:none;-webkit-backdrop-filter:none;height:auto}
+.header-inner{height:auto;min-height:58px;padding:8px 16px;border-radius:999px;background:rgba(10,16,12,.84);border:1px solid var(--line-strong);box-shadow:0 14px 34px rgba(0,0,0,.45);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.logo{gap:12px}
+.logo-mark{width:42px;height:42px;border-radius:14px;background:none;border:none;box-shadow:0 8px 20px rgba(0,201,120,.35)}
+.logo-mark svg{width:100%;height:100%;display:block}
+.logo-text{font-size:17px;letter-spacing:.03em}
+.main-nav a{border-radius:999px;padding:9px 16px}
+.main-nav a:hover,.main-nav a.active{background:rgba(0,255,136,.12)}
+@media (max-width:900px){.header-inner{border-radius:26px;flex-wrap:wrap}}
+/* Подвал */
+.site-footer{margin-top:64px;border-top:1px solid var(--line);background:rgba(255,255,255,.02)}
+.footer-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:28px;padding-top:38px;padding-bottom:8px}
+.footer-brand .logo-mark{width:48px;height:48px}
+.footer-tag{color:var(--muted);max-width:340px;margin:16px 0 0;font-size:14px}
+.footer-col{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.footer-title{font-weight:800;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--mint);margin-bottom:4px}
+.footer-btn{display:inline-flex;align-items:center;padding:8px 16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--text);font-weight:700;font-size:14px;background:rgba(255,255,255,.03);transition:transform .12s ease,background .15s ease,border-color .15s ease}
+.footer-btn:hover{text-decoration:none;background:rgba(0,255,136,.12);border-color:rgba(0,255,136,.45);transform:translateY(-1px)}
+.footer-btn:active{transform:translateY(2px)}
+.footer-bottom{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:16px;padding-bottom:22px;color:var(--muted);font-size:13px;font-weight:600}
+@media (max-width:760px){.footer-grid{grid-template-columns:1fr}}
+/* Прелоадер и полоса загрузки страницы */
+.preloader{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:radial-gradient(700px 420px at 50% 0%,rgba(0,255,136,.10),transparent 60%),var(--bg);transition:opacity .45s ease}
+.preloader.done{opacity:0;pointer-events:none}
+.pre-inner{display:flex;flex-direction:column;align-items:center;gap:18px}
+.pre-logo{width:84px;height:84px;animation:pre-breathe 1.6s ease-in-out infinite;filter:drop-shadow(0 14px 30px rgba(0,201,120,.35))}
+.pre-logo svg{width:100%;height:100%;display:block}
+@keyframes pre-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+.pre-dots{display:flex;gap:8px}
+.pre-dots span{width:12px;height:12px;border-radius:50%;background:var(--green);animation:pre-bounce 1s ease-in-out infinite}
+.pre-dots span:nth-child(2){background:var(--emerald);animation-delay:.15s}
+.pre-dots span:nth-child(3){background:var(--mint);animation-delay:.3s}
+@keyframes pre-bounce{0%,100%{transform:translateY(0)}40%{transform:translateY(-12px)}}
+.pre-text{color:var(--muted);font-weight:700;font-size:14px;letter-spacing:.04em}
+.page-progress{position:fixed;top:0;left:0;height:4px;width:0;z-index:10000;background:linear-gradient(90deg,var(--emerald),var(--green),var(--mint));border-radius:0 4px 4px 0;opacity:0;transition:width .8s ease,opacity .3s ease;box-shadow:0 0 12px rgba(0,255,136,.55)}
+.page-progress.on{width:82%;opacity:1}
+/* Скелетоны загрузки сеток */
+.skel-card{border-radius:26px;border:1px solid var(--line);background:var(--card);padding:22px;min-height:150px}
+.skel-line{border-radius:999px;background:linear-gradient(100deg,rgba(255,255,255,.05) 40%,rgba(138,255,203,.13) 50%,rgba(255,255,255,.05) 60%);background-size:200% 100%;animation:nex-shimmer 1.4s ease-in-out infinite}
+@keyframes nex-shimmer{to{background-position:-200% 0}}
+/* Мягкие карточки и поля */
+.course-card,.bundle-card,.glass{border-radius:26px}
+.course-card,.bundle-card{transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+.course-card:hover,.bundle-card:hover{transform:translateY(-4px);border-color:rgba(0,255,136,.35);box-shadow:0 18px 40px rgba(0,0,0,.45)}
+input,select,textarea{border-radius:16px}
+.lang-chip{border-radius:999px}
+@media (prefers-reduced-motion:reduce){.pre-dots span,.pre-logo,.skel-line,.btn.is-loading::after{animation:none}}
