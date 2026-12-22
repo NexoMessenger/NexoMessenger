@@ -1343,7 +1343,7 @@ body::after{
 .pre-inner{display:flex;flex-direction:column;align-items:center;gap:18px;padding:0 20px}
 .pre-tile{width:104px;height:96px;border-radius:28px;background:linear-gradient(150deg,var(--green),var(--emerald));display:grid;place-items:center;box-shadow:0 18px 44px rgba(0,201,120,.38),inset 0 2px 0 rgba(255,255,255,.35);animation:pre-breathe 1.6s ease-in-out infinite}
 @keyframes pre-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
-.pre-glyph{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:800;font-size:24px;letter-spacing:-.02em;color:#04150b;line-height:1}
+.pre-glyph{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:800;font-size:22px;letter-spacing:-.02em;color:#04150b;line-height:1;white-space:nowrap}
 .pre-glyph.pop{animation:pre-pop .16s ease}
 @keyframes pre-pop{0%{transform:scale(.6) rotate(-6deg);opacity:.3}100%{transform:scale(1) rotate(0);opacity:1}}
 .pre-word{font-weight:800;font-size:15px;letter-spacing:.42em;text-indent:.42em;color:var(--text)}

@@ -24,7 +24,7 @@
 
     // Плитка: символы кода мигают по кругу каждые 130 мс, пока грузится страница.
     var glyphEl = el.querySelector('#preGlyph');
-    var GLYPHS = ['</>', '{}', '[]', '()', '=>', '==', '&&', '||', '++', '--', '::', '->', '//', '0xFF', 'const', 'def', 'return', 'SELECT', '<div>', '</div>', '.push()', 'import', '@media', 'fn()', '?.', '**', '#!', '<html>', '</html>'];
+    var GLYPHS = ['</>', '{}', '[]', '()', '=>', '==', '&&', '||', '++', '--', '::', '->', '//', '0xFF', 'const', 'def', 'return', 'SELECT', '<div>', '</div>', 'push()', 'import', '@media', 'fn()', '?.', '**', '#!', '<html>', '<body>'];
     var gi = 0, glyphTimer = null;
     var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (!reduceMotion && glyphEl) {
@@ -44,7 +44,8 @@
 
     var startedAt = Date.now();
     var MIN_MS = 1300;   // минимум показа: символы в плитке должны успеть помигать
-    var MAX_MS = 6000;   // предохранитель: дольше не держим даже с зависшей картинкой
+    var SOFT_MS = 2800;  // после этого (если окно уже загрузилось) картинки и шрифты экран не держат
+    var MAX_MS = 4000;   // жёсткий предохранитель: дольше не держим ни при каких условиях
     var domDone = document.readyState !== 'loading';
     var winDone = document.readyState === 'complete';
     var fontsDone = false;
@@ -89,11 +90,15 @@
       if (barTrack) barTrack.setAttribute('aria-valuenow', String(v));
     }
     function render() {
+      // Страховка от пропущенных событий: готовность берём и из readyState.
+      if (document.readyState !== 'loading') domDone = true;
+      if (document.readyState === 'complete') winDone = true;
       scanImages();
       var frac = imagesTotal ? imagesLoaded / imagesTotal : 1;
       var target = 6 + (domDone ? 12 : 0) + (fontsDone ? 12 : 0) + frac * 34 + (winDone ? 20 : 0);
       if (target > 96) target = 96;
       if (target > shown) shown = Math.min(target, shown + 4);
+      else if (shown < 90) shown += 1; // полоса не замирает, пока что-то ещё грузится
       paint(hideDone ? 100 : shown);
       var st = !domDone ? 'Открываем редактор…'
         : (imagesTotal > 0 && !imagesAll()) ? 'Загружаем картинки… ' + imagesLoaded + '/' + imagesTotal
@@ -115,10 +120,19 @@
     }
     render();
     pollTimer = setInterval(function () {
-      render();
-      if (domDone && winDone && fontsDone && imagesAll() && Date.now() - startedAt >= MIN_MS) finish();
+      try {
+        render();
+        var elapsed = Date.now() - startedAt;
+        var readyAll = domDone && winDone && fontsDone && imagesAll();
+        var softReady = domDone && winDone && elapsed >= SOFT_MS;
+        if ((readyAll && elapsed >= MIN_MS) || softReady) finish();
+      } catch (e) { finish(); }
     }, 100);
     forceTimer = setTimeout(finish, MAX_MS);
+    // Аварийный выход: клик или клавиша во время загрузки сразу прячут экран.
+    var skip = function () { finish(); };
+    document.addEventListener('pointerdown', skip, { once: true });
+    document.addEventListener('keydown', skip, { once: true });
     document.addEventListener('click', function (ev) {
       var t = ev.target;
       var a = t && t.closest ? t.closest('a[href]') : null;
