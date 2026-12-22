@@ -58,3 +58,10 @@
   .hero-xp-capsule{max-width:none}
 }
 @media(prefers-reduced-motion:reduce){.accent-swoosh path{animation:none;stroke-dashoffset:0}}
+
+/* Слова заголовка «рисуются» по очереди: въезд с лёгким размытием, потом росчерк */
+.hw{display:inline-block;opacity:0;animation:hwIn .65s cubic-bezier(.2,.9,.25,1.15) forwards;animation-delay:var(--d,0s)}
+@keyframes hwIn{0%{opacity:0;transform:translateY(.45em) scale(.94);filter:blur(7px)}60%{opacity:1;filter:blur(0)}100%{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
+.accent-word .hw{background:linear-gradient(92deg,var(--green),var(--mint) 55%,#55dcff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.accent-swoosh path{animation-delay:.95s}
+@media(prefers-reduced-motion:reduce){.hw{opacity:1;animation:none;transform:none;filter:none}}
