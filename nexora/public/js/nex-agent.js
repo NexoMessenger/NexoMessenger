@@ -74,6 +74,84 @@
       return null;
     }
 
+    // ── Конструктор сайтов: готовый сайт по шаблону, тема — из запроса ──
+    // Маленькая локальная модель код почти не выдаёт (пишет «куда кликать»),
+    // поэтому сайт собирает детерминированный шаблон — работает мгновенно
+    // и офлайн. Когда есть BYOK-ключ, сначала пробуется живая модель.
+    function buildSite(raw) {
+      var t = String(raw || '').toLowerCase();
+      if (!/(сайт|страниц|лендинг|визитку|игр[ауе]|игрушку)/.test(t)) return null;
+      if (!/(сделай|создай|собери|напиши|сгенерир|нужен|хочу|придумай)/.test(t)) return null;
+      var m = /(?:сайт|страниц[ауе]|лендинг|визитку|игр[ауе]|игрушку)\s+(.+)$/.exec(t) || /про\s+(.+)$/.exec(t);
+      var topic = m ? m[1].replace(/[.!?]+$/, '').trim() : '';
+      if (!topic) topic = 'мой любимый проект';
+      if (topic.length > 48) topic = topic.slice(0, 48).trim();
+      topic = topic.charAt(0).toUpperCase() + topic.slice(1);
+      var esc = function (x) { return x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+      var T = esc(topic);
+      var css = [
+        'body{margin:0;font-family:system-ui,sans-serif;background:#060807;color:#F5FFF9}',
+        '.wrap{max-width:880px;margin:0 auto;padding:24px 20px 60px}',
+        '.pill{display:inline-flex;align-items:center;gap:8px;border:1px solid #1f3d2c;background:rgba(0,255,136,.08);color:#8AFFCB;border-radius:999px;padding:8px 16px;font-weight:700;font-size:13px}',
+        'h1{font-size:clamp(30px,6vw,54px);line-height:1.1;margin:22px 0 12px}',
+        'h1 span{color:#00FF88}',
+        'p.lead{color:#93A49A;font-size:18px;line-height:1.6;max-width:640px}',
+        '.btn{margin-top:18px;background:#00C978;color:#04150b;border:0;border-radius:999px;padding:15px 30px;font-size:17px;font-weight:800;cursor:pointer;box-shadow:0 6px 0 #009e63;font-family:inherit}',
+        '.btn:active{transform:translateY(4px);box-shadow:0 2px 0 #009e63}',
+        '.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin-top:44px}',
+        '.card{background:#101713;border:1px solid #1f3d2c;border-radius:24px;padding:22px}',
+        '.card h3{margin:0 0 8px;color:#00FF88}',
+        '.card p{margin:0;color:#93A49A;line-height:1.55}',
+        'footer{margin-top:48px;color:#5f7267;font-size:13px;text-align:center}',
+        'input{padding:13px 18px;border-radius:999px;border:1.5px solid #1f3d2c;background:#101713;color:#F5FFF9;font-size:16px;width:150px;font-family:inherit}'
+      ].join('\n');
+      var head = [
+        '<!DOCTYPE html>',
+        '<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
+        '<title>' + T + ' — сайт от NEX</title>',
+        '<style>' + css + '</style></head><body><div class="wrap">'
+      ].join('\n');
+      var isGame = /(игр|змейк|крестик|угадай|гонк)/.test(t);
+      var body;
+      if (isGame) {
+        body = [
+          '<span class="pill">◆ игра от NEX · ' + T + '</span>',
+          '<h1>Угадай число!</h1>',
+          '<p class="lead">Я загадал число от 1 до 10. Введи свою догадку и жми кнопку — подскажу, теплее или холоднее.</p>',
+          '<input id="g" type="number" min="1" max="10" placeholder="1–10">',
+          '<button class="btn" id="b">Угадать</button>',
+          '<p id="m" style="color:#8AFFCB;font-weight:700;font-size:18px"></p>',
+          '<footer>Игра собрана NEX в чате Академии — доработай её в песочнице!</footer>',
+          '</div>',
+          '<script>var secret=1+Math.floor(Math.random()*10),n=0;document.getElementById("b").onclick=function(){var v=+document.getElementById("g").value;n++;var m=document.getElementById("m");if(v===secret){m.textContent="Победа за "+n+" попыток! Жми ещё — загадаю новое.";secret=1+Math.floor(Math.random()*10);n=0;}else{m.textContent=v<secret?"Тепло, но число больше":"Перебор, число меньше";}};</script>',
+          '</body></html>'
+        ].join('\n');
+      } else {
+        var h1 = topic.toLowerCase().indexOf('про ') === 0 ? esc(topic) : 'Всё про <span>' + T + '</span>';
+        body = [
+          '<span class="pill">◆ сайт от NEX · NEXORA Academy</span>',
+          '<h1>' + h1 + '</h1>',
+          '<p class="lead">Эта страница собрана NEX по одному сообщению в чате. Кнопка ниже настоящая — попробуй нажать!</p>',
+          '<button class="btn" id="b">Нажми меня</button> <span id="n" style="color:#8AFFCB;font-weight:700"></span>',
+          '<div class="cards">',
+          '<div class="card"><h3>Что это?</h3><p>Уютная страница по теме «' + T + '», собранная прямо здесь, в чате Академии.</p></div>',
+          '<div class="card"><h3>Почему круто?</h3><p>Потому что она уже работает: заголовок, карточки, кнопка и счётчик кликов — всё настоящее.</p></div>',
+          '<div class="card"><h3>Дальше — больше</h3><p>Нажми «В песочницу» под кодом в чате — доработай страницу под себя: свои тексты, цвета и картинки.</p></div>',
+          '</div>',
+          '<footer>Сделано с любовью к коду · NEX подскажет, что написать дальше</footer>',
+          '</div>',
+          '<script>var c=0;document.getElementById("b").onclick=function(){c++;document.getElementById("n").textContent="Кликов: "+c};</script>',
+          '</body></html>'
+        ].join('\n');
+      }
+      var about = topic.toLowerCase().indexOf('про ') === 0 ? topic : '«' + topic + '»';
+      return {
+        topic: topic,
+        html: head + '\n' + body,
+        intro: 'Готово! Собрал ' + (topic.toLowerCase().indexOf('про ') === 0 ? 'сайт ' + topic.charAt(0).toLowerCase() + topic.slice(1) : 'сайт про ' + about) + ' — жми «Показать сайт» под кодом, он уже работает в предпросмотре справа. Код можно доработать в песочнице.'
+      };
+    }
+
     function localAnswer(raw) {
       var t = String(raw || '').toLowerCase();
       var c = findCourse(t);
@@ -109,7 +187,7 @@
       if (/кто ты|что умеешь|твои возможности|как зовут/.test(t)) {
         return 'Я NEX — помощник Академии. Подсказываю, какой курс выбрать, объясняю сложное простыми словами, помогаю не застрять в задании и отвечаю про монеты, прогресс и сертификаты. Спрашивай что угодно!';
       }
-      if (/(сделай|создай|собери|напиши|сгенерир)/.test(t) && /(сайт|страниц|лендинг|визитку|мини-игру|мини игру)/.test(t)) {
+      if (/(сделай|создай|собери|напиши|сгенерир)/.test(t) && /(сайт|страниц|лендинг|визитку|мини-игру|мини игру|игр[ауе])/.test(t)) {
         var starter = [
           '<!DOCTYPE html>', '<html lang="ru"><head><meta charset="utf-8">',
           '<title>Мой первый сайт</title>',
@@ -173,21 +251,31 @@
         return String(txt).trim();
       });
     }
+    var deadUntil = {};
+    function attempt(name, url, model, headers, timeoutMs) {
+      return function (history) {
+        if (deadUntil[name] && deadUntil[name] > Date.now()) return Promise.reject(new Error('skip:' + name));
+        return postChat(url, model, headers, history, timeoutMs).catch(function (e) {
+          deadUntil[name] = Date.now() + 5 * 60 * 1000;
+          throw e;
+        });
+      };
+    }
     function askAI(history, onProgress) {
       var attempts = [
-        function () { return postChat('https://api.kilo.ai/api/gateway/chat/completions', 'openrouter/free', null, history, 30000); },
-        function () { return postChat('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'gpt-oss-20b', null, history); },
-        function () { return postChat('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'Qwen3.8-27B', null, history); },
-        function () { return postChat('https://api.llm7.io/v1/chat/completions', 'gpt-oss:20b', { Authorization: 'Bearer unused' }, history); },
-        function () { return postChat('https://api.llm7.io/v1/chat/completions', 'codestral-latest', { Authorization: 'Bearer unused' }, history); },
-        function () { return postChat(API, MODEL, null, history); }
+        attempt('kilo', 'https://api.kilo.ai/api/gateway/chat/completions', 'openrouter/free', null, 12000),
+        attempt('ovh-gpt', 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'gpt-oss-20b', null, 10000),
+        attempt('ovh-qwen', 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'Qwen3.8-27B', null, 10000),
+        attempt('llm7-gpt', 'https://api.llm7.io/v1/chat/completions', 'gpt-oss:20b', { Authorization: 'Bearer unused' }, 10000),
+        attempt('llm7-code', 'https://api.llm7.io/v1/chat/completions', 'codestral-latest', { Authorization: 'Bearer unused' }, 10000),
+        attempt('pollinations', API, MODEL, null, 12000)
       ];
       var byok = loadBYOK();
       if (byok && byok.key && byok.url && byok.model) {
-        attempts.unshift(function () { return postChat(byok.url, byok.model, { Authorization: 'Bearer ' + byok.key }, history, 30000); });
+        attempts.unshift(attempt('byok', byok.url, byok.model, { Authorization: 'Bearer ' + byok.key }, 30000));
       }
       var chain = Promise.reject(new Error('start'));
-      attempts.forEach(function (fn) { chain = chain.catch(fn); });
+      attempts.forEach(function (fn) { chain = chain.catch(function () { return fn(history); }); });
       chain = chain.catch(function () { return askLocal(history, onProgress); });
       return chain;
     }
@@ -230,7 +318,7 @@
       return localWorker;
     }
     function askLocal(history, onProgress) {
-      var msgs = [{ role: 'system', content: SYSTEM }];
+      var msgs = [{ role: 'system', content: SYSTEM + ' Отвечай очень коротко (2-4 предложения), по делу, без вступлений и без инструкций вида «нажми туда-то». Если просят код — давай только код в блоке ``` и больше ничего.' }];
       history.slice(-4).forEach(function (m) {
         var c = String(m.content).replace(/```[\s\S]*?```/g, function (mm) { return mm.length > 1600 ? '[код скрыт]' : mm; });
         msgs.push({ role: m.role, content: c });
@@ -510,6 +598,13 @@
           sendBtn.disabled = false;
           scrollDown();
           input.focus();
+        }
+        if (!loadBYOK()) {
+          var builtSite = buildSite(text);
+          if (builtSite) {
+            finish(builtSite.intro + '\n\n```html\n' + builtSite.html + '\n```', false);
+            return;
+          }
         }
         var p;
         try {

@@ -8,6 +8,7 @@ env.allowLocalModels = false;
 
 var MODEL_ID = 'onnx-community/Qwen2.5-0.5B-Instruct-ONNX';
 var generator = null;
+var usedDevice = 'wasm';
 var loading = null;
 
 function ensureModel() {
@@ -21,6 +22,7 @@ function ensureModel() {
       try {
         // Сначала пробуем GPU (WebGPU) — в разы быстрее; нет GPU — WASM.
         generator = await pipeline('text-generation', MODEL_ID, Object.assign({ device: 'webgpu' }, baseOpts));
+        usedDevice = 'webgpu';
       } catch (e) {
         generator = await pipeline('text-generation', MODEL_ID, baseOpts);
       }
@@ -37,8 +39,8 @@ self.onmessage = async function (ev) {
   try {
     var gen = await ensureModel();
     var out = await gen(data.messages, {
-      max_new_tokens: 180,
-      temperature: 0.7,
+      max_new_tokens: usedDevice === 'webgpu' ? 620 : 170,
+      temperature: 0.6,
       top_p: 0.9,
       repetition_penalty: 1.08,
       do_sample: true
