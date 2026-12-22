@@ -48,7 +48,8 @@ export const ACHIEVEMENTS = [
   { id: 'master-js', name: 'Мастер JavaScript', desc: 'Завершить курс JavaScript', icon: 'award' },
   { id: 'first-course', name: 'Первый курс', desc: 'Завершить первый курс', icon: 'graduation' },
   { id: 'night-owl', name: 'Ночной кодер', desc: 'Заниматься кодом после 23:00', icon: 'star' },
-  { id: 'early-bird', name: 'Жаворонок', desc: 'Начать учебный день до 7 утра', icon: 'zap' }
+  { id: 'early-bird', name: 'Жаворонок', desc: 'Начать учебный день до 7 утра', icon: 'zap' },
+  { id: 'firefighter', name: 'Пожарный', desc: 'Спас «Пятничный деплой»: починить магазин за 5 минут', icon: 'flame' }
 ];
 export const ACHIEVEMENT_MAP = Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, a]));
 

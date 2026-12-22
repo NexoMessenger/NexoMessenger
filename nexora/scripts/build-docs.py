@@ -24,7 +24,7 @@ DST = ROOT / "docs"
 ROOTS = ["assets", "css", "js", "images", "api", "learn", "course", "rail", "project", "videos"]
 EXACT = [
     "courses", "events", "playground", "rail",
-    "dashboard.html", "cert.html", "verify.html", "legal.html", "videos.html", "donate.html",
+    "dashboard.html", "cert.html", "verify.html", "legal.html", "videos.html", "donate.html", "fire.html",
     "playground.html", "index.html", "favicon.ico",
 ]
 PREFIX = "/NexoMessenger"

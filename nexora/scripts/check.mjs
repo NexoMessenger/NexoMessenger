@@ -251,8 +251,8 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
 // ─── 10. Промо-карусель, stories и события ────────────────────────────────
 {
   const { DEFAULT_PROMOS, DEFAULT_EVENTS } = await import(new URL('../public/js/promo-data.js', import.meta.url));
-  check('promo: 20 карточек в конфигурации', DEFAULT_PROMOS.length === 20);
-  check('promo: 6 событий школы', DEFAULT_EVENTS.length === 6);
+  check('promo: 21 карточек в конфигурации', DEFAULT_PROMOS.length === 21);
+  check('promo: 7 событий школы', DEFAULT_EVENTS.length === 7);
   const fs = await import('node:fs');
   const missingImgs = DEFAULT_PROMOS.filter(p => !fs.existsSync(new URL('../public' + p.image, import.meta.url)));
   check('promo: все обложки существуют локально', missingImgs.length === 0, missingImgs.map(p => p.id).join(','));
@@ -265,6 +265,7 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('promo: страница событий есть', fs.existsSync(new URL('../public/events.html', import.meta.url)));
   const storeSrc = readFileSync(new URL('../public/js/academy-store.js', import.meta.url), 'utf8');
   check('promo: двойной XP только на первые начисления', storeSrc.includes('isDoubleXpActive') && storeSrc.includes('s.awarded[flag]'));
+  check('fire: квест «Пятничный деплой» — карточка, событие, страница и бейдж', DEFAULT_PROMOS.some(p => p.id === 'fire-deploy' && p.href === '/fire.html') && DEFAULT_EVENTS.some(e => e.id === 'fire-deploy' && e.progressKind === 'fire') && fs.existsSync(new URL('../public/fire.html', import.meta.url)) && fs.existsSync(new URL('../public/js/fire.js', import.meta.url)) && storeSrc.includes("id: 'firefighter'"));
 }
 
 // ─── 11. Авторизация: вход первым, шкала пароля, код, гейт уроков ─────────

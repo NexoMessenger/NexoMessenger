@@ -159,6 +159,8 @@ function progressOf(e, s) {
   } else if (e.progressKind === 'pythonPractice') {
     done = Object.keys(completed).filter(id => id.startsWith('python-') && (s.practice?.[id] || completed[id])).length;
     done = Math.min(total, done);
+  } else if (e.progressKind === 'fire') {
+    done = (s.achievements || []).includes('firefighter') ? 1 : 0;
   } else if (e.progressKind === 'weekendXp') {
     total = 1;
     done = isDoubleXpActive() ? 1 : 0;

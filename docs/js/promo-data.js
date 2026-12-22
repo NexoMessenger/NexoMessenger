@@ -37,6 +37,13 @@ export const DEFAULT_PROMOS = [
     story: { desc: 'Отправься в ночное путешествие по железной дороге. Изучи условия Python, научись управлять освещением виртуального поезда и меняй погоду в симуляторе.', level: 'Начальный', time: '15 минут', xpText: '+100 XP', cta: 'Начать миссию' }
   },
   {
+    id: 'fire-deploy', title: 'Пятничный деплой', badge: 'КВЕСТ НА ВРЕМЯ', badgeType: 'event', xp: '+200 XP',
+    type: 'event', image: IMG + 'fire-deploy.jpg', href: '/NexoMessenger/fire.html',
+    openMode: 'direct', priority: 4.5, active: true, startAt: null, endAt: null,
+    focal: '50% 45%', overlay: 100, titleColor: '#ffffff', titleSize: 19, textPos: 'bottom-left',
+    story: { desc: 'Сайт магазина упал в пятницу вечером: Error 500, паникующий менеджер и боевой код с двумя ошибками. У тебя 5 минут, чтобы найти баги по логам и выкатить фикс.', level: 'Начальный+', time: '5 минут', xpText: 'до +200 XP и бейдж «Пожарный»', cta: 'Тушить пожар!' }
+  },
+  {
     id: 'weekly-tournament', title: 'Турнир недели', badge: 'СОРЕВНОВАНИЕ', badgeType: 'event',
     type: 'event', image: IMG + 'weekly-tournament.jpg', href: '/NexoMessenger/events',
     openMode: 'story', priority: 5, active: true, startAt: null, endAt: null,
@@ -153,13 +160,21 @@ export const DEFAULT_PROMOS = [
 // Гостевой порядок: сначала то, что объясняет школу и ведёт в первый урок.
 export const GUEST_ORDER = [
   'python-start', 'video-python', 'video-html', 'video-css', 'video-js', 'threejs-racing', 'first-website', 'nexora-rail', 'nex-guide', 'javascript',
-  'css-magic', 'create-game', 'night-express', 'seven-days', 'certificate',
+  'css-magic', 'create-game', 'night-express', 'fire-deploy', 'seven-days', 'certificate',
   'weekly-tournament', 'double-xp', 'metro-driver', 'winter-rail', 'java'
 ];
 
 // ─── События школы ────────────────────────────────────────────────────────────
 // progressKind: streak | rail | project | pythonPractice | weekendXp
 export const DEFAULT_EVENTS = [
+  {
+    id: 'fire-deploy', title: 'Пятничный деплой: тушение пожара', kindLabel: 'КВЕСТ НА ВРЕМЯ',
+    desc: 'Интерактивный квест про настоящую аварию: сайт магазина ShopSphere упал сразу после деплоя. Читай живые логи, найди две ошибки в боевом коде и выкатывай фикс за 5 минут — менеджер в чате будет паниковать каждые 30 секунд.',
+    conditions: 'Открой квест, исправь код в редакторе и нажми «Задеплоить фикс». Каждая неудачная попытка отнимает 30 секунд.',
+    image: IMG + 'fire-deploy.jpg', href: '/NexoMessenger/fire.html', ctaText: 'Начать тушение',
+    rewardXp: 0, rewardText: 'до +200 XP и бейдж «Пожарный»',
+    startAt: null, endAt: null, progressKind: 'fire', target: 1
+  },
   {
     id: 'seven-days', title: '7 дней программирования', kindLabel: 'ЧЕЛЛЕНДЖ',
     desc: 'Выполняй минимум одно задание каждый день в течение семи дней. Уроки, практика, тесты и задания дня — всё засчитывается.',
