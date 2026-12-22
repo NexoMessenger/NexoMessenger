@@ -39,7 +39,7 @@ self.onmessage = async function (ev) {
   try {
     var gen = await ensureModel();
     var out = await gen(data.messages, {
-      max_new_tokens: usedDevice === 'webgpu' ? 620 : 170,
+      max_new_tokens: usedDevice === 'webgpu' ? 450 : 130,
       temperature: 0.6,
       top_p: 0.9,
       repetition_penalty: 1.08,

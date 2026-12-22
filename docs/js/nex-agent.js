@@ -220,8 +220,14 @@
     //    если починят — подхватится автоматически.
     // Не ответил ни один — локальная база знаний (localAnswer в send()).
     var PRESETS = {
-      groq: { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-120b' },
-      orov: { url: 'https://openrouter.ai/api/v1/chat/completions', model: 'openrouter/free' }
+      groq: { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-120b',
+        hint: 'Бесплатный ключ Groq выдаётся за минуту на console.groq.com (API Keys → Create API Key), карта не нужна. Ключ хранится только в вашем браузере — сюда вставляйте только свой ключ.' },
+      orov: { url: 'https://openrouter.ai/api/v1/chat/completions', model: 'openrouter/free',
+        hint: 'Ключ OpenRouter: openrouter.ai/settings/keys (вход через Google или GitHub). Бесплатные модели дают 50 запросов в день без покупок. Ключ хранится только в вашем браузере.' },
+      pol: { url: 'https://gen.pollinations.ai/v1/chat/completions', model: 'openai/gpt-5.4-nano',
+        hint: 'Ключ Pollinations: войдите на enter.pollinations.ai через GitHub, выполните пару заданий Quests — даётся около $3 бесплатных кредитов (это примерно тысяча коротких ответов). Сам ключ создаётся на странице /keys. Ключ хранится только в вашем браузере.' },
+      hf: { url: 'https://router.huggingface.co/v1/chat/completions', model: 'Qwen/Qwen2.5-7B-Instruct',
+        hint: 'Токен Hugging Face: huggingface.co → Settings → Access Tokens (нужен доступ Inference Providers). Каждый месяц этим токеном начисляется $0.10 бесплатных кредитов. Ключ хранится только в вашем браузере.' }
     };
     function loadBYOK() { try { var v = localStorage.getItem('nexora:agentKey'); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
     function saveBYOK(v) { try { if (v) localStorage.setItem('nexora:agentKey', JSON.stringify(v)); else localStorage.removeItem('nexora:agentKey'); } catch (e) { /* ключ не сохранился — браузер без хранилища */ } }
@@ -365,6 +371,8 @@
           '<div class="nex-agent-presets">' +
             '<button type="button" class="nex-agent-preset" data-preset="groq">Groq — бесплатно</button>' +
             '<button type="button" class="nex-agent-preset" data-preset="orov">OpenRouter</button>' +
+            '<button type="button" class="nex-agent-preset" data-preset="pol">Pollinations</button>' +
+            '<button type="button" class="nex-agent-preset" data-preset="hf">Hugging Face</button>' +
           '</div>' +
           '<label class="nex-agent-set-label">Адрес API<input class="nex-agent-url" type="text" spellcheck="false"></label>' +
           '<label class="nex-agent-set-label">Модель<input class="nex-agent-model" type="text" spellcheck="false"></label>' +
@@ -523,9 +531,11 @@
       var modelIn = panel.querySelector('.nex-agent-model');
       var keyIn = panel.querySelector('.nex-agent-key');
       var setStatus = panel.querySelector('.nex-agent-set-status');
+      var hintEl = panel.querySelector('.nex-agent-set-hint');
       function fillSettings() {
         var cur = loadBYOK() || PRESETS.groq;
         urlIn.value = cur.url; modelIn.value = cur.model; keyIn.value = cur.key || '';
+        for (var k in PRESETS) { if (PRESETS[k].url === cur.url && PRESETS[k].hint) { hintEl.textContent = PRESETS[k].hint; break; } }
       }
       panel.querySelector('.nex-agent-gear').addEventListener('click', function () {
         var wasHidden = settingsEl.hidden;
@@ -537,6 +547,7 @@
           var pr = PRESETS[b.getAttribute('data-preset')];
           if (!pr) return;
           urlIn.value = pr.url; modelIn.value = pr.model;
+          if (pr.hint) hintEl.textContent = pr.hint;
           setStatus.textContent = 'Выбран пресет: ' + pr.model + '. Вставьте ключ и нажмите «Сохранить ключ».';
         });
       });
