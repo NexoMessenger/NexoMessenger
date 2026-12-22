@@ -1341,14 +1341,14 @@ body::after{
 .preloader{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:radial-gradient(700px 420px at 50% 0%,rgba(0,255,136,.10),transparent 60%),var(--bg);transition:opacity .45s ease}
 .preloader.done{opacity:0;pointer-events:none}
 .pre-inner{display:flex;flex-direction:column;align-items:center;gap:18px}
-.pre-logo{width:84px;height:84px;animation:pre-breathe 1.6s ease-in-out infinite;filter:drop-shadow(0 14px 30px rgba(0,201,120,.35))}
-.pre-logo svg{width:100%;height:100%;display:block}
-@keyframes pre-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
-.pre-dots{display:flex;gap:8px}
-.pre-dots span{width:12px;height:12px;border-radius:50%;background:var(--green);animation:pre-bounce 1s ease-in-out infinite}
-.pre-dots span:nth-child(2){background:var(--emerald);animation-delay:.15s}
-.pre-dots span:nth-child(3){background:var(--mint);animation-delay:.3s}
-@keyframes pre-bounce{0%,100%{transform:translateY(0)}40%{transform:translateY(-12px)}}
+.pre-tile{width:92px;height:92px;border-radius:28px;background:linear-gradient(150deg,var(--green),var(--emerald));display:grid;place-items:center;box-shadow:0 18px 44px rgba(0,201,120,.38),inset 0 2px 0 rgba(255,255,255,.35);animation:pre-breathe 1.6s ease-in-out infinite}
+@keyframes pre-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+.pre-glyph{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:800;font-size:32px;letter-spacing:-.02em;color:#04150b;line-height:1}
+.pre-glyph.pop{animation:pre-pop .18s ease}
+@keyframes pre-pop{0%{transform:scale(.65);opacity:.35}100%{transform:scale(1);opacity:1}}
+.pre-word{font-weight:800;font-size:15px;letter-spacing:.42em;text-indent:.42em;color:var(--text)}
+.pre-bar{width:190px;height:5px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+.pre-bar span{display:block;height:100%;width:8%;border-radius:99px;background:linear-gradient(90deg,var(--emerald),var(--green),var(--mint));transition:width .3s ease}
 .pre-text{color:var(--muted);font-weight:700;font-size:14px;letter-spacing:.04em}
 .page-progress{position:fixed;top:0;left:0;height:4px;width:0;z-index:10000;background:linear-gradient(90deg,var(--emerald),var(--green),var(--mint));border-radius:0 4px 4px 0;opacity:0;transition:width .8s ease,opacity .3s ease;box-shadow:0 0 12px rgba(0,255,136,.55)}
 .page-progress.on{width:82%;opacity:1}
@@ -1362,7 +1362,7 @@ body::after{
 .course-card:hover,.bundle-card:hover{transform:translateY(-4px);border-color:rgba(0,255,136,.35);box-shadow:0 18px 40px rgba(0,0,0,.45)}
 input,select,textarea{border-radius:16px}
 .lang-chip{border-radius:999px}
-@media (prefers-reduced-motion:reduce){.pre-dots span,.pre-logo,.skel-line,.btn.is-loading::after{animation:none}}
+@media (prefers-reduced-motion:reduce){.pre-tile,.pre-glyph,.skel-line,.btn.is-loading::after{animation:none}}
 
 /* ═══ FX ×100: скроллбар-пузырьки, появления, рябь, кнопка «наверх», подвал XL ═══ */
 html{scroll-behavior:smooth}
@@ -1548,3 +1548,15 @@ html{scroll-behavior:smooth}
 .ia-scene-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
 .ia-scene-sliders label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .ia-scene-sliders input { flex: 1; accent-color: var(--green); }
+
+/* ── Мобильная нижняя навигация волной приложения ── */
+.app-tabbar{display:none}
+@media(max-width:860px){
+  .app-tabbar{display:flex;position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:900;background:rgba(10,15,12,.88);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:22px;padding:7px 6px;box-shadow:0 18px 40px rgba(0,0,0,.5)}
+  .app-tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--muted);text-decoration:none;font-size:11px;font-weight:700;padding:7px 2px 5px;border-radius:14px;line-height:1.1}
+  .app-tabbar a.active{color:var(--mint);background:rgba(0,255,136,.13)}
+  .app-tabbar a:active{transform:scale(.96)}
+  body.has-app-tabbar{padding-bottom:92px}
+  body.has-app-tabbar .nex-agent-fab{bottom:104px}
+  body.has-app-tabbar .to-top{bottom:104px}
+}
