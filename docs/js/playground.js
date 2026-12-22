@@ -143,6 +143,10 @@ function buildEditorPane() {
 
 function starterValue(f) {
   if (mode === 'python') return STARTERS.python;
+  try { // код от NEX-агента: один раз подставляем в первый файл и забываем
+    const handed = localStorage.getItem('nexora:agentSite');
+    if (handed && filesForMode()[0] === f) { localStorage.removeItem('nexora:agentSite'); return handed; }
+  } catch { /* без передачи кода */ }
   return STARTERS.web[f] || '';
 }
 

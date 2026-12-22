@@ -44,7 +44,8 @@
       'Ученики получают XP за уроки и монеты NEX; новичку дают 100 NEX, каждый день можно забрать ещё 50 NEX. Прогресс хранится в браузере ученика.',
       'Полезные страницы: /courses — каталог курсов, /dashboard.html — кабинет, /videos.html — видеоуроки, /playground — песочница (код прямо в браузере), /donate.html — PRO-пакеты, /legal.html#support — поддержка.',
       'Если спрашивают про код — веди подсказками по шагам, а не выдавай готовое решение целиком; приглашай попробовать в песочнице или уроке.',
-      'Не выдумывай функции и цены, которых не существует. Если не знаешь — честно скажи и направь в раздел поддержки.'
+      'Не выдумывай функции и цены, которых не существует. Если не знаешь — честно скажи и направь в раздел поддержки.',
+      'Если ученик просит сделать сайт, страницу, лендинг, визитку или мини-игру — ответь одной короткой фразой и сразу следом дай ОДИН полный самодостаточный HTML-файл в блоке ```html: весь CSS в <style>, весь JS в <script> внутри файла, без внешних файлов (картинки допустимы по https-ссылкам). Страница должна сразу работать в предпросмотре. После кода ничего не пиши.'
     ].join(' ');
 
     var LOGO = '<svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="19" fill="#00C978"/><ellipse cx="21" cy="13" rx="11" ry="5.5" fill="#FFFFFF" opacity="0.22" transform="rotate(-16 21 13)"/><path d="M21 46V20L43 46V20" stroke="#F5FFF9" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49" cy="14" r="4" fill="#F5FFF9"/></svg>';
@@ -106,6 +107,19 @@
       if (/кто ты|что умеешь|твои возможности|как зовут/.test(t)) {
         return 'Я NEX — помощник Академии. Подсказываю, какой курс выбрать, объясняю сложное простыми словами, помогаю не застрять в задании и отвечаю про монеты, прогресс и сертификаты. Спрашивай что угодно!';
       }
+      if (/(сделай|создай|собери|напиши|сгенерир)/.test(t) && /(сайт|страниц|лендинг|визитку|мини-игру|мини игру)/.test(t)) {
+        var starter = [
+          '<!DOCTYPE html>', '<html lang="ru"><head><meta charset="utf-8">',
+          '<title>Мой первый сайт</title>',
+          '<style>body{margin:0;font-family:system-ui,sans-serif;background:#060807;color:#F5FFF9;display:grid;place-items:center;min-height:100vh;text-align:center}h1{color:#00FF88}.btn{background:#00C978;color:#04150b;border:0;border-radius:999px;padding:14px 26px;font-size:17px;font-weight:800;cursor:pointer;box-shadow:0 6px 0 #009e63}.btn:active{transform:translateY(4px);box-shadow:0 2px 0 #009e63}</style>',
+          '</head><body><main><h1>Мой первый сайт от NEX</h1>',
+          '<p>Живой генератор сейчас недоступен, но вот стартовая заготовка — покликай кнопку!</p>',
+          '<button class="btn" id="b">Нажми меня</button><p id="n"></p>',
+          '<script>var c=0;document.getElementById("b").onclick=function(){c++;document.getElementById("n").textContent="Нажато: "+c};</script>',
+          '</main></body></html>'
+        ].join('\n');
+        return 'Собираю сайт! Живая генерация сейчас недоступна, поэтому держи мою любимую стартовую заготовку — кнопка ниже откроет её в предпросмотре справа:\n\n```html\n' + starter + '\n```';
+      }
       if (/код|программ|задани|урок|не понимаю|помоги|объясни/.test(t)) {
         return 'Давай разберёмся по шагам: открой урок /courses и двигайся по подсказкам — гид NEX в уроке ведёт за руку. А свой код можно прогнать в песочнице /playground и посмотреть, где именно что-то пошло не так.';
       }
@@ -119,7 +133,12 @@
     // ── Живой ответ из бесплатного API ──
     function askAI(history) {
       var msgs = [{ role: 'system', content: SYSTEM }];
-      history.slice(-10).forEach(function (m) { msgs.push({ role: m.role, content: m.content }); });
+      history.slice(-10).forEach(function (m) {
+        var c = String(m.content).replace(/```[\s\S]*?```/g, function (mm) {
+          return mm.length > 1600 ? '[код страницы уже показан ученику в предпросмотре]' : mm;
+        });
+        msgs.push({ role: m.role, content: c });
+      });
       var ctrl = ('AbortController' in window) ? new AbortController() : null;
       var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 25000) : null;
       return fetch(API, {
@@ -183,6 +202,89 @@
       var greeted = false, busy = false, opened = false;
       var history = [];
 
+      var preview = document.createElement('aside');
+      preview.className = 'nex-preview';
+      preview.setAttribute('aria-label', 'Предпросмотр сайта от NEX');
+      preview.setAttribute('aria-hidden', 'true');
+      preview.innerHTML =
+        '<div class="nex-preview-head">' +
+          '<span class="nex-preview-title">Предпросмотр сайта</span>' +
+          '<span class="nex-preview-actions">' +
+            '<button type="button" class="nex-preview-btn" data-act="pg">В песочницу</button>' +
+            '<button type="button" class="nex-preview-btn primary" data-act="close">Закрыть</button>' +
+          '</span>' +
+        '</div>' +
+        '<iframe class="nex-preview-frame" sandbox="allow-scripts" title="Сайт, сделанный NEX"></iframe>';
+      document.body.appendChild(preview);
+      var previewFrame = preview.querySelector('.nex-preview-frame');
+      var previewCode = '';
+      var previewOpen = false;
+      function openPreview(code) {
+        if (!code) return;
+        previewCode = code;
+        previewFrame.srcdoc = code;
+        preview.classList.add('open');
+        preview.setAttribute('aria-hidden', 'false');
+        previewOpen = true;
+      }
+      function closePreview() {
+        preview.classList.remove('open');
+        preview.setAttribute('aria-hidden', 'true');
+        previewOpen = false;
+      }
+      function openInPlayground(code) {
+        if (!code) return;
+        try { localStorage.setItem('nexora:agentSite', code); } catch (e) { /* песочница откроется пустой */ }
+        window.location.href = '/NexoMessenger/playground';
+      }
+      preview.querySelector('[data-act="close"]').addEventListener('click', closePreview);
+      preview.querySelector('[data-act="pg"]').addEventListener('click', function () { openInPlayground(previewCode); });
+
+      function extractCode(text) {
+        var m = /```(\w*)\n?([\s\S]*?)```/.exec(text);
+        if (!m) return null;
+        return m[2].replace(/\n$/, '');
+      }
+      function makeActions(code) {
+        var acts = document.createElement('div');
+        acts.className = 'nex-agent-acts';
+        var b1 = document.createElement('button');
+        b1.type = 'button'; b1.className = 'nex-agent-act primary'; b1.textContent = '▶ Показать сайт';
+        b1.addEventListener('click', function () { openPreview(code); });
+        var b2 = document.createElement('button');
+        b2.type = 'button'; b2.className = 'nex-agent-act'; b2.textContent = 'В песочницу';
+        b2.addEventListener('click', function () { openInPlayground(code); });
+        var b3 = document.createElement('button');
+        b3.type = 'button'; b3.className = 'nex-agent-act'; b3.textContent = 'Копировать код';
+        b3.addEventListener('click', function () {
+          var done = function () { b3.textContent = 'Скопировано ✓'; setTimeout(function () { b3.textContent = 'Копировать код'; }, 1600); };
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, done);
+          else done();
+        });
+        acts.appendChild(b1); acts.appendChild(b2); acts.appendChild(b3);
+        return acts;
+      }
+      function renderBot(bubble, text) {
+        bubble.textContent = '';
+        var re = /```(\w*)\n?([\s\S]*?)```/g, last = 0, m, any = false;
+        function addText(s) {
+          s = s.trim();
+          if (s) { var d = document.createElement('div'); d.textContent = s; bubble.appendChild(d); }
+        }
+        while ((m = re.exec(text))) {
+          any = true;
+          addText(text.slice(last, m.index));
+          var code = m[2].replace(/\n$/, '');
+          var pre = document.createElement('pre'); pre.className = 'nex-agent-code';
+          var cd = document.createElement('code'); cd.textContent = code; pre.appendChild(cd);
+          bubble.appendChild(pre);
+          bubble.appendChild(makeActions(code));
+          last = m.index + m[0].length;
+        }
+        addText(text.slice(last));
+        if (!any && !bubble.childNodes.length) bubble.textContent = text;
+      }
+
       function scrollDown() { msgsEl.scrollTop = msgsEl.scrollHeight; }
       function addMsg(role, text) {
         var row = document.createElement('div');
@@ -211,7 +313,9 @@
       fab.addEventListener('click', function () { setOpen(!panel.classList.contains('open')); });
       panel.querySelector('.nex-agent-close').addEventListener('click', function () { setOpen(false); });
       document.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Escape' && panel.classList.contains('open')) setOpen(false);
+        if (ev.key !== 'Escape') return;
+        if (previewOpen) closePreview();
+        else if (panel.classList.contains('open')) setOpen(false);
       });
       Array.prototype.forEach.call(panel.querySelectorAll('.nex-agent-chip'), function (chip) {
         chip.addEventListener('click', function () { send(chip.getAttribute('data-q')); });
@@ -229,7 +333,9 @@
         typing.querySelector('.nex-agent-bubble').innerHTML =
           '<span class="nex-agent-typing"><i></i><i></i><i></i></span>';
         function finish(reply, fromAI) {
-          typing.querySelector('.nex-agent-bubble').textContent = reply;
+          renderBot(typing.querySelector('.nex-agent-bubble'), reply);
+          var builtCode = extractCode(reply);
+          if (builtCode && previewOpen) openPreview(builtCode);
           history.push({ role: 'assistant', content: reply });
           if (history.length > 24) history = history.slice(-24);
           busy = false;
