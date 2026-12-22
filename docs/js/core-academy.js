@@ -26,3 +26,35 @@ export {
   cosmeticState, getEquippedCosmetic, buyCosmetic, equipCosmetic, shopFrameClass,
   applyUiMode, recordCertificate, getCertificates
 } from './academy-store.js';
+
+import { SHOP_ITEMS } from './shop-data.js';
+import { loadState as _loadStateForTheme, cosmeticState as _cosmeticStateForTheme } from './academy-store.js';
+
+/** Применить тему оформления: data-theme на <html> + анимированный градиент-слой для платных. */
+export function applyTheme(state = null) {
+  try {
+    const s = state || _loadStateForTheme();
+    const cos = _cosmeticStateForTheme(s);
+    let item = SHOP_ITEMS.find(i => i.id === cos.equipped.theme && i.slot === 'theme') || null;
+    if (!item || (item.price > 0 && !cos.owned[item.id])) {
+      item = SHOP_ITEMS.find(i => i.id === 'theme-izumrud') || null;
+    }
+    if (!item) return;
+    const root = document.documentElement;
+    root.dataset.theme = String(item.id).replace(/^theme-/, '');
+    root.classList.toggle('theme-anim', !!item.premium);
+    let layer = document.getElementById('themeBgLayer');
+    if (item.premium) {
+      if (!layer) {
+        layer = document.createElement('div');
+        layer.id = 'themeBgLayer';
+        layer.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(layer);
+      }
+    } else if (layer) {
+      layer.remove();
+    }
+  } catch { /* тема необязательна */ }
+}
+applyTheme();
+try { window.addEventListener('nexora:shop', () => applyTheme()); } catch { /* noop */ }

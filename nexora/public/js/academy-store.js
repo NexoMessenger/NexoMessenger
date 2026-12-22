@@ -82,7 +82,7 @@ function defaultState() {
       balance: 100, flags: {}, owned: {},
       ledger: [{ id: uid('nx'), at: Date.now(), delta: 100, balance: 100, kind: 'welcome', reason: 'Стартовый бонус нового аккаунта' }]
     },
-    shop: { owned: {}, equipped: { frame: null, background: null } },
+    shop: { owned: {}, equipped: { frame: null, background: null, theme: null } },
     certificates: [], // выданные сертификаты: {number, course, courseName, name, date, at}
     createdAt: Date.now()
   };
@@ -113,7 +113,7 @@ export function loadState() {
 export const NEX_REWARDS = { theory: 5, practice: 15, project: 30, quiz: 10, course: 100, achievement: 15, railMission: 5 };
 export const WELCOME_BONUS_NEX = 100;
 // Демо-промокоды: каждый активируется один раз на аккаунт.
-export const PROMO_CODES = { NEXSTART: 300, FIRST100: 100 };
+export const PROMO_CODES = { NEXSTART: 300, FIRST100: 100, NEX10000: 10000 };
 
 function normalizeWallet(w) {
   const base = { balance: WELCOME_BONUS_NEX, flags: {}, owned: {}, ledger: [] };
@@ -393,7 +393,7 @@ export function claimPromo(rawCode) {
 // s.shop = { owned: {itemId: {boughtAt, price, slot}}, equipped: {frame, background} }.
 
 function normalizeShop(sh) {
-  const base = { owned: {}, equipped: { frame: null, background: null } };
+  const base = { owned: {}, equipped: { frame: null, background: null, theme: null } };
   if (!sh || typeof sh !== 'object' || Array.isArray(sh)) return base;
   const owned = (sh.owned && typeof sh.owned === 'object' && !Array.isArray(sh.owned)) ? sh.owned : {};
   const eq = (sh.equipped && typeof sh.equipped === 'object' && !Array.isArray(sh.equipped)) ? sh.equipped : {};
@@ -401,7 +401,8 @@ function normalizeShop(sh) {
     owned,
     equipped: {
       frame: typeof eq.frame === 'string' && owned[eq.frame] ? eq.frame : null,
-      background: typeof eq.background === 'string' && owned[eq.background] ? eq.background : null
+      background: typeof eq.background === 'string' && owned[eq.background] ? eq.background : null,
+      theme: typeof eq.theme === 'string' ? eq.theme : null
     }
   };
 }
@@ -444,7 +445,14 @@ export function buyCosmetic(itemId, price, name = '', slot = '') {
     dispatchShop(s);
     return { ok: true, balance: w.balance, reason: 'owned' };
   }
-  if (!(cost > 0)) return { ok: false, balance: w.balance, reason: 'bad-price' };
+  if (!(cost > 0)) {
+    // Бесплатный товар (темы за 0 NEX): отдаём без списания и сразу надеваем.
+    sh.owned[itemId] = { boughtAt: Date.now(), price: 0, slot: slot || '' };
+    if (slot) sh.equipped[slot] = itemId;
+    saveState(s);
+    dispatchShop(s);
+    return { ok: true, balance: w.balance, reason: 'free' };
+  }
   if (w.balance < cost) return { ok: false, balance: w.balance, reason: 'not-enough', need: cost - w.balance };
   sh.owned[itemId] = { boughtAt: Date.now(), price: cost, slot: slot || '' };
   creditNex(s, -cost, `Магазин: «${name || itemId}»`, 'shop', false);

@@ -322,7 +322,9 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   const items = shopMod.SHOP_ITEMS;
   const frames = items.filter(i => i.slot === 'frame');
   const backgrounds = items.filter(i => i.slot === 'background');
-  check('shop: есть рамки и фоны с ценами', frames.length >= 4 && backgrounds.length >= 5 && items.every(i => i.price > 0 && i.name && i.className));
+  const themes = items.filter(i => i.slot === 'theme');
+  check('shop: есть рамки и фоны с ценами', frames.length >= 4 && backgrounds.length >= 5 && [...frames, ...backgrounds].every(i => i.price > 0 && i.name && i.className));
+  check('shop: темы — бесплатные и премиум с градиентами', themes.length === 12 && themes.some(i => i.price === 0) && themes.filter(i => i.premium).length === 9 && themes.every(i => Array.isArray(i.grads) && i.grads.length === 3));
   check('shop: снегопад на месте', backgrounds.some(i => i.id === 'bg-snow' && i.fx === 'snow'));
   check('shop: у фонов есть анимированные эффекты', backgrounds.some(i => i.fx === 'stars') && backgrounds.some(i => i.fx === 'matrix'));
   const storeSrc3 = readFileSync(new URL('../public/js/academy-store.js', import.meta.url), 'utf8');
