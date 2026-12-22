@@ -271,7 +271,8 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
 {
   const coreSrc = readFileSync(new URL('../public/js/core.js', import.meta.url), 'utf8');
   check('auth: модалка с видом кода и ручным вводом', coreSrc.includes('auth-view-code') && coreSrc.includes('offerDemoCode') && !coreSrc.includes('playAutofill') && coreSrc.includes('finishDemoLogin') && coreSrc.includes('novalidate') && coreSrc.includes('handleAuthSubmit') && !coreSrc.includes('type="password" required'));
-  check('auth: по умолчанию вход, внизу «Создайте новый»', coreSrc.includes('Создайте новый'));
+  check('auth: переключатель «Создать аккаунт / Войти» сверху модалки', coreSrc.includes('auth-tab') && coreSrc.includes('Создать аккаунт') && coreSrc.includes('data-switch="login"'));
+  check('auth: сплит-панель, глаз пароля, согласие, соцзаглушки', coreSrc.includes('auth-split') && coreSrc.includes('authEye') && coreSrc.includes('auth-agree') && coreSrc.includes('authGoogle'));
   check('auth: шкала силы пароля (scorePassword)', coreSrc.includes('scorePassword') && coreSrc.includes('auth-pw-fill'));
   const cssSrc = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
   check('auth: стили шкалы (weak/medium/strong) и OTP-ячеек', cssSrc.includes('.pw-bar i.strong') && cssSrc.includes('.pw-bar i.weak') && cssSrc.includes('.otp-box.ok'));

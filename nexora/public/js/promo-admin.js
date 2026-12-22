@@ -3,7 +3,7 @@
 // Все правки сохраняются в localStorage и на сервере (/api/admin-promos,
 // /api/admin-events) и сразу появляются на главной и на /events без кода.
 
-import { esc, icon, store, toast } from './core.js?v=authfix2';
+import { esc, icon, store, toast } from './core.js?v=authfix3';
 import { DEFAULT_PROMOS, DEFAULT_EVENTS } from './promo-data.js';
 import { openStories } from './promo-carousel.js';
 

@@ -533,48 +533,83 @@ export function ensureAuthModal() {
   dlg.id = 'auth-dialog';
   dlg.className = 'modal';
   dlg.innerHTML = `
-    <form class="modal-card auth-card" id="auth-form" method="dialog" novalidate>
-      <button type="button" class="modal-close" data-close aria-label="Закрыть">${icon('x', 18)}</button>
-      <div class="auth-logo">${icon('sparkles', 22)}</div>
-
-      <div id="auth-view-main">
-        <h3 id="auth-title">Вход в NEXORA ACADEMY</h3>
-        <p class="muted small" id="auth-note">Демо-режим: аккаунт хранится только в этом браузере.</p>
-        <div class="field" id="auth-name-field" hidden>
-          <label for="auth-name">Имя</label>
-          <input id="auth-name" type="text" autocomplete="name" placeholder="Как к вам обращаться" />
+    <div class="auth-split">
+      <aside class="auth-side">
+        <div class="auth-side-top">
+          <span class="auth-brand"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="19" style="fill:var(--emerald)"/><ellipse cx="21" cy="13" rx="11" ry="5.5" fill="#FFFFFF" opacity="0.22" transform="rotate(-16 21 13)"/><path d="M21 46V20L43 46V20" stroke="#F5FFF9" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49" cy="14" r="4" fill="#F5FFF9"/></svg>NEXORA</span>
+          <button type="button" class="auth-back" data-close>На сайт →</button>
         </div>
-        <div class="field">
-          <label for="auth-email">Email</label>
-          <input id="auth-email" type="email" required autocomplete="email" placeholder="you@example.com" />
-        </div>
-        <div class="field" id="auth-password-field">
-          <label for="auth-password">Пароль</label>
-          <input id="auth-password" type="password" autocomplete="current-password" placeholder="Минимум 6 символов" />
-          <div id="auth-pw-meter" hidden>
-            <div class="pw-bar"><i id="auth-pw-fill"></i></div>
-            <span id="auth-pw-label"></span>
+        <div class="auth-side-bottom">
+          <p class="auth-slogan" id="authSlogan">Учись кодить.<br>Создавай своё.</p>
+          <div class="auth-dots" id="authDots">
+            <button type="button" class="on" data-slide="0" aria-label="Слайд 1"></button>
+            <button type="button" data-slide="1" aria-label="Слайд 2"></button>
+            <button type="button" data-slide="2" aria-label="Слайд 3"></button>
           </div>
         </div>
-        <p class="form-error" id="auth-error" hidden></p>
-        <button type="submit" class="btn btn-primary btn-block" id="auth-submit">${icon('lock', 16)} Войти</button>
-        <p class="small muted center" id="auth-switch"></p>
-      </div>
+      </aside>
+      <form class="modal-card auth-card" id="auth-form" method="dialog" novalidate>
+        <button type="button" class="modal-close" data-close aria-label="Закрыть">${icon('x', 18)}</button>
+        <div class="auth-tabs" role="tablist" aria-label="Регистрация или вход">
+          <button type="button" class="auth-tab" data-switch="register">Создать аккаунт</button>
+          <button type="button" class="auth-tab" data-switch="login">Войти</button>
+        </div>
 
-      <div id="auth-view-code" hidden>
-        <h3>Проверь почту</h3>
-        <p class="muted small">Отправили 6-значный код на <strong id="auth-code-email" style="color:var(--text)"></strong>.<br><span id="auth-code-hint">Демо-режим: введи код вручную.</span></p>
-        <div class="otp-row" id="auth-otp">
-          ${[0, 1, 2, 3, 4, 5].map(() => '<input class="otp-box" type="text" maxlength="1" inputmode="numeric" autocomplete="one-time-code" aria-label="Цифра кода">').join('')}
+        <div id="auth-view-main">
+          <h3 id="auth-title">Вход в аккаунт</h3>
+          <p class="muted small" id="auth-note">Демо-режим: аккаунт хранится только в этом браузере.</p>
+          <div class="auth-names" id="auth-name-field" hidden>
+            <div class="field">
+              <label for="auth-name">Имя</label>
+              <input id="auth-name" type="text" autocomplete="given-name" placeholder="Имя" />
+            </div>
+            <div class="field">
+              <label for="auth-lastname">Фамилия</label>
+              <input id="auth-lastname" type="text" autocomplete="family-name" placeholder="Фамилия" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="auth-email">Email</label>
+            <input id="auth-email" type="email" required autocomplete="email" placeholder="you@example.com" />
+          </div>
+          <div class="field" id="auth-password-field">
+            <label for="auth-password">Пароль</label>
+            <div class="auth-pw-wrap">
+              <input id="auth-password" type="password" autocomplete="current-password" placeholder="Минимум 6 символов" />
+              <button type="button" class="auth-eye" id="authEye" aria-label="Показать пароль">${icon('eye', 18)}</button>
+            </div>
+            <div id="auth-pw-meter" hidden>
+              <div class="pw-bar"><i id="auth-pw-fill"></i></div>
+              <span id="auth-pw-label"></span>
+            </div>
+          </div>
+          <label class="auth-agree" id="auth-agree-row"><input type="checkbox" id="auth-agree"> <span>Согласен с <a href="/NexoMessenger/legal.html" target="_blank" rel="noopener">условиями</a> сервиса</span></label>
+          <p class="form-error" id="auth-error" hidden></p>
+          <button type="submit" class="btn btn-primary btn-block" id="auth-submit">${icon('lock', 16)} Войти</button>
+          <div class="auth-social">
+            <span class="auth-divider">или продолжи с</span>
+            <div class="auth-social-btns">
+              <button type="button" class="auth-soc" id="authGoogle"><span class="auth-soc-g" aria-hidden="true">G</span> Google</button>
+              <button type="button" class="auth-soc" id="authApple"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.7 12.9c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-2-3.5-2-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.9-1.6 0-3.1 1-4 2.4-1.7 2.9-.4 7.3 1.2 9.7.8 1.2 1.7 2.5 2.9 2.4 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.2 0 2-1.1 2.8-2.3.9-1.3 1.2-2.6 1.3-2.6-.1 0-2.5-1-2.9-3.9zM14.2 5.6c.7-.8 1.1-1.9 1-3-1 .1-2.1.6-2.8 1.4-.6.7-1.2 1.9-1 3 1 .1 2.1-.5 2.8-1.4z"/></svg> Apple</button>
+            </div>
+          </div>
         </div>
-        <p class="otp-status" id="auth-otp-status"></p>
-        <p class="form-error" id="auth-code-error" hidden></p>
-        <div class="auth-code-actions">
-          <button type="button" class="nex-text-btn" id="auth-code-resend">Отправить код ещё раз</button>
-          <button type="button" class="nex-text-btn" id="auth-code-back">Назад</button>
+
+        <div id="auth-view-code" hidden>
+          <h3>Проверь почту</h3>
+          <p class="muted small">Отправили 6-значный код на <strong id="auth-code-email" style="color:var(--text)"></strong>.<br><span id="auth-code-hint">Демо-режим: введи код вручную.</span></p>
+          <div class="otp-row" id="auth-otp">
+            ${[0, 1, 2, 3, 4, 5].map(() => '<input class="otp-box" type="text" maxlength="1" inputmode="numeric" autocomplete="one-time-code" aria-label="Цифра кода">').join('')}
+          </div>
+          <p class="otp-status" id="auth-otp-status"></p>
+          <p class="form-error" id="auth-code-error" hidden></p>
+          <div class="auth-code-actions">
+            <button type="button" class="nex-text-btn" id="auth-code-resend">Отправить код ещё раз</button>
+            <button type="button" class="nex-text-btn" id="auth-code-back">Назад</button>
+          </div>
         </div>
-      </div>
-    </form>`;
+      </form>
+    </div>`;
   document.body.appendChild(dlg);
   if (typeof dlg.showModal !== 'function') dlg.showModal = () => dlg.setAttribute('open', '');
   if (typeof dlg.close !== 'function') dlg.close = () => dlg.removeAttribute('open');
@@ -621,13 +656,12 @@ export function ensureAuthModal() {
   pwInput.addEventListener('input', renderMeter);
 
   const render = () => {
-    $('#auth-title').textContent = mode === 'login' ? 'Вход в NEXORA ACADEMY' : 'Создай аккаунт';
+    $('#auth-title').textContent = mode === 'login' ? 'Вход в аккаунт' : 'Создай аккаунт';
     $('#auth-name-field').hidden = mode === 'login';
     pwInput.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
     $('#auth-submit').innerHTML = `${icon('lock', 16)} ${mode === 'login' ? 'Войти' : 'Зарегистрироваться'}`;
-    $('#auth-switch').innerHTML = mode === 'login'
-      ? 'Нет аккаунта? <button type="button" class="linklike" data-switch="register">Создайте новый</button>'
-      : 'Уже есть аккаунт? <button type="button" class="linklike" data-switch="login">Войти</button>';
+    $$('.auth-tab').forEach(t => t.classList.toggle('selected', t.dataset.switch === mode));
+    const agreeRow = $('#auth-agree-row'); if (agreeRow) agreeRow.hidden = mode !== 'register';
     err.hidden = true;
     const pwf = $('#auth-password-field');
     if (pwf) pwf.hidden = !!AUTH_API_URL || mode === 'login';
@@ -828,12 +862,13 @@ export function ensureAuthModal() {
     if (!codeView.hidden) return; // уже на экране кода — повторные вызовы (клик+сабмит) отсекаются здесь
     err.hidden = true;
     const payload = {
-      name: $('#auth-name').value,
+      name: [$('#auth-name')?.value || '', $('#auth-lastname')?.value || ''].map(s => String(s).trim()).filter(Boolean).join(' '),
       email: $('#auth-email').value.trim(),
       password: pwInput.value
     };
     try {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) throw new Error('Введи корректный email — на него придёт код.');
+      if (mode === 'register' && !$('#auth-agree')?.checked) throw new Error('Подтверди согласие с условиями сервиса — поставь галочку.');
       if (!AUTH_API_URL && mode === 'register' && payload.password.length < 6) throw new Error('Пароль должен быть не короче 6 символов.');
       startCodeFlow(payload);
     } catch (ex) {
@@ -865,6 +900,33 @@ export function ensureAuthModal() {
   });
   $('#auth-code-back').addEventListener('click', () => { showMain(); mode = 'register'; render(); });
   dlg.addEventListener('close', () => { clearOtpTimers(); showMain(); });
+
+  // Глаз пароля: показать/скрыть введённое
+  const eyeBtn = $('#authEye');
+  if (eyeBtn) eyeBtn.addEventListener('click', () => {
+    const show = pwInput.type === 'password';
+    pwInput.type = show ? 'text' : 'password';
+    eyeBtn.innerHTML = icon(show ? 'eyeOff' : 'eye', 18);
+    eyeBtn.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль');
+  });
+  // Соцкнопки: OAuth добавим позже — пока честные заглушки
+  const soon = () => toast('Вход через соцсети скоро появится — пока войди по коду с почты.');
+  $('#authGoogle')?.addEventListener('click', soon);
+  $('#authApple')?.addEventListener('click', soon);
+  // Слайдер слоганов на левой панели
+  const slogans = ['Учись кодить.<br>Создавай своё.', 'Первая программа —<br>за пять минут.', 'От первой строки —<br>до своих проектов.'];
+  const sloganEl = $('#authSlogan');
+  const dotEls = $$('#authDots button');
+  let slide = 0, slideTimer = null;
+  const setSlide = (i) => {
+    slide = ((i % slogans.length) + slogans.length) % slogans.length;
+    if (sloganEl) sloganEl.innerHTML = slogans[slide];
+    dotEls.forEach((d, j) => d.classList.toggle('on', j === slide));
+  };
+  const armSlideTimer = () => { clearInterval(slideTimer); if (!reducedMotion) slideTimer = setInterval(() => setSlide(slide + 1), 4500); };
+  dotEls.forEach(d => d.addEventListener('click', () => { setSlide(Number(d.dataset.slide)); armSlideTimer(); }));
+  armSlideTimer();
+
   render();
 }
 
