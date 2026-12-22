@@ -539,6 +539,19 @@ export function ensureAuthModal() {
           <span class="auth-brand"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="19" style="fill:var(--emerald)"/><ellipse cx="21" cy="13" rx="11" ry="5.5" fill="#FFFFFF" opacity="0.22" transform="rotate(-16 21 13)"/><path d="M21 46V20L43 46V20" stroke="#F5FFF9" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49" cy="14" r="4" fill="#F5FFF9"/></svg>NEXORA</span>
           <button type="button" class="auth-back" data-close>На сайт →</button>
         </div>
+        <div class="auth-showcase" aria-hidden="true">
+          <div class="auth-code-card">
+            <div class="auth-code-head"><i></i><i></i><i></i><span>main.py</span></div>
+            <div class="auth-code-lines">
+              <span><b class="tk-k">for</b> i <b class="tk-k">in</b> <b class="tk-f">range</b>(<b class="tk-n">3</b>):</span>
+              <span>&nbsp;&nbsp;&nbsp;&nbsp;<b class="tk-f">print</b>(<b class="tk-s">"Привет, мир!"</b>)</span>
+            </div>
+            <div class="auth-term">→ Привет, мир! <em>+10 XP</em></div>
+          </div>
+          <span class="auth-chip chip-a">Python</span>
+          <span class="auth-chip chip-b">+30 XP за практику</span>
+          <span class="auth-chip chip-c">3D · игры · боты</span>
+        </div>
         <div class="auth-side-bottom">
           <p class="auth-slogan" id="authSlogan">Учись кодить.<br>Создавай своё.</p>
           <div class="auth-dots" id="authDots">
