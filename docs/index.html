@@ -191,6 +191,39 @@ print("Привет, " + name + "!")</code></pre></div>
     </div>
   </section>
 
+  <!-- ═══ Собери свой маршрут ═══ -->
+  <section class="container" style="padding-top:36px" id="routeBuilder">
+    <div class="route-card glass">
+      <span class="try-badge">Твой план</span>
+      <h2 style="margin:0">Собери свой маршрут</h2>
+      <p class="muted" style="margin:6px 0 0">Ответь на два вопроса — соберём порядок курсов под твою цель. Маршрут сохраняется прямо в браузере.</p>
+      <div class="route-goals" id="routeGoals" role="group" aria-label="Твоя цель">
+        <button type="button" class="route-goal" data-goal="sites"><span class="route-goal-ico" data-icon="globe"></span><b>Делать сайты</b><span>От первой страницы — до своего магазина</span></button>
+        <button type="button" class="route-goal" data-goal="games"><span class="route-goal-ico" data-icon="gamepad"></span><b>Делать игры</b><span>От «Угадай число» — до 3D-миров</span></button>
+        <button type="button" class="route-goal" data-goal="bots"><span class="route-goal-ico" data-icon="bot"></span><b>Telegram-боты</b><span>Автоматизация и свои помощники</span></button>
+        <button type="button" class="route-goal" data-goal="d3"><span class="route-goal-ico" data-icon="layers"></span><b>3D и графика</b><span>Миры, модели и анимация</span></button>
+        <button type="button" class="route-goal" data-goal="dev"><span class="route-goal-ico" data-icon="rocket"></span><b>Стать разработчиком</b><span>Прочная база и два языка</span></button>
+      </div>
+      <div class="route-levels" id="routeLevels" role="group" aria-label="Твой уровень" hidden>
+        <span class="route-step-label">А сейчас ты…</span>
+        <div class="route-level-chips">
+          <button type="button" class="route-chip" data-level="new">С нуля</button>
+          <button type="button" class="route-chip" data-level="some">Что-то пробовал</button>
+          <button type="button" class="route-chip" data-level="pro">Пишу уверенно</button>
+        </div>
+      </div>
+      <div class="route-result" id="routeResult" hidden>
+        <p class="route-title" id="routeTitle"></p>
+        <p class="route-sub" id="routeSub"></p>
+        <ol class="route-steps" id="routeSteps"></ol>
+        <div class="route-actions">
+          <a class="btn btn-primary" id="routeStart" href="/NexoMessenger/course/python">Начать с первого шага</a>
+          <button type="button" class="btn btn-ghost" id="routeRedo">Выбрать другую цель</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="container" style="padding-top:36px">
     <div style="display:flex;align-items:baseline;gap:16px;flex-wrap:wrap">
       <h2 style="margin:0">Доступные курсы</h2>

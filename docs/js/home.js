@@ -136,17 +136,125 @@ tryOpts.forEach(btn => {
 const tryRegisterBtn = $('#tryRegister');
 if (tryRegisterBtn) tryRegisterBtn.addEventListener('click', () => openAuth('register'));
 
+// ─── Конструктор маршрута: цель + уровень → личный план курсов ────────────
+const ROUTES = {
+  sites: { title: 'Сайты и приложения', steps: [
+    ['html', 'Структура страниц и первая вёрстка'],
+    ['css', 'Оформление, краски и адаптив под телефон'],
+    ['javascript', 'Оживляем страницы: логика и события'],
+    ['github', 'Код под версией, как принято у профи'],
+    ['react', 'Современные интерфейсы без перезагрузки'],
+    ['backend', 'Серверная часть и API'],
+    ['sql', 'Базы данных для настоящего приложения'],
+    ['web-store', 'Собираем свой интернет-магазин'],
+  ]},
+  games: { title: 'Игры', steps: [
+    ['python', 'Логика и первые программы'],
+    ['javascript', 'Основы для браузерных игр'],
+    ['js-games', 'Первые игры на чистом JavaScript'],
+    ['threejs', '3D-мир в браузере'],
+    ['threejs-racing', '3D-гонки и динамика'],
+    ['unity', 'Игры как в студиях — Unity'],
+  ]},
+  bots: { title: 'Telegram-боты и автоматизация', steps: [
+    ['python', 'База, с которой делают ботов'],
+    ['github', 'Храним код и не теряем версии'],
+    ['sql', 'Данные пользователей не теряются'],
+    ['telegram-bot', 'Свой бот в Telegram'],
+    ['ai-python', 'Добавляем нейросети'],
+  ]},
+  d3: { title: '3D и графика', steps: [
+    ['threejs', '3D-сцены кодом в браузере'],
+    ['blender', 'Модели своими руками'],
+    ['threejs-models', 'Модели — в свои проекты'],
+    ['unity', 'Интерактивные 3D-миры'],
+    ['threejs-racing', 'Гонки и физика движения'],
+  ]},
+  dev: { title: 'Разработчик с нуля', steps: [
+    ['python', 'Первый язык: простой вход'],
+    ['javascript', 'Второй язык — для веба'],
+    ['github', 'Инструменты профи с первого дня'],
+    ['algorithms', 'Мышление программиста'],
+    ['typescript', 'Строгий JS для больших проектов'],
+    ['backend', 'Серверная разработка'],
+    ['sql', 'Данные — сердце приложений'],
+  ]},
+};
+const ROUTE_LEVELS = {
+  new: { skip: 0, title: 'Стартуем с основ — по порядку, без воды.' },
+  some: { skip: 1, title: 'Самую базу пропускаем — ты уже не новичок.' },
+  pro: { skip: 2, title: 'Сразу к делу: берём шаги посерьёзнее.' },
+};
+const ROUTE_KEY = 'nexora_my_route_v1';
+let routeGoal = null, routeLevel = null;
+try {
+  const saved = JSON.parse(localStorage.getItem(ROUTE_KEY) || 'null');
+  if (saved && ROUTES[saved.goal]) routeGoal = saved.goal;
+  if (saved && ROUTE_LEVELS[saved.level]) routeLevel = saved.level;
+} catch { /* без сохранённого маршрута */ }
+
+function saveRoute() {
+  try {
+    if (routeGoal) localStorage.setItem(ROUTE_KEY, JSON.stringify({ goal: routeGoal, level: routeLevel }));
+    else localStorage.removeItem(ROUTE_KEY);
+  } catch { /* noop */ }
+}
+
+function routeStepsFor(goal, level) {
+  const bySlug = new Map(COURSES.map(c => [c.slug, c]));
+  let steps = ROUTES[goal].steps
+    .filter(([slug]) => { const c = bySlug.get(slug); return c && c.implemented; })
+    .map(([slug, note]) => ({ course: bySlug.get(slug), note }));
+  const skip = Math.min(ROUTE_LEVELS[level].skip, Math.max(0, steps.length - 3));
+  return steps.slice(skip);
+}
+
+function renderRoute() {
+  const goalsEl = $('#routeGoals'), levelsEl = $('#routeLevels'), resultEl = $('#routeResult');
+  if (!goalsEl || !levelsEl || !resultEl) return;
+  $$('#routeGoals .route-goal').forEach(b => b.classList.toggle('selected', b.dataset.goal === routeGoal));
+  levelsEl.hidden = !routeGoal;
+  $$('#routeLevels .route-chip').forEach(b => b.classList.toggle('selected', b.dataset.level === routeLevel));
+  if (!routeGoal || !routeLevel) { resultEl.hidden = true; return; }
+  const steps = routeStepsFor(routeGoal, routeLevel);
+  const st = loadState();
+  $('#routeTitle').textContent = `Твой маршрут: ${ROUTES[routeGoal].title}`;
+  $('#routeSub').textContent = ROUTE_LEVELS[routeLevel].title;
+  $('#routeSteps').innerHTML = steps.map((s, i) => {
+    const c = s.course;
+    let prog = '';
+    if (contentMod) {
+      const lessons = contentMod.lessonsOfCourse(c.slug);
+      const done = lessons.filter(l => contentMod.isLessonDone(st, l.id)).length;
+      if (lessons.length && done === lessons.length) prog = '<span class="route-prog done">Пройдено</span>';
+      else if (done > 0 && lessons.length) prog = `<span class="route-prog">${Math.round(done / lessons.length * 100)}%</span>`;
+    }
+    const pro = c.paid ? `<span class="route-pro">PRO · ${c.priceNex} NEX</span>` : '';
+    return `<li><a class="route-step" href="/NexoMessenger/course/${esc(c.slug)}"><span class="route-num">${i + 1}</span><span class="route-step-text"><span class="route-course">${esc(c.name)}</span><span class="route-note">${esc(s.note)}</span></span><span class="route-meta">${pro}${prog}</span></a></li>`;
+  }).join('');
+  const start = $('#routeStart');
+  if (steps.length) start.href = `/NexoMessenger/course/${steps[0].course.slug}`;
+  resultEl.hidden = false;
+}
+
+$$('#routeGoals .route-goal').forEach(b => b.addEventListener('click', () => { routeGoal = b.dataset.goal; saveRoute(); renderRoute(); }));
+$$('#routeLevels .route-chip').forEach(b => b.addEventListener('click', () => { routeLevel = b.dataset.level; saveRoute(); renderRoute(); }));
+const routeRedo = $('#routeRedo');
+if (routeRedo) routeRedo.addEventListener('click', () => { routeGoal = null; routeLevel = null; saveRoute(); renderRoute(); });
+renderRoute();
+
 renderHomeCourses();
 mountDailyChallenge($('#dailyChallenge'));
 renderContinue();
-window.addEventListener('nexora:content', () => { renderLangStrip(); renderHomeCourses(); renderContinue(); });
-window.addEventListener('nexora:auth', () => renderContinue());
+window.addEventListener('nexora:content', () => { renderLangStrip(); renderHomeCourses(); renderContinue(); renderRoute(); });
+window.addEventListener('nexora:auth', () => { renderContinue(); renderRoute(); });
 import('./content/index.js').then(mod => {
   contentMod = mod;
   for (const c of COURSES) if (c.implemented) lessonsCount[c.slug] = mod.lessonsOfCourse(c.slug).length;
   renderLangStrip();
   renderHomeCourses();
   renderContinue();
+  renderRoute();
 }).catch(() => {});
 
 // ─── Идеи проектов ──────────────────────────────────────────────────────────

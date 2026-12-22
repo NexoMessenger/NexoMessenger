@@ -280,6 +280,7 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   const homeIndex = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   const homeJs = readFileSync(new URL('../public/js/home.js', import.meta.url), 'utf8');
   check('home: карточка «Продолжим?» и пример урока на главной', homeIndex.includes('id="continueCard"') && homeIndex.includes('id="tryLesson"') && homeIndex.includes('data-try') && homeJs.includes('renderContinue()') && homeJs.includes('randomLessonUrl') && homeJs.includes('dataset.try'));
+  check('home: конструктор маршрута курсов', homeIndex.includes('id="routeBuilder"') && homeJs.includes('nexora_my_route_v1') && homeJs.includes('const ROUTES') && homeJs.includes('renderRoute()'));
 }
 
 // ─── 12. Видеоуроки: демо у каждого урока, экран с курсором и субтитрами ───
