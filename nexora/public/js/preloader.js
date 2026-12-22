@@ -16,7 +16,7 @@
       '<div class="pre-symbols" aria-hidden="true"></div>' +
       '<div class="pre-card">' +
         '<div class="pre-head"><span class="pre-dot p1"></span><span class="pre-dot p2"></span><span class="pre-dot p3"></span>' +
-        '<span class="pre-title">nexora@academy: ~/learn</span><span class="pre-pct" id="prePct">0%</span></div>' +
+        '<span class="pre-title">nexora@academy: ~/learn</span><span class="pre-glyphbox" aria-hidden="true"><span class="pre-glyph c1" id="preGlyph">&lt;/&gt;</span></span><span class="pre-pct" id="prePct">0%</span></div>' +
         '<div class="pre-code" id="preCode">' +
           '<div class="pre-line"><span class="pl-prompt">$</span> npm run learn</div>' +
           '<div class="pre-line pl-dim" id="preLineImages">&gt; картинки: <span id="preImgCount">считаем…</span><span class="pre-caret"></span></div>' +
@@ -40,6 +40,24 @@
         chip.style.animationDuration = (2.6 + Math.random() * 2.4) + 's';
         symBox.appendChild(chip);
       });
+    }
+
+    // Мигающий глиф в шапке терминала: символы кода бегут по кругу каждые 130 мс,
+    // каждый со своим цветом и pop-анимацией — приём «мигающих символов» из мобильных
+    // приложений, но внутри нашего кодового окна, а не отдельной плиткой по центру.
+    var glyphEl = el.querySelector('#preGlyph');
+    var GLYPHS = ['</>', '{}', '[]', '()', '=>', '==', '&&', '||', '++', '--', '::', '->', '//', '0xFF', 'const', 'def', 'return', 'SELECT', '<div>', '</div>', '.push()', 'import', '@media', 'fn()', '?.', '**', '#!', '<html>', '</html>'];
+    var gi = 0, glyphTimer = null;
+    var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!reduceMotion && glyphEl) {
+      glyphTimer = setInterval(function () {
+        gi = (gi + 1) % GLYPHS.length;
+        glyphEl.textContent = GLYPHS[gi];
+        glyphEl.className = 'pre-glyph c' + (gi % 4 + 1);
+        glyphEl.classList.remove('pop');
+        void glyphEl.offsetWidth;
+        glyphEl.classList.add('pop');
+      }, 130);
     }
 
     var fillEl = el.querySelector('#preBarFill');
@@ -132,6 +150,7 @@
       if (hideDone) return;
       hideDone = true;
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (glyphTimer) { clearInterval(glyphTimer); glyphTimer = null; }
       if (forceTimer) { clearTimeout(forceTimer); forceTimer = null; }
       paint(100);
       if (statusEl) statusEl.textContent = 'Готово! Запускаем учёбу…';
