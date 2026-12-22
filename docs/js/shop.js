@@ -56,6 +56,30 @@ export function backgroundFxHtml(bgId) {
     }
     return `<div class="cosmetic-fx fx-matrix" aria-hidden="true">${html}</div>`;
   }
+  if (item.fx === 'embers' || item.fx === 'bubbles') {
+    const isEmber = item.fx === 'embers';
+    const count = isEmber ? 16 : 12;
+    let html = '';
+    for (let i = 0; i < count; i++) {
+      const size = isEmber ? (2 + seeded(i, 21) * 3.5).toFixed(1) : (4 + seeded(i, 21) * 8).toFixed(1);
+      const left = (seeded(i, 22) * 96 + 2).toFixed(1);
+      const dur = (isEmber ? 4.5 + seeded(i, 23) * 5 : 5 + seeded(i, 23) * 6).toFixed(1);
+      const delay = (-seeded(i, 24) * 8).toFixed(1);
+      html += `<i style="left:${left}%;width:${size}px;height:${size}px;animation-duration:${dur}s;animation-delay:${delay}s"></i>`;
+    }
+    return `<div class="cosmetic-fx fx-${item.fx}" aria-hidden="true">${html}</div>`;
+  }
+  if (item.fx === 'sparkles') {
+    let html = '';
+    for (let i = 0; i < 14; i++) {
+      const size = (1.5 + seeded(i, 31) * 2.5).toFixed(1);
+      const left = (seeded(i, 32) * 97).toFixed(1);
+      const top = (8 + seeded(i, 33) * 84).toFixed(1);
+      const delay = (-seeded(i, 34) * 3).toFixed(1);
+      html += `<i style="left:${left}%;top:${top}%;width:${size}px;height:${size}px;animation-delay:${delay}s"></i>`;
+    }
+    return `<div class="cosmetic-fx fx-sparkles" aria-hidden="true">${html}</div>`;
+  }
   return '';
 }
 

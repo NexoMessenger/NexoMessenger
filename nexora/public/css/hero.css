@@ -12,7 +12,7 @@
 .adv-ico {
   width: 38px; height: 38px; border-radius: 12px; flex: none;
   display: grid; place-items: center;
-  background: rgba(0,255,136,.1); border: 1px solid rgba(0,255,136,.35);
+  background: rgba(var(--green-rgb),.1); border: 1px solid rgba(var(--green-rgb),.35);
   color: var(--mint); font-weight: 800; font-size: 13px;
 }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 26px; }
@@ -27,7 +27,7 @@
 .hero{position:relative}
 .bubbles{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
 .hero>*:not(.bubbles){position:relative;z-index:1}
-.bubble{position:absolute;bottom:-70px;border-radius:50%;background:radial-gradient(circle at 32% 30%,rgba(255,255,255,.4),rgba(0,255,136,.08) 62%);border:1px solid rgba(138,255,203,.28);animation:bubbleRise linear infinite}
+.bubble{position:absolute;bottom:-70px;border-radius:50%;background:radial-gradient(circle at 32% 30%,rgba(255,255,255,.4),rgba(var(--green-rgb),.08) 62%);border:1px solid rgba(var(--mint-rgb),.28);animation:bubbleRise linear infinite}
 @keyframes bubbleRise{0%{transform:translateY(0) translateX(0);opacity:0}12%{opacity:.9}88%{opacity:.7}100%{transform:translateY(-780px) translateX(36px);opacity:0}}
 .marquee{overflow:hidden;margin:10px 0 6px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
 .marquee-track{display:flex;width:max-content;animation:marqueeMove 38s linear infinite}
@@ -57,16 +57,16 @@
 .accent-word .hw{background:linear-gradient(92deg,var(--emerald),var(--green) 45%,var(--mint) 75%,var(--green));-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none}
 @keyframes bulbFlicker{
   0%{opacity:0}
-  7%{opacity:.9;text-shadow:0 0 14px rgba(0,255,136,.75)}
+  7%{opacity:.9;text-shadow:0 0 14px rgba(var(--green-rgb),.75)}
   15%{opacity:.18}
-  23%{opacity:.95;text-shadow:0 0 16px rgba(0,255,136,.85)}
+  23%{opacity:.95;text-shadow:0 0 16px rgba(var(--green-rgb),.85)}
   34%{opacity:.1}
-  44%{opacity:.75;text-shadow:0 0 10px rgba(0,255,136,.55)}
+  44%{opacity:.75;text-shadow:0 0 10px rgba(var(--green-rgb),.55)}
   55%{opacity:.3}
-  66%{opacity:1;text-shadow:0 0 18px rgba(0,255,136,.8)}
+  66%{opacity:1;text-shadow:0 0 18px rgba(var(--green-rgb),.8)}
   76%{opacity:.5}
-  86%{opacity:1;text-shadow:0 0 20px rgba(0,255,136,.7)}
-  100%{opacity:1;text-shadow:0 0 22px rgba(0,255,136,.35)}
+  86%{opacity:1;text-shadow:0 0 20px rgba(var(--green-rgb),.7)}
+  100%{opacity:1;text-shadow:0 0 22px rgba(var(--green-rgb),.35)}
 }
 @media(prefers-reduced-motion:reduce){
   .hero-arm .hero-copy .hw{opacity:1}
@@ -78,8 +78,8 @@
 .windmill svg{width:100%;height:100%;overflow:visible}
 .wm-rotor{transform-box:fill-box;transform-origin:center;animation:windSpin 2.2s linear infinite}
 @keyframes windSpin{to{transform:rotate(360deg)}}
-.wm-blade{fill:rgba(0,255,136,.8)}
-.wm-ring{fill:none;stroke:rgba(138,255,203,.45);stroke-width:2}
+.wm-blade{fill:rgba(var(--green-rgb),.8)}
+.wm-ring{fill:none;stroke:rgba(var(--mint-rgb),.45);stroke-width:2}
 .wm-hub{fill:#04150b;stroke:var(--mint);stroke-width:2}
 .wm-pole{stroke:var(--muted);stroke-width:3;stroke-linecap:round}
 @media(prefers-reduced-motion:reduce){.wm-rotor{animation:none}}

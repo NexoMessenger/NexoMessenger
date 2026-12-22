@@ -13,12 +13,12 @@ export const SHOP_ITEMS = [
   { id: 'frame-rainbow', slot: 'frame', name: 'Радужная рамка', desc: 'Кольцо переливается всеми цветами спектра.', price: 400, className: 'frame-rainbow' },
 
   // ── Фоны профиля ──
-  { id: 'bg-sunset', slot: 'background', name: 'Закат', desc: 'Тёплый градиент, который плавно «дышит».', price: 120, className: 'bg-sunset' },
-  { id: 'bg-aurora', slot: 'background', name: 'Северное сияние', desc: 'Переливающийся градиент в ритме полярного сияния.', price: 150, className: 'bg-aurora' },
-  { id: 'bg-ocean', slot: 'background', name: 'Океан', desc: 'Сине-зелёные волны нежно качаются.', price: 180, className: 'bg-ocean' },
+  { id: 'bg-sunset', slot: 'background', name: 'Закат', desc: 'Тёплый градиент, который плавно «дышит», и взмывающие угольки.', price: 120, className: 'bg-sunset', fx: 'embers' },
+  { id: 'bg-aurora', slot: 'background', name: 'Северное сияние', desc: 'Переливающийся градиент в ритме полярного сияния и мерцающие блёстки.', price: 150, className: 'bg-aurora', fx: 'sparkles' },
+  { id: 'bg-ocean', slot: 'background', name: 'Океан', desc: 'Сине-зелёные волны нежно качаются, пузырьки всплывают.', price: 180, className: 'bg-ocean', fx: 'bubbles' },
   { id: 'bg-stars', slot: 'background', name: 'Звёздное небо', desc: 'Мерцающие звёзды над ночным профилем.', price: 220, className: 'bg-stars', fx: 'stars' },
   { id: 'bg-snow', slot: 'background', name: 'Снегопад', desc: 'Настоящий снег: снежинки падают и покачиваются.', price: 250, className: 'bg-snow', fx: 'snow' },
-  { id: 'bg-lava', slot: 'background', name: 'Лава', desc: 'Огненные пятна медленно ползут по тёмному фону.', price: 280, className: 'bg-lava' },
+  { id: 'bg-lava', slot: 'background', name: 'Лава', desc: 'Огненные пятна медленно ползут по тёмному фону, угольки взмывают вверх.', price: 280, className: 'bg-lava', fx: 'embers' },
   { id: 'bg-matrix', slot: 'background', name: 'Матричный код', desc: 'Падающие символы, как в фильме «Матрица».', price: 300, className: 'bg-matrix', fx: 'matrix' }
 ,
   // ── Темы оформления всего сайта (слот theme) ──
