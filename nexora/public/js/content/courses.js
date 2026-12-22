@@ -14,7 +14,8 @@ export const CATEGORY_LABELS = {
   programming: 'Разработка программ',
   games: 'Разработка игр',
   data: 'Базы данных',
-  tools: 'Инструменты разработчика'
+  tools: 'Инструменты разработчика',
+  hardware: 'Железо и компьютеры'
 };
 
 export const COURSES = [
@@ -47,6 +48,13 @@ export const COURSES = [
     desc: 'Твой проект — в облаке: репозитории, коммиты, ветки, Pull Request и собственный сайт на GitHub Pages по публичной ссылке.',
     level: 'beginner', categories: ['tools'], hours: '≈ 2 часа', xp: 600,
     projects: 1, implemented: true, color: '#F05033'
+  },
+  {
+    slug: 'pc-builder', name: 'Собери свой ПК', logo: '/images/courses/pc-builder.svg',
+    desc: 'Железо без воды: из чего состоит компьютер, как выбрать процессор, материнскую плату, видеокарту и блок питания — и собрать свою первую машину под бюджет, которая заведётся с первого раза.',
+    level: 'beginner', categories: ['hardware'], hours: '≈ 1 час', xp: 200,
+    projects: 1, implemented: true, color: '#FF8A3D',
+    builds: ['Компьютер изнутри: все компоненты', 'Пара «процессор + плата» без ошибок', 'Видеокарта и память под игры и 3D', 'Блок питания по ваттам с запасом', 'Финальная сборка под бюджет 60 000 ₽']
   },
   {
     slug: 'python-pro', name: 'Python PRO: свои проекты', logo: `${DEVICON}/python/python-original.svg`,

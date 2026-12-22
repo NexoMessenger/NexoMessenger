@@ -2016,3 +2016,15 @@ body::before{animation:auroraBreath 14s ease-in-out infinite alternate}
   .fire-shake, .fire-timer.danger, .fire-lamp i, .fire-alarm-ava, .fire-alarm-badge, .fire-msg { animation:none; }
   .fire-confetti { display:none; }
 }
+
+/* ─── Бегущая строка брендов на главной ───────────────────────────────────── */
+.brand-ticker { padding:20px 0 6px; }
+.brand-ticker-viewport { overflow:hidden; -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent); mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent); }
+.brand-ticker-track { display:flex; width:max-content; animation:brandScroll 30s linear infinite; }
+.brand-ticker:hover .brand-ticker-track { animation-play-state:paused; }
+@keyframes brandScroll { to { transform:translateX(-50%); } }
+.brand-ticker-group { display:flex; align-items:center; gap:64px; padding-right:64px; }
+.brand-ticker-item { display:flex; align-items:center; }
+.brand-ticker-item img { height:26px; width:auto; opacity:.82; transition:opacity .2s ease; }
+.brand-ticker-item img:hover { opacity:1; }
+@media (prefers-reduced-motion: reduce) { .brand-ticker-track { animation:none; } .brand-ticker-viewport { overflow-x:auto; } }

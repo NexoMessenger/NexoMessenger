@@ -1,6 +1,6 @@
 // ─── NEXORA ACADEMY · Главная страница ──────────────────────────────────────
 
-import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, currentUser, openAuth, LEVEL_NAMES, ACHIEVEMENTS } from './core-academy.js?v=authfix6';
+import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, currentUser, openAuth, LEVEL_NAMES, ACHIEVEMENTS } from './core-academy.js?v=authfix7';
 import { COURSES, LEVEL_LABELS } from './content/courses.js';
 import { mountDailyChallenge } from './daily-challenge.js';
 
