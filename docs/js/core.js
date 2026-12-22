@@ -453,7 +453,47 @@ async function sha256(text) {
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+// Адрес своего сервера входа (nexora/server). Пусто = демо-режим как раньше.
+// Задаётся константой при деплое либо переопределяется: localStorage 'nexora_auth_api'.
+export const AUTH_API_URL = (() => {
+  try {
+    if (typeof window === 'undefined') return '';
+    return String(window.__NEXORA_AUTH_API__ || localStorage.getItem('nexora_auth_api') || '').replace(/\/+$/, '');
+  } catch { return ''; }
+})();
+const AUTH_TOKEN_KEY = 'nexora_auth_token_v1';
+
+function userFromToken() {
+  try {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!token) return null;
+    const seg = token.split('.')[1] || '';
+    const payload = JSON.parse(atob(seg.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (seg.length % 4)) % 4)));
+    if (!payload?.email || !payload.exp || payload.exp * 1000 < Date.now()) return null;
+    const demo = read(KEYS.users, []).find(u => u.email === payload.email);
+    return demo || { email: payload.email, name: String(payload.email).split('@')[0] };
+  } catch { return null; }
+}
+
+// Перенос гостевого прогресса в аккаунт при первом настоящем входе.
+function migrateGuestProgress(email) {
+  try {
+    const all = store.get('nexora_academy_v1', {});
+    if (!all || typeof all !== 'object' || Array.isArray(all)) return;
+    const guest = all.guest;
+    const cur = all[email];
+    const guestMeaning = guest && ((guest.xp || 0) > 0 || Object.keys(guest.completed || {}).length > 0 || Object.keys(guest.shop?.owned || {}).length > 0 || (guest.wallet?.balance || 0) > 100);
+    const curFresh = !cur || (!((cur.xp || 0) > 0) && Object.keys(cur.completed || {}).length === 0 && (cur.wallet?.balance || 0) <= 100);
+    if (guestMeaning && curFresh) {
+      all[email] = JSON.parse(JSON.stringify(guest));
+      store.set('nexora_academy_v1', all);
+    }
+  } catch { /* перенос необязателен */ }
+}
+
 export function currentUser() {
+  const tokenUser = userFromToken();
+  if (tokenUser) return tokenUser;
   const session = read(KEYS.session, null);
   if (!session) return null;
   const users = read(KEYS.users, []);
@@ -483,6 +523,7 @@ export async function loginUser({ email, password }) {
 
 export function logoutUser() {
   localStorage.removeItem(KEYS.session);
+  try { localStorage.removeItem(AUTH_TOKEN_KEY); } catch { /* noop */ }
 }
 
 // ─── Модалка входа/регистрации + шапка (общая для всех страниц) ─────────────
@@ -507,7 +548,7 @@ export function ensureAuthModal() {
           <label for="auth-email">Email</label>
           <input id="auth-email" type="email" required autocomplete="email" placeholder="you@example.com" />
         </div>
-        <div class="field">
+        <div class="field" id="auth-password-field">
           <label for="auth-password">Пароль</label>
           <input id="auth-password" type="password" required autocomplete="current-password" placeholder="Минимум 6 символов" />
           <div id="auth-pw-meter" hidden>
@@ -522,7 +563,7 @@ export function ensureAuthModal() {
 
       <div id="auth-view-code" hidden>
         <h3>Проверь почту</h3>
-        <p class="muted small">Отправили 6-значный код на <strong id="auth-code-email" style="color:var(--text)"></strong>.<br>Демо-режим: код подставится сам — просто смотри, как цифры загораются.</p>
+        <p class="muted small">Отправили 6-значный код на <strong id="auth-code-email" style="color:var(--text)"></strong>.<br><span id="auth-code-hint">Демо-режим: код подставится сам — просто смотри, как цифры загораются.</span></p>
         <div class="otp-row" id="auth-otp">
           ${[0, 1, 2, 3, 4, 5].map(() => '<input class="otp-box" type="text" maxlength="1" inputmode="numeric" autocomplete="one-time-code" aria-label="Цифра кода">').join('')}
         </div>
@@ -588,10 +629,72 @@ export function ensureAuthModal() {
       ? 'Нет аккаунта? <button type="button" class="linklike" data-switch="register">Создайте новый</button>'
       : 'Уже есть аккаунт? <button type="button" class="linklike" data-switch="login">Войти</button>';
     err.hidden = true;
+    if (AUTH_API_URL) {
+      const pwf = $('#auth-password-field'); if (pwf) pwf.hidden = true;
+      const note = $('#auth-note'); if (note) note.textContent = 'Вход по коду с почты: пароль не нужен — отправим 6-значный код.';
+      const hint = $('#auth-code-hint'); if (hint) hint.textContent = 'Введи 6 цифр из письма (действует 10 минут).';
+    }
     renderMeter();
   };
   const showMain = () => { clearOtpTimers(); codeView.hidden = true; mainView.hidden = false; };
   const showCode = () => { mainView.hidden = true; codeView.hidden = false; };
+
+  async function requestServerCode(email) {
+    const res = await fetch(AUTH_API_URL + '/auth/request-code', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) {
+      throw new Error(data.error === 'cooldown'
+        ? `Код уже отправлен — подожди ещё ${data.retryAfter || 60} сек.`
+        : 'Не удалось отправить письмо с кодом. Попробуй ещё раз чуть позже.');
+    }
+  }
+
+  async function verifyServerCode(email, code) {
+    const res = await fetch(AUTH_API_URL + '/auth/verify-code', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, code })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.token) {
+      throw new Error(data.error === 'expired' ? 'Код истёк или уже использован — отправь новый.' : 'Код не подходит. Проверь цифры в письме.');
+    }
+    return data.token;
+  }
+
+  let verifyingServer = false;
+  async function verifyServer() {
+    if (!pending?.server || verifyingServer) return;
+    verifyingServer = true;
+    const typed = otpBoxes.map(b => b.value).join('');
+    try {
+      const token = await verifyServerCode(pending.email, typed);
+      try { localStorage.setItem(AUTH_TOKEN_KEY, token); } catch { /* noop */ }
+      migrateGuestProgress(pending.email);
+      pending = null;
+      otpBoxes.forEach(b => b.classList.add('ok'));
+      otpStatus.textContent = 'Код верный!';
+      otpStatus.classList.add('good');
+      later(() => {
+        dlg.close();
+        toast('Код верный! Добро пожаловать в NEXORA ACADEMY!');
+        updateHeaderAuth();
+        document.dispatchEvent(new CustomEvent('nexora:auth'));
+      }, reducedMotion ? 200 : 750);
+    } catch (ex) {
+      codeError.textContent = ex.message;
+      codeError.hidden = false;
+      otpStatus.textContent = 'Код не подходит';
+      otpBoxes.forEach(b => b.classList.add('bad'));
+      later(() => { resetOtpBoxes(); otpBoxes[0]?.focus(); }, 850);
+    } finally {
+      verifyingServer = false;
+    }
+  }
 
   function genCode() { return String(Math.floor(100000 + Math.random() * 900000)); }
 
@@ -606,6 +709,7 @@ export function ensureAuthModal() {
     if (!pending) return;
     const typed = otpBoxes.map(b => b.value).join('');
     if (typed.length < 6) return;
+    if (pending.server) { verifyServer(); return; }
     if (typed === pending.code) {
       otpBoxes.forEach(b => b.classList.add('ok'));
       otpStatus.textContent = 'Код верный!';
@@ -672,8 +776,22 @@ export function ensureAuthModal() {
   }
 
   function startCodeFlow(data) {
-    pending = { ...data, code: genCode() };
     $('#auth-code-email').textContent = data.email;
+    if (AUTH_API_URL) {
+      pending = { ...data, server: true };
+      showCode();
+      resetOtpBoxes();
+      otpStatus.textContent = 'Отправляем код на почту…';
+      requestServerCode(data.email)
+        .then(() => { otpStatus.textContent = 'Код отправлен — проверь почту (и папку «Спам»).'; otpBoxes[0]?.focus(); })
+        .catch(ex => {
+          codeError.textContent = ex.message;
+          codeError.hidden = false;
+          otpStatus.textContent = '';
+        });
+      return;
+    }
+    pending = { ...data, code: genCode() };
     showCode();
     playAutofill();
   }
@@ -709,8 +827,8 @@ export function ensureAuthModal() {
       password: pwInput.value
     };
     try {
-      if (payload.password.length < 6) throw new Error('Пароль должен быть не короче 6 символов.');
-      if (mode === 'register') { startCodeFlow(payload); return; }
+      if (!AUTH_API_URL && payload.password.length < 6) throw new Error('Пароль должен быть не короче 6 символов.');
+      if (mode === 'register' || AUTH_API_URL) { startCodeFlow(payload); return; }
       await loginUser(payload);
       dlg.close();
       toast('С возвращением!');
@@ -729,6 +847,13 @@ export function ensureAuthModal() {
   });
   $('#auth-code-resend').addEventListener('click', () => {
     if (!pending) return;
+    if (pending.server) {
+      otpStatus.textContent = 'Отправляем код ещё раз…';
+      requestServerCode(pending.email)
+        .then(() => { otpStatus.textContent = 'Код отправлен — проверь почту (и папку «Спам»).'; codeError.hidden = true; resetOtpBoxes(); otpBoxes[0]?.focus(); })
+        .catch(ex => { codeError.textContent = ex.message; codeError.hidden = false; otpStatus.textContent = ''; });
+      return;
+    }
     pending.code = genCode();
     playAutofill();
   });

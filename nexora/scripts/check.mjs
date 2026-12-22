@@ -335,6 +335,9 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('shop: стили рамок, фонов и снега', cssSrc3.includes('.frame-rainbow') && cssSrc3.includes('.bg-snow') && cssSrc3.includes('@keyframes snowFall') && cssSrc3.includes('.fx-matrix'));
   const shopSrcUi = readFileSync(new URL('../public/js/shop.js', import.meta.url), 'utf8');
   check('shop: витрина умеет покупать и надевать', shopSrcUi.includes('data-buy') && shopSrcUi.includes('data-equip') && shopSrcUi.includes('backgroundFxHtml'));
+  const authServerSrc = readFileSync(new URL('../server/server.js', import.meta.url), 'utf8');
+  const coreAuthSrc = readFileSync(new URL('../public/js/core.js', import.meta.url), 'utf8');
+  check('auth: свой сервер кодов на почту (без Supabase)', authServerSrc.includes('/auth/request-code') && authServerSrc.includes('/auth/verify-code') && coreAuthSrc.includes('AUTH_API_URL') && coreAuthSrc.includes('nexora_auth_token_v1'));
 }
 
 // ─── 15. Three.js и гонки за 20 NEX ─────────────────────────────────────────
