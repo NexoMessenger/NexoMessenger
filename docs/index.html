@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/NexoMessenger/css/style.css?v=deskfix1">
 <link rel="stylesheet" href="/NexoMessenger/css/components.css?v=academy9">
-<link rel="stylesheet" href="/NexoMessenger/css/academy.css?v=academy17">
+<link rel="stylesheet" href="/NexoMessenger/css/academy.css?v=academy18">
 <link rel="stylesheet" href="/NexoMessenger/css/hero.css?v=hero5">
 <link rel="stylesheet" href="/NexoMessenger/css/promo.css?v=promo1">
 <link rel="stylesheet" href="/NexoMessenger/css/responsive.css?v=deskfix1">
@@ -229,6 +229,14 @@ print("Привет, " + name + "!")</code></pre></div>
           <button type="button" class="btn btn-ghost" id="routeRedo">Выбрать другую цель</button>
         </div>
       </div>
+      <div class="route-card via-card" id="viaCard" hidden>
+        <div class="via-head">
+          <h3>Что&nbsp;нового</h3>
+          <span class="via-badge" id="viaBadge" hidden></span>
+        </div>
+        <ul class="via-list" id="viaList"></ul>
+        <button type="button" class="btn btn-ghost via-clear" id="viaClear">Понятно, скрыть блок</button>
+      </div>
     </div>
   </section>
 
@@ -376,9 +384,9 @@ print("Привет, " + name + "!")</code></pre></div>
   </div>
 </footer>
 
-<script type="module" src="/NexoMessenger/js/home.js?v=authfix7"></script>
-<script type="module" src="/NexoMessenger/js/promo-carousel.js?v=authfix7"></script>
-<script type="module" src="/NexoMessenger/js/hero-demo.js?v=authfix7"></script>
+<script type="module" src="/NexoMessenger/js/home.js?v=authfix10"></script>
+<script type="module" src="/NexoMessenger/js/promo-carousel.js?v=authfix10"></script>
+<script type="module" src="/NexoMessenger/js/hero-demo.js?v=authfix10"></script>
 <script>
 (function () {
   // Страховка запуска анимации заголовка: как только прелоадер реально ушёл из DOM —

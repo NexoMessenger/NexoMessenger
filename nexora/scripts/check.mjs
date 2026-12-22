@@ -533,5 +533,16 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('nex-agent: локальная модель в браузере (Transformers.js worker) — последний живой рубеж', readFileSync(new URL('../public/js/nex-agent-worker.js', import.meta.url), 'utf8').includes('@huggingface/transformers') && agentSrc.includes('nex-agent-worker'));
   check('nex-agent: виджет подключён на всех страницах', agentPages.every(f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8').includes('nex-agent.js')));
 }
+{
+  const acadCss = readFileSync(new URL('../public/css/academy.css', import.meta.url), 'utf8');
+  const coreSrc = readFileSync(new URL('../public/js/core.js', import.meta.url), 'utf8');
+  const storeSrc = readFileSync(new URL('../public/js/academy-store.js', import.meta.url), 'utf8');
+  const homeSrc = readFileSync(new URL('../public/js/home.js', import.meta.url), 'utf8');
+  const idxSrc = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  check('ночной аудит: нет принудительных min-width 1268px/1120px и 220px у continue-text',
+    !acadCss.includes('min-width: 1268px') && !acadCss.includes('min-width: 1120px') && !acadCss.includes('min-width:220px;') && acadCss.includes('min-width:min(220px,100%)'));
+  check('ночной аудит: конфетти за достижения (core + store) и блок «Что нового» (index + home)',
+    coreSrc.includes('nexConfetti') && coreSrc.includes('nexora:confetti') && storeSrc.includes("nexora:confetti") && idxSrc.includes('id="viaCard"') && homeSrc.includes('nexora:newsSeen'));
+}
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);

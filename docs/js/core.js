@@ -1074,3 +1074,28 @@ export function renderStepper(container, current) {
       </div>${n < STEPS.length ? '<div class="step-line"></div>' : ''}`;
   }).join('');
 }
+
+// ─── Конфетти за достижения (сюрприз ночного апдейта) ──────────────────────
+export function nexConfetti() {
+  try {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const layer = document.createElement('div');
+    layer.className = 'nex-confetti';
+    const colors = ['#34E07A', '#2BD9A9', '#FFC24D', '#55DCFF', '#FF8A5B', '#CFC8FF'];
+    for (let i = 0; i < 90; i++) {
+      const p = document.createElement('i');
+      const sz = 6 + Math.random() * 7;
+      p.style.left = (Math.random() * 100) + 'vw';
+      p.style.width = sz + 'px';
+      p.style.height = (sz * (0.4 + Math.random() * 0.8)) + 'px';
+      p.style.background = colors[i % colors.length];
+      p.style.setProperty('--r', (360 + Math.random() * 540) + 'deg');
+      p.style.animationDuration = (2.4 + Math.random() * 1.6) + 's';
+      p.style.animationDelay = (Math.random() * 0.35) + 's';
+      layer.appendChild(p);
+    }
+    document.body.appendChild(layer);
+    setTimeout(() => layer.remove(), 4800);
+  } catch { /* без DOM */ }
+}
+try { window.addEventListener('nexora:confetti', nexConfetti); } catch { /* вне браузера */ }

@@ -1,6 +1,6 @@
 // ─── NEXORA ACADEMY · Главная страница ──────────────────────────────────────
 
-import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, currentUser, openAuth, LEVEL_NAMES, ACHIEVEMENTS } from './core-academy.js?v=authfix7';
+import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, currentUser, openAuth, LEVEL_NAMES, ACHIEVEMENTS } from './core-academy.js?v=authfix10';
 import { COURSES, LEVEL_LABELS } from './content/courses.js';
 import { mountDailyChallenge } from './daily-challenge.js';
 
@@ -300,3 +300,36 @@ $$('#faqList .faq-q').forEach(btn => btn.addEventListener('click', () => {
 }));
 
 window.addEventListener('nexora:auth', mountAcademyHeader);
+
+// ─── «Что нового»: блок на главной, метка прочтения в localStorage ────────
+try {
+  const VIA = [
+    { id: 'nightfix', t: 'Ночной апдейт интерфейса', d: 'Исправили места, где контент не помещался на экран, и добавили конфетти за новые достижения.' },
+    { id: 'pcbuilder', t: 'Новый курс «Собери свой ПК»', d: '5 уроков: сокеты, видеокарты, блоки питания и сборка под бюджет — всё с задачами прямо в браузере.' },
+    { id: 'brandticker', t: 'Лента брендов на главной', d: 'MSI, NVIDIA, ASUS, Razer, AMD и Intel теперь бегут по главной странице.' },
+  ];
+  const viaCard = document.getElementById('viaCard');
+  if (viaCard) {
+    const seen = new Set(JSON.parse(localStorage.getItem('nexora:newsSeen') || '[]'));
+    const renderVia = () => {
+      const fresh = VIA.filter(n => !seen.has(n.id)).length;
+      const badge = document.getElementById('viaBadge');
+      badge.hidden = !fresh;
+      badge.textContent = 'новое: ' + fresh;
+      document.getElementById('viaList').innerHTML = VIA.map(n => `
+        <li class="via-item ${seen.has(n.id) ? '' : 'new'}">
+          <span class="via-dot"></span>
+          <div><div class="via-t">${esc(n.t)}</div><div class="via-d">${esc(n.d)}</div></div>
+        </li>`).join('');
+    };
+    renderVia();
+    viaCard.hidden = false;
+    document.getElementById('viaClear').addEventListener('click', () => {
+      VIA.forEach(n => seen.add(n.id));
+      try { localStorage.setItem('nexora:newsSeen', JSON.stringify([...seen])); } catch { /* noop */ }
+      renderVia();
+      viaCard.querySelectorAll('.via-item.new').forEach(li => li.classList.remove('new'));
+    });
+  }
+} catch { /* блок новостей не критичен */ }
+

@@ -4,7 +4,7 @@
 // В демо-режиме всё хранится локально (localStorage) по ключу пользователя;
 // схема production-БД — database/academy-schema.sql.
 
-import { store, currentUser, icon, esc, uid } from './core.js?v=authfix7';
+import { store, currentUser, icon, esc, uid } from './core.js?v=authfix10';
 
 const KEY = 'nexora_academy_v1';
 
@@ -543,6 +543,7 @@ export function unlockAchievement(id, stateIn = null) {
   creditNex(s, NEX_REWARDS.achievement, `Достижение «${meta.name}»`, 'achievement');
   if (!stateIn) saveState(s);
   window.dispatchEvent(new CustomEvent('nexora:achievement', { detail: { id, achievement: meta } }));
+  window.dispatchEvent(new CustomEvent('nexora:confetti', { detail: { id } }));
   return true;
 }
 

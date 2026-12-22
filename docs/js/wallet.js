@@ -3,7 +3,7 @@
 // монеты и пакеты пополнения. Оплата за рубли (карты, СБП) подключается
 // следующим шагом — пакеты уже разложены, кнопка честно говорит «скоро».
 
-import { $, esc, icon, toast, currentUser } from './core.js?v=authfix7';
+import { $, esc, icon, toast, currentUser } from './core.js?v=authfix10';
 import {
   loadState, getNexBalance, listNexLedger, claimPromo, ownedCourseSlugs,
   computeStreak, claimDailyBonus, buyFreeze, FREEZE_PRICE_NEX, DAILY_BONUS_NEX,
