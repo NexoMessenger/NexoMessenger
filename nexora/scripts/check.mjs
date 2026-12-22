@@ -95,10 +95,24 @@ function lessonShape(l) {
       errs.push(`битый вопрос в ${l.id}`);
     }
   }
-  if ((l.lang === 'python' || l.course === 'python') && !l.task?.tests?.length) errs.push('у python-урока нет тестов');
-  if (l.lang === 'python' && !l.task?.tests?.every(t => typeof t.expectedOutput === 'string')) errs.push('нет expectedOutput');
-  if (['html', 'css', 'javascript', 'js-games', 'threejs', 'threejs-racing', 'web-store', 'react', 'backend', 'threejs-models'].includes(l.course) && !l.task?.checks?.length) errs.push('у веб-урока нет checks');
-  if (l.course === 'sql' && (!l.task?.seed || !l.task?.tests?.every(t => Array.isArray(t.expectedRows)))) errs.push('у sql-урока нет seed/expectedRows');
+  const IA = ['predict', 'order', 'blocks', 'cssplay', 'sliders', 'debug', 'term', 'sitebuilder', 'scene', 'project'];
+  const ia = IA.includes(l.task?.mode);
+  if (!ia && (l.lang === 'python' || l.course === 'python') && !l.task?.tests?.length) errs.push('у python-урока нет тестов');
+  if (!ia && l.lang === 'python' && !l.task?.tests?.every(t => typeof t.expectedOutput === 'string')) errs.push('нет expectedOutput');
+  if (!ia && ['html', 'css', 'javascript', 'js-games', 'threejs', 'threejs-racing', 'web-store', 'react', 'backend', 'threejs-models'].includes(l.course) && !l.task?.checks?.length) errs.push('у веб-урока нет checks');
+  if (!ia && l.course === 'sql' && (!l.task?.seed || !l.task?.tests?.every(t => Array.isArray(t.expectedRows)))) errs.push('у sql-урока нет seed/expectedRows');
+  if (ia) {
+    const t = l.task;
+    if (t.mode === 'predict' && (!Array.isArray(t.options) || t.correctIndex == null || t.correctIndex < 0 || t.correctIndex >= t.options.length)) errs.push('битый predict');
+    if ((t.mode === 'order' || t.mode === 'blocks') && !((t.lines || t.blocks || []).length >= 3)) errs.push('мало строк/блоков');
+    if (t.mode === 'cssplay' && !(t.props || []).length >= 2) errs.push('мало props');
+    if (t.mode === 'sliders' && !(t.params || []).length) errs.push('нет params');
+    if (t.mode === 'debug' && (!(t.trace || []).length >= 2 || !Array.isArray(t.options))) errs.push('битый debug');
+    if (t.mode === 'term' && !(t.commands || []).length >= 2) errs.push('мало команд');
+    if (t.mode === 'sitebuilder' && !(t.required || []).length) errs.push('нет required блоков');
+    if (t.mode === 'scene' && !(t.objects || []).length) errs.push('нет объектов сцены');
+    if (t.mode === 'project' && !(t.steps || []).length >= 2) errs.push('мало шагов проекта');
+  }
   if (l.nextLesson && !ids.has(l.nextLesson)) errs.push(`nextLesson не существует: ${l.nextLesson}`);
   return errs;
 }

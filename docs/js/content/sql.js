@@ -144,16 +144,15 @@ export const SQL_LESSONS = [
       { caption: "LIMIT 3 обрезает уже отсортированный результат — топ-3:", file: "query.sql", code: L(["SELECT name, score", "FROM students", "ORDER BY score DESC", "LIMIT 3;"]), output: "Гриша · 95\nБорис · 92\nДарья · 88" }
     ],
     task: {
-      title: 'Топ-3 учеников',
-      description: 'Выведи колонки name и score трёх учеников с самыми высокими баллами: сначала сортировка по score по убыванию, затем ограничение LIMIT 3.',
-      seed: SEED_STUDENTS,
-      tests: [
-        { label: 'Топ-3 по баллу', ordered: true, expectedRows: [['Гриша', 95], ['Борис', 92], ['Дарья', 88]] }
-      ],
+      title: 'Топ-3 учеников: собери запрос',
+      mode: 'order',
+      seed: 8,
+      description: 'Собери запрос, который выведет трёх учеников с самыми высокими баллами. Кликай строки по порядку сверху вниз: SELECT, FROM, сортировка, ограничение.',
+      lines: ['SELECT name, score', 'FROM students', 'ORDER BY score DESC', 'LIMIT 3;'],
       hints: [
-        'Сортировка по убыванию: ORDER BY score DESC',
-        'Ограничение пишется последней частью запроса: LIMIT 3',
-        'Если написать LIMIT до сортировки — сортировка будет уже по трём случайным строкам'
+        'Сортировка по убыванию: ORDER BY score DESC — после FROM.',
+        'Ограничение пишется последней частью запроса: LIMIT 3.',
+        'Если LIMIT поставить раньше сортировки — возьмутся три случайные строки.'
       ],
       solution: L(['SELECT name, score', 'FROM students', 'ORDER BY score DESC', 'LIMIT 3;'])
     },

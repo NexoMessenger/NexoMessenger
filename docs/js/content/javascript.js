@@ -67,15 +67,24 @@ export const JS_LESSONS = [
     ],
     starterFiles: {
       'index.html': PAGE('  <button id="btn">+1</button>\n  <p>Кликов: <span id="count">0</span></p>'),
-      'script.js': '// Найди кнопку и счётчик, повесь обработчик клика\n'
+      'script.js': L([
+        '// Допиши обработчик клика: кнопка #btn, счётчик #count',
+        'let count = 0;',
+        'const btn = document.getElementById("btn");',
+        'const out = document.getElementById("count");',
+        '// TODO: повесь обработчик клика на btn — он увеличивает count на 1',
+        '// TODO: и записывает новое значение в out.textContent'
+      ])
     },
     guide: [
       { target: 'editor', text: 'Найди btn и count по id, добавь обработчик клика, который увеличивает счётчик.', wait: 'code' },
       { target: 'result', text: 'Попробуй нажать кнопку в превью сам, а потом нажми «Проверить задание» — я проверю автоматически.' }
     ],
     task: {
-      title: 'Кликер на единицу',
-      description: 'При нажатии кнопки #btn число в #count увеличивается на 1.',
+      title: 'Допиши обработчик клика',
+      mode: 'fill',
+      paneLabel: 'Код: допиши TODO',
+      description: 'В script.js уже готова заготовка: переменная count и поиск кнопки и счётчика по id. Осталось дописать обработчик клика: при нажатии #btn число в #count увеличивается на 1.',
       checks: [
         { type: 'actionThen', actions: [{ click: '#btn' }], then: { type: 'textEquals', selector: '#count', text: '1' }, label: 'После первого клика счётчик = 1' },
         { type: 'actionThen', actions: [{ click: '#btn' }, { click: '#btn' }], then: { type: 'textEquals', selector: '#count', text: '2' }, label: 'После двух кликов счётчик = 2' }

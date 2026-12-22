@@ -23,21 +23,23 @@ export const CSS_LESSONS = [
       { target: 'result', text: 'Превью обновляется при каждом сохранении файла. Заголовок уже зелёный?' }
     ],
     task: {
-      title: 'Зелёный заголовок',
-      description: 'В style.css: заголовок h1 — цвет #00FF88, фон страницы body — #0A0F0C.',
-      checks: [
-        { type: 'styleIncludes', selector: 'h1', prop: 'color', includes: '0, 255, 136', label: 'h1 окрашен в #00FF88' },
-        { type: 'styleIncludes', selector: 'body', prop: 'background-color', includes: '10, 15, 12', label: 'Фон body равен #0A0F0C' }
+      title: 'Зелёный заголовок: тренажёр стилей',
+      mode: 'cssplay',
+      description: 'Подбери стили на тренажёре: текст должен стать фирменным зелёным (#00FF88), фон блока — тёмным (#0A0F0C), заголовок — крупным (около 34px) и по центру.',
+      previewTitle: 'NEXORA ACADEMY',
+      previewText: 'Школа программирования',
+      props: [
+        { key: 'color', label: 'Цвет текста', kind: 'select', options: ['#F5FFF9', '#00FF88', '#FFCC55', '#6EA8FF'], default: '#F5FFF9', target: '#00FF88' },
+        { key: 'background-color', label: 'Фон блока', kind: 'select', options: ['#101713', '#0A0F0C', '#12352A', '#1A2433'], default: '#101713', target: '#0A0F0C' },
+        { key: 'font-size', label: 'Размер текста', kind: 'range', min: 18, max: 44, step: 1, default: 24, target: 34, tol: 2, unit: 'px' },
+        { key: 'text-align', label: 'Выравнивание', kind: 'select', options: ['left', 'center', 'right'], default: 'left', target: 'center' }
       ],
       hints: [
-        'Селектор заголовка: h1 { color: #00FF88; }',
-        'Фон задаётся свойством background-color',
-        'Не забудь точку с запятой после свойства'
+        'Фирменный зелёный Академии — #00FF88, он есть в списке цвета текста.',
+        'Тёмный фон из теории: background-color: #0A0F0C.',
+        'Ползунок размера доведи примерно до 34, а выравнивание поставь в центр.'
       ],
-      solutionFiles: {
-        'index.html': PAGE('  <h1>NEXORA ACADEMY</h1>\n  <p>Школа программирования</p>'),
-        'style.css': L(['h1 {', '  color: #00FF88;', '}', '', 'body {', '  background-color: #0A0F0C;', '}'])
-      }
+      solution: 'h1 { color: #00FF88; } body { background-color: #0A0F0C; } — те же значения, что подобраны на тренажёре.'
     },
     quiz: [
       { question: 'Из чего состоит CSS-правило?', answers: ['Селектор и {свойства}', 'Только свойство', 'Тег и атрибут', 'Функция и скобки'], correctIndex: 0, explanation: 'Правило: селектор выбирает элементы, в скобках — свойства и значения.' },

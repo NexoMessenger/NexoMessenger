@@ -39,7 +39,15 @@ const course = getCourse(courseSlug);
 const isPython = lesson?.lang === 'python' || (!lesson?.lang && lesson?.course === 'python');
 const isSql = lesson?.lang === 'sql' || lesson?.course === 'sql';
 const isGit = lesson?.lang === 'git';
-const isWeb = !!lesson && !isPython && !isSql && !isGit && lesson?.task?.mode !== 'steps';
+// Интерактивные режимы практики (без редактора кода): угадай вывод, строки по
+// порядку, блоки, CSS-тренажёр, ползунки, отладчик, терминал, конструктор
+// сайта, 3D-сцена и мини-проект по шагам. bugfix/fill — обычный редактор,
+// только с другим стартером и заголовком.
+const IA_MODES = ['predict', 'order', 'blocks', 'cssplay', 'sliders', 'debug', 'term', 'sitebuilder', 'scene', 'project'];
+const CODE_TASK_MODES = ['bugfix', 'fill'];
+const iaModeNow = () => lesson?.task?.mode || '';
+const isInteractiveMode = () => IA_MODES.includes(iaModeNow());
+const isWeb = !!lesson && !isPython && !isSql && !isGit && lesson?.task?.mode !== 'steps' && !isInteractiveMode();
 const fileLang = (name) =>
   name.endsWith('.py') ? 'python' : name.endsWith('.html') ? 'html' : name.endsWith('.css') ? 'css' : name.endsWith('.sql') ? 'sql' : 'javascript';
 const fileLabel = (name) =>
@@ -477,7 +485,7 @@ function renderVideoPanel() {
     </div>
     <p style="color:var(--muted);margin-top:12px;font-size:14px">Это интерактивное объяснение: код печатается как в живом уроке. Видеоуроки с преподавателем скоро появятся в Академии.</p>`;
 
-  if (isGit || lesson?.task?.mode === 'steps') { const b = $('#demoToEditor'); if (b) b.hidden = true; }
+  if (isGit || lesson?.task?.mode === 'steps' || isInteractiveMode()) { const b = $('#demoToEditor'); if (b) b.hidden = true; }
   $('#demoPlayBtn').addEventListener('click', () => demo.playing ? pauseDemo() : playDemo());
   $('#vizToggleBtn')?.addEventListener('click', () => {
     const w = $('#vizWrap'); if (!w) return;
@@ -783,6 +791,7 @@ const debouncePreview = (() => {
 function ensureEditors() {
   if (editors.size) return;
   if (isGit || lesson?.task?.mode === 'steps') { buildGitPractice(); return; }
+  if (isInteractiveMode()) { buildInteractivePractice(); return; }
   const host = $('#editorPane');
   const settings = getSettings();
   const files = lessonFiles();
@@ -791,7 +800,7 @@ function ensureEditors() {
 
   host.innerHTML = `
     <div class="editor-pane-head">
-      <span class="pane-label">Код</span>
+      <span class="pane-label">${esc(lesson.task?.paneLabel || 'Код')}</span>
       <span id="fileTabs" style="display:inline-flex;gap:4px;flex-wrap:wrap"></span>
       <span class="pane-head-actions">
         <span class="font-ctl"><button type="button" id="fontDown" title="Уменьшить шрифт">A−</button><button type="button" id="fontUp" title="Увеличить шрифт">A+</button></span>
@@ -1264,6 +1273,403 @@ async function checkGit() {
   return results;
 }
 
+// ─── Интерактивная практика: режимы без редактора кода ─────────────────────
+// Данные живут в task (см. IA_MODES выше); состояние — в iaState, проверка —
+// checkInteractive() с теми же результатами, что у checkGit().
+let iaState = null;
+let iaTimer = null;
+const IA_LABELS = {
+  predict: 'Угадай вывод', order: 'Строки по порядку', blocks: 'Собери из блоков',
+  cssplay: 'CSS-тренажёр', sliders: 'Ползунки', debug: 'Отладчик',
+  term: 'Терминал', sitebuilder: 'Конструктор сайта', scene: '3D-сцена', project: 'Мини-проект'
+};
+
+function iaShuffleIds(ids, seed) {
+  const a = ids.slice();
+  let s = (seed >>> 0) || 7;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; }
+  if (a.length > 1 && a.every((v, i) => v === i)) a.push(a.shift());
+  return a;
+}
+
+function buildInteractivePractice() {
+  const task = lesson.task || {};
+  const host = $('#editorPane');
+  const panes = $('#panes');
+  if (panes) panes.style.gridTemplateColumns = '1fr';
+  for (const sel of ['#paneDivider', '#resultPane', '#symbolBar']) { const el = $(sel); if (el) el.style.display = 'none'; }
+  if (iaTimer) { clearInterval(iaTimer); iaTimer = null; }
+  iaState = { mode: task.mode };
+  host.innerHTML = `
+    <div class="editor-pane-head"><span class="pane-label">${esc(IA_LABELS[task.mode] || 'Практика')}</span></div>
+    <div class="ia-wrap" id="iaWrap"></div>`;
+  const wrap = $('#iaWrap');
+  if (task.mode === 'predict') buildIaPredict(wrap, task);
+  else if (task.mode === 'order' || task.mode === 'blocks') buildIaOrder(wrap, task);
+  else if (task.mode === 'cssplay') buildIaCss(wrap, task);
+  else if (task.mode === 'sliders') buildIaSliders(wrap, task);
+  else if (task.mode === 'debug') buildIaDebug(wrap, task);
+  else if (task.mode === 'term') buildIaTerm(wrap, task);
+  else if (task.mode === 'sitebuilder') buildIaSite(wrap, task);
+  else if (task.mode === 'scene') buildIaScene(wrap, task);
+  else if (task.mode === 'project') buildIaProject(wrap, task);
+  buildPracticeActions();
+}
+
+function buildIaPredict(wrap, task) {
+  iaState.choice = null;
+  wrap.innerHTML = `
+    <p class="ia-desc">${esc(task.description || 'Посмотри код и скажи, что он выведет.')}</p>
+    <pre class="ia-code">${esc(task.code || '')}</pre>
+    <p class="ia-q"><strong>${esc(task.question || 'Выбери правильный ответ:')}</strong></p>
+    <div class="ia-opts">${(task.options || []).map((o, i) => `<button type="button" class="btn btn-ghost ia-opt" data-i="${i}">${esc(o)}</button>`).join('')}</div>`;
+  wrap.querySelectorAll('.ia-opt').forEach(b => b.addEventListener('click', () => {
+    iaState.choice = +b.dataset.i;
+    wrap.querySelectorAll('.ia-opt').forEach(x => x.classList.toggle('picked', x === b));
+  }));
+}
+
+function buildIaOrder(wrap, task) {
+  const items = (task.blocks || task.lines || []).map((t, i) => ({ id: i, text: String(t) }));
+  iaState.items = items;
+  iaState.pool = iaShuffleIds(items.map(x => x.id), task.seed || 7);
+  iaState.seq = [];
+  const render = () => {
+    wrap.innerHTML = `
+      <p class="ia-desc">${esc(task.description || 'Кликай карточки по порядку — соберётся программа. Клик по собранной строке возвращает её обратно.')}</p>
+      <div class="ia-zone-label">Твоя программа:</div>
+      <div class="ia-seq">${iaState.seq.length ? iaState.seq.map(id => `<button type="button" class="ia-chip placed" data-id="${id}">${esc(items[id].text)}</button>`).join('') : '<span class="ia-empty">Пока пусто — кликай карточки ниже</span>'}</div>
+      <div class="ia-zone-label">Осталось:</div>
+      <div class="ia-pool">${iaState.pool.length ? iaState.pool.map(id => `<button type="button" class="ia-chip" data-id="${id}">${esc(items[id].text)}</button>`).join('') : '<span class="ia-empty">Всё собрано — жми «Проверить задание»</span>'}</div>`;
+    wrap.querySelectorAll('.ia-pool .ia-chip').forEach(b => b.addEventListener('click', () => {
+      const id = +b.dataset.id; iaState.pool = iaState.pool.filter(x => x !== id); iaState.seq.push(id); render();
+    }));
+    wrap.querySelectorAll('.ia-seq .ia-chip').forEach(b => b.addEventListener('click', () => {
+      const id = +b.dataset.id; iaState.seq = iaState.seq.filter(x => x !== id); iaState.pool.push(id); render();
+    }));
+  };
+  render();
+}
+
+function buildIaCss(wrap, task) {
+  iaState.values = {};
+  (task.props || []).forEach(p => { iaState.values[p.key] = p.default ?? (p.kind === 'select' || p.kind === 'color' ? (p.options || [''])[0] : p.min); });
+  const apply = () => {
+    const box = wrap.querySelector('#iaCssBox'); if (!box) return;
+    (task.props || []).forEach(p => box.style.setProperty(p.key, String(iaState.values[p.key]) + (p.unit || '')));
+  };
+  wrap.innerHTML = `
+    <p class="ia-desc">${esc(task.description || 'Подбери стили ползунками и списками — страница слева меняется сразу.')}</p>
+    <div id="iaCssBox" class="ia-css-box"><h1>${esc(task.previewTitle || 'Заголовок')}</h1><p>${esc(task.previewText || 'Текст страницы')}</p></div>
+    ${(task.props || []).map(p => `<label class="ia-field"><span>${esc(p.label)} <b data-val="${esc(p.key)}">${esc(iaState.values[p.key])}${esc(p.unit || '')}</b></span>${
+      p.kind === 'select'
+        ? `<select data-key="${esc(p.key)}">${(p.options || []).map(o => `<option value="${esc(o)}"${o === iaState.values[p.key] ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+        : p.kind === 'color'
+          ? `<input type="color" data-key="${esc(p.key)}" value="${esc(iaState.values[p.key])}">`
+          : `<input type="range" data-key="${esc(p.key)}" min="${p.min}" max="${p.max}" step="${p.step || 1}" value="${iaState.values[p.key]}">`}</label>`).join('')}`;
+  wrap.querySelectorAll('[data-key]').forEach(inp => inp.addEventListener('input', () => {
+    const k = inp.dataset.key;
+    const p = (task.props || []).find(x => x.key === k);
+    iaState.values[k] = (p && (p.kind === 'select' || p.kind === 'color')) ? inp.value : Number(inp.value);
+    const lab = wrap.querySelector(`[data-val="${k}"]`);
+    if (lab) lab.textContent = String(iaState.values[k]) + (p ? (p.unit || '') : '');
+    apply();
+  }));
+  apply();
+}
+
+function buildIaSliders(wrap, task) {
+  iaState.values = {};
+  (task.params || []).forEach(p => { iaState.values[p.key] = p.value ?? p.min; });
+  wrap.innerHTML = `
+    <p class="ia-desc">${esc(task.description || task.goal || 'Подбери значения ползунков.')}</p>
+    <div class="ia-stage"><div class="ia-ball" id="iaBall"></div></div>
+    ${(task.params || []).map(p => `<label class="ia-field"><span>${esc(p.label)}: <b data-val="${esc(p.key)}">${esc(iaState.values[p.key])}${esc(p.unit || '')}</b></span><input type="range" data-key="${esc(p.key)}" min="${p.min}" max="${p.max}" step="${p.step || 1}" value="${iaState.values[p.key]}"></label>`).join('')}`;
+  let x = 8, y = 8, vy = 0, dir = 1;
+  const ball = wrap.querySelector('#iaBall');
+  const tickFn = () => {
+    if (!ball || !document.body.contains(ball)) { if (iaTimer) clearInterval(iaTimer); iaTimer = null; return; }
+    const g = +(iaState.values.gravity ?? 5), sp = +(iaState.values.speed ?? 2);
+    vy += g * 0.12; x += sp * 1.7 * dir; y += vy;
+    const W = (ball.parentElement && ball.parentElement.clientWidth) || 320, H = 180;
+    if (y > H - 38) { y = H - 38; vy *= -0.72; }
+    if (x > W - 38) { x = W - 38; dir = -1; }
+    if (x < 0) { x = 0; dir = 1; }
+    ball.style.transform = `translate(${x}px, ${y}px)`;
+  };
+  iaTimer = setInterval(tickFn, 40);
+  tickFn();
+  wrap.querySelectorAll('[data-key]').forEach(inp => inp.addEventListener('input', () => {
+    iaState.values[inp.dataset.key] = Number(inp.value);
+    const lab = wrap.querySelector(`[data-val="${inp.dataset.key}"]`);
+    if (lab) lab.textContent = inp.value;
+  }));
+}
+
+function buildIaDebug(wrap, task) {
+  iaState.step = 0;
+  iaState.choice = null;
+  const lines = task.codeLines || [];
+  const trace = task.trace || [];
+  const render = () => {
+    const cur = trace[iaState.step] || {};
+    const vars = Object.entries(cur.vars || {}).map(([k, v]) => `<span class="ia-var"><b>${esc(k)}</b> = ${esc(v)}</span>`).join(' ');
+    const atEnd = iaState.step >= trace.length - 1;
+    wrap.innerHTML = `
+      <p class="ia-desc">${esc(task.description || 'Жми «Следующий шаг» и следи, как меняются переменные.')}</p>
+      <pre class="ia-code">${lines.map((ln, i) => `<span class="ia-line${cur.line === i + 1 ? ' hl' : ''}">${esc(ln) || ' '}</span>`).join('\n')}</pre>
+      <div class="ia-vars">${vars || '<span class="ia-empty">Переменных пока нет</span>'}</div>
+      <p class="ia-note">${esc(cur.note || '')}</p>
+      <div class="ia-row">
+        <button type="button" class="btn btn-ghost" id="iaPrev"${iaState.step === 0 ? ' disabled' : ''}>← Назад</button>
+        <button type="button" class="btn btn-primary btn-sm" id="iaNext"${atEnd ? ' disabled' : ''}>Следующий шаг →</button>
+        <span class="ia-step">Шаг ${iaState.step + 1} из ${trace.length}</span>
+      </div>
+      ${atEnd ? `<p class="ia-q"><strong>${esc(task.question || '')}</strong></p>
+      <div class="ia-opts">${(task.options || []).map((o, i) => `<button type="button" class="btn btn-ghost ia-opt${iaState.choice === i ? ' picked' : ''}" data-i="${i}">${esc(o)}</button>`).join('')}</div>` : ''}`;
+    const nx = wrap.querySelector('#iaNext'), pv = wrap.querySelector('#iaPrev');
+    if (nx) nx.addEventListener('click', () => { iaState.step = Math.min(trace.length - 1, iaState.step + 1); render(); });
+    if (pv) pv.addEventListener('click', () => { iaState.step = Math.max(0, iaState.step - 1); render(); });
+    wrap.querySelectorAll('.ia-opt').forEach(b => b.addEventListener('click', () => { iaState.choice = +b.dataset.i; render(); }));
+  };
+  render();
+}
+
+function buildIaTerm(wrap, task) {
+  iaState.done = 0;
+  wrap.innerHTML = `
+    <p class="ia-desc">${esc(task.description || task.scenario || 'Вводи команды терминала по очереди.')}</p>
+    <div class="git-term-log" id="iaTermLog"></div>
+    <form class="git-term-form" id="iaTermForm">
+      <span class="git-prompt">ты@академия:~$</span>
+      <input id="iaTermInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ls" aria-label="Команда терминала">
+      <button type="submit" class="btn btn-primary btn-sm">Выполнить</button>
+    </form>`;
+  const log = wrap.querySelector('#iaTermLog');
+  const print = (t, cls) => {
+    const d = document.createElement('div');
+    d.className = 'git-line' + (cls ? ' ' + cls : '');
+    d.textContent = t;
+    log.appendChild(d);
+    log.scrollTop = log.scrollHeight;
+  };
+  print('Терминал Академии. Вводи команды по одному из задания сверху вниз. Подсказка — команда help.');
+  wrap.querySelector('#iaTermForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const inp = wrap.querySelector('#iaTermInput');
+    const raw = (inp.value || '').trim();
+    inp.value = '';
+    if (!raw) return;
+    print('$ ' + raw, 'git-cmd');
+    const cmds = task.commands || [];
+    if (raw === 'help') {
+      const nx = cmds[iaState.done];
+      print(nx ? 'Подсказка: ' + (nx.hint || nx.cmd) : 'Все команды уже выполнены!');
+      return;
+    }
+    const nx = cmds[iaState.done];
+    if (nx && raw === nx.cmd) {
+      iaState.done++;
+      if (nx.out) print(nx.out);
+      if (iaState.done >= cmds.length) print('Все команды выполнены! Теперь нажми «Проверить задание» ниже.', 'git-ok');
+    } else {
+      print('Команда не подходит сейчас. Введи help — подскажу следующую.', 'git-err');
+    }
+  });
+}
+
+const IA_BLOCKS = {
+  hero: { label: 'Заголовок (hero)', html: '<h1>Мой первый сайт</h1><p>Добро пожаловать в Академию!</p>' },
+  text: { label: 'Абзац текста', html: '<p>Я учусь создавать страницы — это мой первый опыт в HTML.</p>' },
+  button: { label: 'Кнопка', html: '<button type="button">Нажми меня</button>' },
+  image: { label: 'Картинка', html: '<div class="ia-ph">🖼 картинка</div>' },
+  cards: { label: 'Карточки', html: '<div class="ia-cards"><span>Карточка 1</span><span>Карточка 2</span><span>Карточка 3</span></div>' },
+  footer: { label: 'Подвал', html: '<footer>Сделано в Академии NEXORA</footer>' }
+};
+
+function buildIaSite(wrap, task) {
+  iaState.placed = [];
+  let uid = 0;
+  const render = () => {
+    wrap.innerHTML = `
+      <p class="ia-desc">${esc(task.description || 'Собери страницу из блоков: добавляй, двигай стрелками, удаляй лишнее.')}</p>
+      <div class="ia-zone-label">Блоки:</div>
+      <div class="ia-palette">${Object.keys(IA_BLOCKS).map(k => `<button type="button" class="btn btn-ghost ia-add" data-add="${k}">+ ${esc(IA_BLOCKS[k].label)}</button>`).join('')}</div>
+      <div class="ia-zone-label">Твоя страница:</div>
+      <div class="ia-page">${iaState.placed.length ? iaState.placed.map(b => `<div class="ia-block"><div class="ia-block-bar"><span>${esc(IA_BLOCKS[b.type].label)}</span><span class="ia-block-btns"><button type="button" data-up="${b.uid}" aria-label="Выше">↑</button><button type="button" data-down="${b.uid}" aria-label="Ниже">↓</button><button type="button" data-del="${b.uid}" aria-label="Убрать">✕</button></span></div>${IA_BLOCKS[b.type].html}</div>`).join('') : '<span class="ia-empty">Страница пустая — добавляй блоки сверху</span>'}</div>`;
+    wrap.querySelectorAll('[data-add]').forEach(btn => btn.addEventListener('click', () => { iaState.placed.push({ uid: ++uid, type: btn.dataset.add }); render(); }));
+    wrap.querySelectorAll('[data-del]').forEach(btn => btn.addEventListener('click', () => { iaState.placed = iaState.placed.filter(b => b.uid !== +btn.dataset.del); render(); }));
+    const move = (btn, d) => btn.addEventListener('click', () => {
+      const i = iaState.placed.findIndex(b => b.uid === +btn.dataset[d > 0 ? 'down' : 'up']);
+      const j = i + d;
+      if (i >= 0 && j >= 0 && j < iaState.placed.length) { const t = iaState.placed[i]; iaState.placed[i] = iaState.placed[j]; iaState.placed[j] = t; render(); }
+    });
+    wrap.querySelectorAll('[data-up]').forEach(b => move(b, -1));
+    wrap.querySelectorAll('[data-down]').forEach(b => move(b, 1));
+  };
+  render();
+}
+
+function buildIaScene(wrap, task) {
+  const objs = (task.objects || []).map((o, i) => ({
+    id: i, label: o.label || ('Объект ' + (i + 1)), shape: o.shape || 'box', color: o.color ?? 0x00c978,
+    x: o.x || 0, z: o.z || 0, tx: o.tx || 0, tz: o.tz || 0, mesh: null
+  }));
+  iaState.objects = objs;
+  iaState.tol = task.tol || 0.9;
+  wrap.innerHTML = `
+    <p class="ia-desc">${esc(task.description || 'Расставь объекты по жёлтым меткам: тяни мышкой в 3D-сцене или двигай ползунками X и Z.')}</p>
+    <div class="ia-scene-box" id="iaSceneBox"><span class="ia-empty">Загружаем 3D-сцену… Если не появилась — работай ползунками ниже.</span></div>
+    ${objs.map(o => `<div class="ia-field"><span>${esc(o.label)}: X <b data-v="x${o.id}">${o.x}</b> · Z <b data-v="z${o.id}">${o.z}</b></span><span class="ia-scene-sliders"><label>X <input type="range" data-ox="${o.id}" min="-4" max="4" step="0.1" value="${o.x}"></label><label>Z <input type="range" data-oz="${o.id}" min="-4" max="4" step="0.1" value="${o.z}"></label></span></div>`).join('')}`;
+  const setPos = (o, x, z) => {
+    o.x = Math.round(Math.max(-4.5, Math.min(4.5, x)) * 10) / 10;
+    o.z = Math.round(Math.max(-4.5, Math.min(4.5, z)) * 10) / 10;
+    const ex = wrap.querySelector(`[data-v="x${o.id}"]`), ez = wrap.querySelector(`[data-v="z${o.id}"]`);
+    if (ex) ex.textContent = o.x;
+    if (ez) ez.textContent = o.z;
+    const sx = wrap.querySelector(`[data-ox="${o.id}"]`), sz = wrap.querySelector(`[data-oz="${o.id}"]`);
+    if (sx) sx.value = o.x;
+    if (sz) sz.value = o.z;
+    if (o.mesh) o.mesh.position.set(o.x, o.shape === 'cylinder' ? 0.42 : 0.5, o.z);
+  };
+  iaState._setPos = setPos;
+  wrap.querySelectorAll('[data-ox]').forEach(inp => inp.addEventListener('input', () => { const o = objs[+inp.dataset.ox]; setPos(o, Number(inp.value), o.z); }));
+  wrap.querySelectorAll('[data-oz]').forEach(inp => inp.addEventListener('input', () => { const o = objs[+inp.dataset.oz]; setPos(o, o.x, Number(inp.value)); }));
+  try {
+    const s = document.createElement('script');
+    s.src = new URL('../../js/vendor/three.min.js', location.href).href;
+    s.onload = () => iaInitThree(wrap, objs, setPos);
+    (document.head || document.documentElement).appendChild(s);
+  } catch (e) { /* ползунки остаются доступным запасным путём */ }
+}
+
+function iaInitThree(wrap, objs, setPos) {
+  try {
+    const THREE = window.THREE;
+    if (!THREE) return;
+    const box = wrap.querySelector('#iaSceneBox');
+    if (!box) return;
+    box.innerHTML = '';
+    const W = box.clientWidth || 560, H = 320;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1e14);
+    const cam = new THREE.PerspectiveCamera(55, W / H, 0.1, 100);
+    cam.position.set(0, 7, 10);
+    cam.lookAt(0, 0, 0);
+    const ren = new THREE.WebGLRenderer({ antialias: true });
+    ren.setSize(W, H);
+    box.appendChild(ren.domElement);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+    const dl = new THREE.DirectionalLight(0xffffff, 0.7);
+    dl.position.set(4, 8, 3);
+    scene.add(dl);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshLambertMaterial({ color: 0x0f2a1c }));
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+    const grid = new THREE.GridHelper(10, 10, 0x00c978, 0x1f3d2c);
+    grid.position.y = 0.02;
+    scene.add(grid);
+    objs.forEach(o => {
+      const geo = o.shape === 'cylinder' ? new THREE.CylinderGeometry(0.42, 0.42, 0.5, 20)
+        : o.shape === 'sphere' ? new THREE.SphereGeometry(0.5, 20, 16)
+          : new THREE.BoxGeometry(1.4, 0.8, 1);
+      const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: o.color }));
+      m.position.set(o.x, o.shape === 'cylinder' ? 0.42 : 0.5, o.z);
+      m.userData.oid = o.id;
+      scene.add(m);
+      o.mesh = m;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.92, 28), new THREE.MeshBasicMaterial({ color: 0xffcc55, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(o.tx, 0.03, o.tz);
+      scene.add(ring);
+    });
+    const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    let drag = null;
+    const castAt = ev => {
+      const r = ren.domElement.getBoundingClientRect();
+      ptr.x = ((ev.clientX - r.left) / (r.width || 1)) * 2 - 1;
+      ptr.y = -((ev.clientY - r.top) / (r.height || 1)) * 2 + 1;
+      ray.setFromCamera(ptr, cam);
+    };
+    ren.domElement.addEventListener('pointerdown', ev => {
+      castAt(ev);
+      const hits = ray.intersectObjects(objs.map(o => o.mesh).filter(Boolean));
+      if (hits.length) drag = objs[hits[0].object.userData.oid];
+    });
+    ren.domElement.addEventListener('pointermove', ev => {
+      if (!drag) return;
+      castAt(ev);
+      const pt = new THREE.Vector3();
+      if (ray.ray.intersectPlane(plane, pt)) setPos(drag, pt.x, pt.z);
+    });
+    window.addEventListener('pointerup', () => { drag = null; });
+    (function loop() { requestAnimationFrame(loop); ren.render(scene, cam); })();
+  } catch (e) { /* сцена недоступна — остаются ползунки */ }
+}
+
+function buildIaProject(wrap, task) {
+  wrap.innerHTML = `
+    <p class="ia-desc">${esc(task.description || 'Собери мини-проект по шагам и отметь сделанное.')}</p>
+    ${task.scenario ? `<div class="git-scenario">${esc(task.scenario)}</div>` : ''}
+    <div class="git-steps" id="iaStepsWrap">${(task.steps || []).map((s, i) => `<label class="git-step"><input type="checkbox" class="ia-step-check"> <span><strong>Шаг ${i + 1}.</strong> ${esc(s)}</span></label>`).join('')}</div>
+    ${task.link ? `<p><a class="btn btn-ghost" href="${esc(task.link.href)}">${esc(task.link.label || 'Открыть')}</a></p>` : ''}
+    <p class="ia-note">${esc(task.stepsNote || 'Отметь каждый сделанный шаг и нажми «Проверить задание».')}</p>`;
+}
+
+async function checkInteractive() {
+  const task = lesson.task || {};
+  const st = iaState || { mode: task.mode };
+  let results = [];
+  const optText = i => (i == null || i < 0 ? 'ничего не выбрано' : ((task.options || [])[i] || ''));
+  if (task.mode === 'predict') {
+    results = [{ label: 'Твой ответ', pass: st.choice === task.correctIndex, expected: (task.options || [])[task.correctIndex] || '', actual: optText(st.choice), detail: task.explanation || '' }];
+  } else if (task.mode === 'order' || task.mode === 'blocks') {
+    const items = st.items || [], seq = st.seq || [];
+    const pass = seq.length === items.length && seq.every((id, i) => id === i);
+    results = [{
+      label: task.mode === 'blocks' ? 'Программа собрана из блоков верно' : 'Строки стоят в правильном порядке', pass,
+      expected: items.map(x => x.text).join('\n'),
+      actual: seq.length ? seq.map(id => (items[id] ? items[id].text : '')).join('\n') : 'ничего не собрано'
+    }];
+  } else if (task.mode === 'cssplay') {
+    results = (task.props || []).map(p => {
+      const v = st.values ? st.values[p.key] : undefined;
+      const pass = p.kind === 'range' ? Math.abs(Number(v) - Number(p.target)) <= (p.tol ?? 0) : String(v) === String(p.target);
+      return { label: p.label, pass, expected: p.key + ': ' + p.target + (p.unit || ''), actual: p.key + ': ' + v + (p.unit || '') };
+    });
+  } else if (task.mode === 'sliders') {
+    results = (task.params || []).map(p => {
+      const v = st.values ? st.values[p.key] : undefined;
+      const pass = Math.abs(Number(v) - Number(p.target)) <= (p.tol ?? 0);
+      return { label: p.label, pass, expected: p.label + ': около ' + p.target + (p.unit || ''), actual: p.label + ': ' + v + (p.unit || '') };
+    });
+  } else if (task.mode === 'debug') {
+    const trace = task.trace || [];
+    results = [
+      { label: 'Трасса пройдена до конца', pass: trace.length > 0 && st.step >= trace.length - 1, expected: 'все ' + trace.length + ' шагов', actual: 'шаг ' + ((st.step || 0) + 1) + ' из ' + trace.length },
+      { label: 'Вопрос по переменным', pass: st.choice === task.correctIndex, expected: (task.options || [])[task.correctIndex] || '', actual: optText(st.choice), detail: task.explanation || '' }
+    ];
+  } else if (task.mode === 'term') {
+    const cmds = task.commands || [];
+    results = cmds.map((c, i) => ({ label: 'Команда ' + (i + 1) + ': ' + c.cmd, pass: i < (st.done || 0), expected: c.cmd, actual: i < (st.done || 0) ? 'выполнена в терминале' : 'ещё не выполнена' }));
+  } else if (task.mode === 'sitebuilder') {
+    const placed = (st.placed || []).map(b => b.type);
+    results = (task.required || []).map(k => ({ label: 'Блок «' + ((IA_BLOCKS[k] || {}).label || k) + '» на странице', pass: placed.includes(k), detail: placed.length ? 'Блоки сейчас: ' + placed.map(t => (IA_BLOCKS[t] || {}).label || t).join(', ') : 'Страница пустая — добавь блоки из палитры' }));
+  } else if (task.mode === 'scene') {
+    const tol = st.tol || task.tol || 0.9;
+    results = (st.objects || []).map(o => {
+      const d = Math.hypot(o.x - o.tx, o.z - o.tz);
+      return { label: o.label, pass: d <= tol, expected: 'X=' + o.tx + ', Z=' + o.tz, actual: 'X=' + o.x + ', Z=' + o.z };
+    });
+  } else if (task.mode === 'project') {
+    const boxes = $$('#iaStepsWrap .ia-step-check');
+    results = (task.steps || []).map((s, i) => ({ label: 'Шаг ' + (i + 1), pass: !!boxes[i]?.checked, expected: task.stepsExpected || 'Шаг сделан и отмечен галочкой', actual: boxes[i]?.checked ? 'выполнен' : (task.stepsMissing || 'не отмечен — сделай шаг и поставь галочку') }));
+  }
+  setTermStatus('ok', 'Проверка завершена');
+  return results;
+}
+
 function buildPracticeActions() {
   $('#practiceActions').innerHTML = `
     <button type="button" class="btn btn-ghost easy-toggle-btn" id="easyModeBtn" aria-pressed="false">${icon('eye', 16)} Упрощённый режим</button>
@@ -1273,7 +1679,7 @@ function buildPracticeActions() {
     <span class="saved-note" id="draftIndicator"></span>
     <span class="spacer"></span>
     <button type="button" class="check-btn" id="checkBtn">${icon('check', 17)} Проверить задание</button>`;
-  if (isGit || lesson?.task?.mode === 'steps') {
+  if (isGit || lesson?.task?.mode === 'steps' || isInteractiveMode()) {
     for (const id of ['#easyModeBtn', '#resetBtn2', '#saveBtn']) { const b = $(id); if (b) b.hidden = true; }
   }
   $('#easyModeBtn').addEventListener('click', toggleEasyMode);
@@ -1494,7 +1900,7 @@ function normalizeOutput(s) {
 }
 
 async function checkTask() {
-  if (easyModeOn) {
+  if (easyModeOn && !isInteractiveMode()) {
     const m = easyMatchNow();
     if (!m?.exact) {
       toast(`Сначала допечатай решение до конца: сейчас совпало ${m?.matched || 0}/${m?.total || 0} строк. В упрощённом режиме урок засчитывается только при полном совпадении.`, 'warn');
@@ -1507,7 +1913,9 @@ async function checkTask() {
   if (btn) { btn.disabled = true; }
   hideCheckPanel();
   try {
-    const results = (isGit || lesson?.task?.mode === 'steps') ? await checkGit() : isPython ? await checkPython() : isSql ? await checkSql() : await checkWeb();
+    const results = (isGit || lesson?.task?.mode === 'steps') ? await checkGit()
+      : isInteractiveMode() ? await checkInteractive()
+      : isPython ? await checkPython() : isSql ? await checkSql() : await checkWeb();
     renderCheckResults(results);
     const allPass = results.length > 0 && results.every(r => r.pass);
     if (allPass) onPracticeSuccess();
@@ -1592,7 +2000,7 @@ function renderCheckResults(results) {
   const items = results.map(r => {
     let detail = '';
     if (r.expected !== undefined) {
-      detail = `<pre><span class="exp">Ожидалось:\n${esc(r.expected || '∅')}</span>\n<span class="act">Получено:\n${esc(r.actual || '∅')}</span></pre>`;
+      detail = `<pre><span class="exp">Ожидалось:\n${esc(r.expected || '∅')}</span>\n<span class="act">Получено:\n${esc(r.actual || '∅')}</span></pre>${r.detail ? `<div style="color:var(--muted);font-size:13px;margin-top:4px">${esc(r.detail)}</div>` : ''}`;
     } else if (r.detail) {
       detail = `<div style="color:var(--muted);font-size:13px">${esc(r.detail)}</div>`;
     }
