@@ -1,6 +1,6 @@
 // ─── NEXORA ACADEMY · Главная страница ──────────────────────────────────────
 
-import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, LEVEL_NAMES, ACHIEVEMENTS, levelInfo } from './core-academy.js';
+import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, LEVEL_NAMES, ACHIEVEMENTS } from './core-academy.js';
 import { COURSES, LEVEL_LABELS } from './content/courses.js';
 import { mountDailyChallenge } from './daily-challenge.js';
 
@@ -29,16 +29,6 @@ function formatTime(min) {
 
 const state = loadState();
 
-// Капсула прогресса под кнопками hero: уровень и полоса XP (как в приложениях)
-{
-  const info = levelInfo(state.xp || 0);
-  const lvl = $('#heroXpLevel'), fill = $('#heroXpFill'), txt = $('#heroXpText');
-  if (lvl && fill && txt) {
-    lvl.textContent = 'Ур. ' + info.level;
-    fill.style.width = info.pct + '%';
-    txt.textContent = (state.xp || 0) > 0 ? info.xp + ' XP' : 'первый урок →';
-  }
-}
 let contentMod = null;
 function renderHomeCourses() {
 $('#homeCourses').innerHTML = COURSES.filter(c => c.implemented).map(c => {
