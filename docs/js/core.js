@@ -533,7 +533,7 @@ export function ensureAuthModal() {
   dlg.id = 'auth-dialog';
   dlg.className = 'modal';
   dlg.innerHTML = `
-    <form class="modal-card auth-card" id="auth-form" method="dialog">
+    <form class="modal-card auth-card" id="auth-form" method="dialog" novalidate>
       <button type="button" class="modal-close" data-close aria-label="Закрыть">${icon('x', 18)}</button>
       <div class="auth-logo">${icon('sparkles', 22)}</div>
 
@@ -550,7 +550,7 @@ export function ensureAuthModal() {
         </div>
         <div class="field" id="auth-password-field">
           <label for="auth-password">Пароль</label>
-          <input id="auth-password" type="password" required autocomplete="current-password" placeholder="Минимум 6 символов" />
+          <input id="auth-password" type="password" autocomplete="current-password" placeholder="Минимум 6 символов" />
           <div id="auth-pw-meter" hidden>
             <div class="pw-bar"><i id="auth-pw-fill"></i></div>
             <span id="auth-pw-label"></span>
@@ -833,6 +833,7 @@ export function ensureAuthModal() {
       password: pwInput.value
     };
     try {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) throw new Error('Введи корректный email — на него придёт код.');
       if (!AUTH_API_URL && mode === 'register' && payload.password.length < 6) throw new Error('Пароль должен быть не короче 6 символов.');
       startCodeFlow(payload);
       return;

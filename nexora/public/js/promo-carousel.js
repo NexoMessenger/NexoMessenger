@@ -4,7 +4,7 @@
 // карточкой, stories-режим по клику (8 с на историю). Конфигурация —
 // promo-data.js + админ-правки (localStorage / /api/admin-promos).
 
-import { esc, icon, store, currentUser } from './core.js';
+import { esc, icon, store, currentUser } from './core.js?v=authfix1';
 import { loadState, isDoubleXpActive } from './academy-store.js?v=store10k';
 import { DEFAULT_PROMOS, GUEST_ORDER } from './promo-data.js';
 
