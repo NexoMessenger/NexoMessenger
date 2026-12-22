@@ -106,6 +106,19 @@ export async function pullNow(localState) {
 }
 
 /** Полный цикл: стянуть облако, слить и отправить обратно. */
+/** Онлайн-рейтинг: XP всех учеников из облачной таблицы (если ключи заданы). */
+export async function fetchCloudRating(limit = 100) {
+  const client = await getClient();
+  if (!client) return null;
+  const { data, error } = await client.from('academy_progress').select('user_email,state').limit(500);
+  if (error || !Array.isArray(data)) return null;
+  return data
+    .map(r => ({ email: String(r.user_email || ''), xp: Number(r.state?.xp || 0) }))
+    .filter(x => x.email && x.xp > 0)
+    .sort((a, b) => b.xp - a.xp)
+    .slice(0, Math.max(1, limit));
+}
+
 export async function syncNow(localState) {
   const pulled = await pullNow(localState);
   if (pulled.ok) await pushNow(pulled.state);

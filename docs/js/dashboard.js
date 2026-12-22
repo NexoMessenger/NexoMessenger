@@ -10,7 +10,8 @@ import {
   computeStreak, ACHIEVEMENTS, ACHIEVEMENT_MAP, listNotifications,
   markNotificationsRead, getSettings, updateSettings, unreadCount,
   store, fileToDataUrl, downloadText, downloadBlob, buildZip,
-  dailyQuests, weeklyMinutes, scheduleReview, applyUiMode, getCertificates
+  dailyQuests, weeklyMinutes, scheduleReview, applyUiMode, getCertificates,
+  answerDailyQuiz, dailyQuizDone, listMistakes, clearMistake, addNex
 } from './core-academy.js';
 import { COURSES, getCourse } from './content/courses.js';
 import { renderWalletSection } from './wallet.js';
@@ -21,7 +22,7 @@ import {
 import { saveAdminLessons } from './content/index.js';
 import { mountDailyChallenge } from './daily-challenge.js';
 import { xpSeries, buildCardData, drawStudentCard, studentCardBlob } from './student-card.js';
-import { cloudConfigured, syncNow } from './supabase-sync.js';
+import { cloudConfigured, syncNow, fetchCloudRating } from './supabase-sync.js';
 import { getConfig } from './config.js';
 
 initChrome();
@@ -52,6 +53,8 @@ const NAV = [
   { id: 'bookmarks', label: 'Избранные уроки', icon: 'star' },
   { id: 'history', label: 'История обучения', icon: 'clock' },
   { id: 'reviews', label: 'Повторение', icon: 'refresh' },
+  { id: 'quizday', label: 'Квиз дня', icon: 'target' },
+  { id: 'mistakes', label: 'Работа над ошибками', icon: 'edit' },
   { group: 'ДОСТИЖЕНИЯ' },
   { id: 'level', label: 'Мой уровень', icon: 'zap' },
   { id: 'achievements', label: 'Награды', icon: 'trophy' },
@@ -575,13 +578,128 @@ function renderAchievements() {
     }).join('')}</div>`;
 }
 
+function dailyQuizPick() {
+  const today = dayKey(new Date());
+  let seed = 7;
+  for (const ch of today) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const pool = [];
+  for (const c of COURSES) {
+    if (!c.implemented) continue;
+    for (const l of lessonsOfCourse(c.slug)) {
+      if (l.quiz?.length) pool.push({ c, l });
+    }
+  }
+  if (!pool.length) return null;
+  const pick = pool[seed % pool.length];
+  const q = pick.l.quiz[(seed >> 4) % pick.l.quiz.length];
+  return { ...pick, q };
+}
+
+function renderQuizDay() {
+  const host = $('#dashMain');
+  const s = loadState();
+  const pick = dailyQuizPick();
+  if (!pick) {
+    host.innerHTML = `<h1 style="margin:0 0 18px;font-size:28px">Квиз дня</h1>
+      <div class="glass" style="padding:28px;max-width:640px"><p style="color:var(--muted)">Вопросы появятся после первых уроков.</p></div>`;
+    return;
+  }
+  const done = dailyQuizDone(s);
+  const { c, l, q } = pick;
+  host.innerHTML = `<h1 style="margin:0 0 6px;font-size:28px">Квиз дня</h1>
+    <p style="color:var(--muted)">Один вопрос в день из пройденных тем: верный ответ — <strong style="color:var(--mint)">+10 NEX и +20 XP</strong>. Вопрос — ${esc(c.name)}: ${esc(l.title)}.</p>
+    <div class="glass" style="padding:28px;max-width:640px;margin-top:16px">
+      <div style="font-size:19px;font-weight:700;line-height:1.5">${esc(q.question)}</div>
+      ${q.code ? `<div class="quiz-code" style="margin-top:12px">${esc(q.code)}</div>` : ''}
+      <div class="quiz-ans" style="margin-top:16px">
+        ${(q.answers || []).map((a, i) => `<button type="button" class="quiz-opt qd-opt" data-i="${i}" ${done ? 'disabled' : ''}><span class="qo-key">${'АBCD'[i] || i + 1}</span>${esc(a)}</button>`).join('')}
+      </div>
+      <div id="qdResult" style="margin-top:14px">${done ? `<div class="quiz-explain">${icon('check', 15)} Квиз дня сегодня уже пройден — награда получена. Новый вопрос завтра!</div>` : ''}</div>
+      <div style="margin-top:16px"><a class="btn btn-ghost btn-sm" href="/NexoMessenger/learn/${esc(c.slug)}/${esc(l.id)}">Открыть урок ${icon('arrowRight', 14)}</a></div>
+    </div>`;
+  if (done) return;
+  host.querySelectorAll('.qd-opt').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = Number(btn.dataset.i);
+      const res = $('#qdResult');
+      if (i === q.correctIndex) {
+        const r = answerDailyQuiz(true);
+        btn.classList.add('correct');
+        if (res) res.innerHTML = `<div class="quiz-explain"><strong>Верно!</strong> ${esc(q.explanation || '')}<br><span style="color:var(--mint)">Награда: +${r.gainedNex} NEX, +${r.gainedXp} XP. Завтра — новый вопрос.</span></div>`;
+        toast('Квиз дня пройден!', 'ok');
+        host.querySelectorAll('.qd-opt').forEach(b => { b.disabled = true; });
+      } else {
+        btn.classList.add('wrong');
+        btn.disabled = true;
+        if (res) res.innerHTML = `<div class="quiz-explain bad"><strong>Не то.</strong> ${esc(q.explanation || '')} Попробуй другой вариант.</div>`;
+      }
+    });
+  });
+}
+
+let mistakesIdx = 0;
+function renderMistakes() {
+  const host = $('#dashMain');
+  const s = loadState();
+  const list = listMistakes(s).filter(m => { const l = getLesson(m.lessonId); return l?.quiz?.[m.qIdx]; });
+  if (!list.length) {
+    host.innerHTML = `<h1 style="margin:0 0 18px;font-size:28px">Работа над ошибками</h1>
+      <div class="glass" style="padding:28px;max-width:640px;text-align:center">
+        <h3 style="margin:0 0 8px">Ошибок нет — отлично!</h3>
+        <p style="color:var(--muted);line-height:1.65;margin:0 auto 18px;max-width:480px">Сюда попадут вопросы мини-тестов, в которых ты ошибся. Проходи тесты в уроках — и возвращайся сюда, чтобы закрыть каждую ошибку за +5 NEX.</p>
+        <a class="btn btn-primary" href="/NexoMessenger/courses">К каталогу курсов</a>
+      </div>`;
+    mistakesIdx = 0;
+    return;
+  }
+  if (mistakesIdx >= list.length) mistakesIdx = 0;
+  const m = list[mistakesIdx];
+  const lesson = getLesson(m.lessonId);
+  const q = lesson.quiz[m.qIdx];
+  const course = getCourse(lesson.course);
+  host.innerHTML = `<h1 style="margin:0 0 6px;font-size:28px">Работа над ошибками</h1>
+    <p style="color:var(--muted)">Ошибка ${mistakesIdx + 1} из ${list.length} · ${esc(course?.name || lesson.course)}: ${esc(lesson.title)}. Верный ответ — ошибка закрыта (+5 NEX).</p>
+    <div class="glass" style="padding:28px;max-width:640px;margin-top:16px">
+      <div style="font-size:19px;font-weight:700;line-height:1.5">${esc(q.question)}</div>
+      ${q.code ? `<div class="quiz-code" style="margin-top:12px">${esc(q.code)}</div>` : ''}
+      <div class="quiz-ans" style="margin-top:16px">
+        ${(q.answers || []).map((a, i) => `<button type="button" class="quiz-opt mo-opt" data-i="${i}"><span class="qo-key">${'АBCD'[i] || i + 1}</span>${esc(a)}</button>`).join('')}
+      </div>
+      <div id="moResult" style="margin-top:14px"></div>
+      <p style="color:var(--muted);font-size:13px;margin-top:14px">В прошлый раз было выбрано: «${esc(m.picked)}». Правильно: «${esc(q.answers[q.correctIndex])}».</p>
+      <div style="margin-top:10px"><a class="btn btn-ghost btn-sm" href="/NexoMessenger/learn/${esc(lesson.course)}/${esc(lesson.id)}">Перечитать урок ${icon('arrowRight', 14)}</a></div>
+    </div>`;
+  host.querySelectorAll('.mo-opt').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = Number(btn.dataset.i);
+      const res = $('#moResult');
+      if (i === q.correctIndex) {
+        clearMistake(m.lessonId, m.qIdx);
+        const r = addNex(5, `mistake-fixed:${m.lessonId}:${m.qIdx}`, 'Работа над ошибками закрыта', 'bonus');
+        toast(r.gained ? `Ошибка закрыта: +${r.gained} NEX` : 'Ошибка закрыта!', 'ok');
+        renderMistakes();
+      } else {
+        btn.classList.add('wrong');
+        btn.disabled = true;
+        if (res) res.innerHTML = `<div class="quiz-explain bad"><strong>Снова не то.</strong> ${esc(q.explanation || '')}</div>`;
+      }
+    });
+  });
+}
+
+function maskEmail(email) {
+  const [a, b] = String(email || '').split('@');
+  return a ? `${a.slice(0, 1)}***@${b || ''}` : 'Ученик';
+}
+
 function renderRating() {
   const s = loadState();
   const info = levelInfo(s.xp);
   const u = currentUser();
   $('#dashMain').innerHTML = `<h1 style="margin:0 0 6px;font-size:28px">Рейтинг учеников</h1>
     <div class="theory-warn" style="margin:0 0 18px;max-width:720px">${icon('target', 18)}
-      <span>Честно о рейтинге: в демо-режиме таблица считается <strong>локально на этом устройстве</strong> и помечена как непроверенная. Серверная таблица лидеров появится в рабочей версии — подделать XP там будет нельзя.</span></div>
+      <span>${cloudConfigured() ? 'Облачная синхронизация включена: ниже подгрузится <strong>онлайн-таблица</strong> учеников из сервера. Твой результат подсвечен.' : 'В демо-режиме таблица считается <strong>локально на этом устройстве</strong>. Когда владелец подключит облако (Настройки → Облачная синхронизация), здесь появится настоящий онлайн-рейтинг всех учеников.'}</span></div>
+    <div id="cloudRating" style="max-width:640px;margin-bottom:16px"></div>
     <div class="glass" style="padding:6px 20px;max-width:640px">
       <div class="lesson-row" style="border:none">
         <span class="lr-ico" style="background:rgba(0,255,136,.14);color:var(--mint);border-color:rgba(0,255,136,.4);font-weight:800">1</span>
@@ -589,7 +707,26 @@ function renderRating() {
         <span class="lr-xp">${s.xp.toLocaleString('ru-RU')} XP</span>
       </div>
     </div>
-    <p style="color:var(--muted);font-size:14px;margin-top:14px">Пройденные уроки: ${Object.values(s.completed).filter(c => c.done).length}. Чем больше XP — тем выше место, когда запустится серверный рейтинг.</p>`;
+    <p style="color:var(--muted);font-size:14px;margin-top:14px">Пройденные уроки: ${Object.values(s.completed).filter(c => c.done).length}. Чем больше XP — тем выше место в онлайн-рейтинге.</p>`;
+  if (cloudConfigured()) {
+    fetchCloudRating().then(rows => {
+      const ch = $('#cloudRating');
+      if (!ch) return;
+      if (!rows) {
+        ch.innerHTML = `<div class="glass" style="padding:16px 20px;color:var(--muted)">Онлайн-таблица сейчас недоступна (проверь доступ к таблице academy_progress) — выше показан локальный результат.</div>`;
+        return;
+      }
+      const myEmail = (currentUser()?.email || '').toLowerCase();
+      ch.innerHTML = `<h3 style="margin:0 0 10px;font-size:17px">Онлайн-рейтинг</h3><div class="glass" style="padding:6px 20px">` + rows.map((r, i) => {
+        const mine = r.email.toLowerCase() === myEmail;
+        return `<div class="lesson-row" style="border:none;${mine ? 'background:rgba(0,255,136,.07);border-radius:10px' : ''}">
+          <span class="lr-ico" style="${i < 3 ? 'background:rgba(255,204,85,.16);color:#FFCC55;border-color:rgba(255,204,85,.4)' : ''};font-weight:800">${i + 1}</span>
+          <span class="lr-main"><strong>${esc(maskEmail(r.email))}${mine ? ' (вы)' : ''}</strong></span>
+          <span class="lr-xp">${r.xp.toLocaleString('ru-RU')} XP</span>
+        </div>`;
+      }).join('') + `</div><p style="color:var(--muted);font-size:12.5px;margin-top:8px">Имена скрыты за маской email — рейтинг публичный, личные данные не показываются.</p>`;
+    }).catch(() => {});
+  }
 }
 
 function renderCertificates() {
@@ -1221,6 +1358,8 @@ const RENDERERS = {
   bookmarks: renderBookmarks,
   history: renderHistory,
   reviews: renderReviews,
+  quizday: renderQuizDay,
+  mistakes: renderMistakes,
   level: renderLevel,
   achievements: renderAchievements,
   rating: renderRating,

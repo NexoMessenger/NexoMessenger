@@ -4,7 +4,7 @@
 
 import { esc, icon, toast } from './core.js';
 import {
-  loadState, getNexBalance, cosmeticState, buyCosmetic, equipCosmetic
+  loadState, getNexBalance, cosmeticState, buyCosmetic, equipCosmetic, openCase, CASE_PRICE_NEX
 } from './academy-store.js';
 import { SHOP_ITEMS, SHOP_ITEM_MAP, getShopItem, shopItemsOfSlot } from './shop-data.js';
 import { openWallet } from './wallet.js';
@@ -111,6 +111,12 @@ export function renderShopSection(host) {
       <span class="meta-chip nex-price" style="font-size:14px;padding:8px 14px">${icon('coin', 16)} Баланс: ${balance.toLocaleString('ru-RU')} NEX</span>
       <button type="button" class="btn btn-ghost btn-sm" data-shop-wallet>${icon('wallet', 15)} Кошелёк и пополнение</button>
     </div>
+    <div class="glass case-card">
+      <span class="adv-ico" style="color:#FFCC55;display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:rgba(255,204,85,.12);flex:none">${icon('gift', 24)}</span>
+      <div style="flex:1;min-width:200px"><strong style="font-size:16px">Кейс с косметикой</strong>
+        <p style="margin:4px 0 0;color:var(--muted);font-size:13.5px;line-height:1.55">Случайная вещь из магазина, которой у тебя ещё нет: рамка аватарки или фон профиля — сразу надевается. Цена кейса: ${CASE_PRICE_NEX} NEX.</p></div>
+      <button type="button" class="btn btn-primary" data-case>${icon('gift', 16)} Открыть за ${CASE_PRICE_NEX} NEX</button>
+    </div>
     <h2 style="margin:20px 0 12px;font-size:20px">Рамки для аватарки</h2>
     <div class="shop-grid">${shopItemsOfSlot('frame').map(i => itemCard(i, cos)).join('')}</div>
     <h2 style="margin:24px 0 12px;font-size:20px">Фоны профиля</h2>
@@ -118,6 +124,23 @@ export function renderShopSection(host) {
     <p class="wallet-note">Сейчас надето: рамка — <strong>${cos.equipped.frame ? esc(SHOP_ITEM_MAP[cos.equipped.frame]?.name || '') : 'нет'}</strong>, фон — <strong>${cos.equipped.background ? esc(SHOP_ITEM_MAP[cos.equipped.background]?.name || '') : 'нет'}</strong>. Купленное остаётся навсегда, менять можно бесплатно.</p>`;
 
   host.querySelector('[data-shop-wallet]')?.addEventListener('click', () => openWallet());
+  host.querySelector('[data-case]')?.addEventListener('click', () => {
+    const fresh = loadState();
+    const ownedNow = cosmeticState(fresh).owned;
+    const pool = SHOP_ITEMS.filter(i => !ownedNow[i.id]);
+    if (!pool.length) { toast('У тебя уже вся косметика магазина — кейсу нечего дать. Загляни после обновлений!', 'info'); return; }
+    const item = pool[Math.floor(Math.random() * pool.length)];
+    const res = openCase(item.id, CASE_PRICE_NEX, item.name, item.slot);
+    if (res.ok) {
+      toast(`В кейсе: «${item.name}»! Вещь куплена и уже надета.`, 'ok');
+      renderShopSection(host);
+    } else if (res.reason === 'not-enough') {
+      toast(`Не хватает ${res.need} NEX на кейс. Откроем кошелёк.`, 'warn');
+      openWallet();
+    } else {
+      toast('Не удалось открыть кейс. Попробуй ещё раз.', 'warn');
+    }
+  });
   host.querySelectorAll('[data-buy]').forEach(btn => {
     btn.addEventListener('click', () => {
       const item = getShopItem(btn.dataset.buy);

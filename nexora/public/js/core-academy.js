@@ -20,6 +20,9 @@ export {
   bumpQuest, dailyQuests, weeklyMinutes, scheduleReview,
   NEX_REWARDS, WELCOME_BONUS_NEX, PROMO_CODES,
   getNexBalance, addNex, listNexLedger, ownsCourse, ownedCourseSlugs, buyCourse, buyBundle, claimPromo,
+  FREEZE_PRICE_NEX, DAILY_BONUS_NEX, CASE_PRICE_NEX, findStreakGap, buyFreeze, claimDailyBonus,
+  answerDailyQuiz, dailyQuizDone, openCase, listMistakes, clearMistake,
+  referralCodeFor, applyReferralFromUrl, claimReferralCredits, pendingReferralCount,
   cosmeticState, getEquippedCosmetic, buyCosmetic, equipCosmetic, shopFrameClass,
   applyUiMode, recordCertificate, getCertificates
 } from './academy-store.js';

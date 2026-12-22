@@ -68,7 +68,10 @@ const langCs = await import(new URL('../public/js/content/csharp.js', import.met
 const langPhp = await import(new URL('../public/js/content/php.js', import.meta.url));
 const langGo = await import(new URL('../public/js/content/go.js', import.meta.url));
 const langRust = await import(new URL('../public/js/content/rust.js', import.meta.url));
-const all = [...py.PYTHON_LESSONS, ...html.HTML_LESSONS, ...css.CSS_LESSONS, ...js.JS_LESSONS, ...sqlC.SQL_LESSONS, ...prem.PYTHON_PRO_LESSONS, ...prem.JS_GAMES_LESSONS, ...three.THREEJS_LESSONS, ...three.RACING_LESSONS, ...gh.GITHUB_LESSONS, ...langJava.JAVA_LESSONS, ...langTs.TYPESCRIPT_LESSONS, ...langCpp.CPP_LESSONS, ...langCs.CSHARP_LESSONS, ...langPhp.PHP_LESSONS, ...langGo.GO_LESSONS, ...langRust.RUST_LESSONS];
+const proTb = await import(new URL('../public/js/content/telegram-bot.js', import.meta.url));
+const proAi = await import(new URL('../public/js/content/ai-python.js', import.meta.url));
+const proWs = await import(new URL('../public/js/content/web-store.js', import.meta.url));
+const all = [...py.PYTHON_LESSONS, ...html.HTML_LESSONS, ...css.CSS_LESSONS, ...js.JS_LESSONS, ...sqlC.SQL_LESSONS, ...prem.PYTHON_PRO_LESSONS, ...prem.JS_GAMES_LESSONS, ...three.THREEJS_LESSONS, ...three.RACING_LESSONS, ...gh.GITHUB_LESSONS, ...langJava.JAVA_LESSONS, ...langTs.TYPESCRIPT_LESSONS, ...langCpp.CPP_LESSONS, ...langCs.CSHARP_LESSONS, ...langPhp.PHP_LESSONS, ...langGo.GO_LESSONS, ...langRust.RUST_LESSONS, ...proTb.TELEGRAM_BOT_LESSONS, ...proAi.AI_PYTHON_LESSONS, ...proWs.WEB_STORE_LESSONS];
 check('контент: уроков всего ≥ 20', all.length >= 20, String(all.length));
 
 const ids = new Set(all.map(l => l.id));
@@ -87,7 +90,7 @@ function lessonShape(l) {
   }
   if ((l.lang === 'python' || l.course === 'python') && !l.task?.tests?.length) errs.push('у python-урока нет тестов');
   if (l.lang === 'python' && !l.task?.tests?.every(t => typeof t.expectedOutput === 'string')) errs.push('нет expectedOutput');
-  if (['html', 'css', 'javascript', 'js-games', 'threejs', 'threejs-racing'].includes(l.course) && !l.task?.checks?.length) errs.push('у веб-урока нет checks');
+  if (['html', 'css', 'javascript', 'js-games', 'threejs', 'threejs-racing', 'web-store'].includes(l.course) && !l.task?.checks?.length) errs.push('у веб-урока нет checks');
   if (l.course === 'sql' && (!l.task?.seed || !l.task?.tests?.every(t => Array.isArray(t.expectedRows)))) errs.push('у sql-урока нет seed/expectedRows');
   if (l.nextLesson && !ids.has(l.nextLesson)) errs.push(`nextLesson не существует: ${l.nextLesson}`);
   return errs;
@@ -227,7 +230,7 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
 // ─── 10. Промо-карусель, stories и события ────────────────────────────────
 {
   const { DEFAULT_PROMOS, DEFAULT_EVENTS } = await import(new URL('../public/js/promo-data.js', import.meta.url));
-  check('promo: 18 карточек в конфигурации', DEFAULT_PROMOS.length === 18);
+  check('promo: 20 карточек в конфигурации', DEFAULT_PROMOS.length === 20);
   check('promo: 6 событий школы', DEFAULT_EVENTS.length === 6);
   const fs = await import('node:fs');
   const missingImgs = DEFAULT_PROMOS.filter(p => !fs.existsSync(new URL('../public' + p.image, import.meta.url)));
@@ -258,13 +261,13 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
 // ─── 12. Видеоуроки: демо у каждого урока, экран с курсором и субтитрами ───
 {
   const lessonsAll = [];
-  for (const f of ['python.js', 'html.js', 'css.js', 'javascript.js', 'sql.js', 'premium.js', 'threejs.js', 'github.js', 'java.js', 'typescript.js', 'cpp.js', 'csharp.js', 'php.js', 'go.js', 'rust.js']) {
+  for (const f of ['python.js', 'html.js', 'css.js', 'javascript.js', 'sql.js', 'premium.js', 'threejs.js', 'github.js', 'java.js', 'typescript.js', 'cpp.js', 'csharp.js', 'php.js', 'go.js', 'rust.js', 'telegram-bot.js', 'ai-python.js', 'web-store.js']) {
     const mod = await import(new URL(`../public/js/content/${f}`, import.meta.url));
     for (const v of Object.values(mod)) {
       if (Array.isArray(v) && v[0]?.id && v[0]?.course) lessonsAll.push(...v);
     }
   }
-  check('video: демо есть у всех 186 уроков', lessonsAll.length === 186 && lessonsAll.every(l => l.demo?.length >= 2));
+  check('video: демо есть у всех 236 уроков', lessonsAll.length === 236 && lessonsAll.every(l => l.demo?.length >= 2));
   check('video: у Python-шагов настоящий вывод программ', lessonsAll.filter(l => l.lang === 'python' || l.course === 'python').every(l => l.demo.some(d => d.output)));
   check('video: SQL-демо с выводом', lessonsAll.filter(l => l.course === 'sql').every(l => l.demo.some(d => d.output)));
   const lessonSrc = readFileSync(new URL('../public/js/lesson.js', import.meta.url), 'utf8');
@@ -277,7 +280,7 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
 {
   const coursesMod = await import(new URL('../public/js/content/courses.js', import.meta.url));
   const paid = coursesMod.COURSES.filter(x => x.paid);
-  check('nex: у платных курсов есть цена в монетах', paid.length >= 2 && paid.every(x => x.priceNex > 0) && paid.some(x => x.implemented) && paid.some(x => !x.implemented));
+  check('nex: у платных курсов есть цена в монетах', paid.length >= 2 && paid.every(x => x.priceNex > 0) && paid.every(x => x.implemented));
   check('nex: платные курсы говорят, что создашь', paid.every(x => x.builds?.length >= 2));
   const storeSrc = readFileSync(new URL('../public/js/academy-store.js', import.meta.url), 'utf8');
   check('nex: кошелёк умеет баланс, покупку и промокоды', storeSrc.includes('buyCourse') && storeSrc.includes('claimPromo') && storeSrc.includes('nexora:nex') && storeSrc.includes('PROMO_CODES'));
@@ -451,15 +454,16 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   const storeSrc = readFileSync(new URL('../public/js/academy-store.js', import.meta.url), 'utf8');
   check('videos: страница и оба ролика (Python/HTML ~10 мин) на месте', existsSync(new URL('../public/videos/python-10min.mp4', import.meta.url)) && existsSync(new URL('../public/videos/html-10min.mp4', import.meta.url)) && vidSrc.includes('python-10min.mp4') && vidSrc.includes('html-10min.mp4') && vidSrc.includes('video-python.jpg'));
   check('videos: карточки в карусели главной', promoSrc.includes("id: 'video-python'") && promoSrc.includes("id: 'video-html'") && promoSrc.includes("IMG + 'video-python.jpg'") && promoSrc.includes("IMG + 'video-html.jpg'") && promoSrc.includes("'video-python', 'video-html'"));
+  check('videos: ролики CSS и JavaScript на месте и в карусели', existsSync(new URL('../public/videos/css-10min.mp4', import.meta.url)) && existsSync(new URL('../public/videos/js-10min.mp4', import.meta.url)) && vidSrc.includes('css-10min.mp4') && vidSrc.includes('js-10min.mp4') && promoSrc.includes("id: 'video-css'") && promoSrc.includes("id: 'video-js'"));
   check('videos: меню Академии и шапки страниц ведут на страницу видео', storeSrc.includes('videos.html') && storeSrc.includes('Видеоуроки') && ['index.html', 'courses.html', 'legal.html', 'videos.html'].every(f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8').includes('/videos.html')));
 }
 // ─── 24. Стартовые курсы языков: по 5 уроков у Java/TS/C++/C#/PHP/Go/Rust ────
 {
   const coursesMod2 = await import(new URL('../public/js/content/courses.js', import.meta.url));
   const starter = ['java', 'typescript', 'cpp', 'csharp', 'php', 'go', 'rust'];
-  check('langs: у каждого языка ровно 5 уроков (steps-практика, демо×2, квиз×5, цепочка цела)', starter.every(slug => {
+  check('langs: у каждого языка ровно 10 уроков (steps-практика, демо×2, квиз×5, цепочка цела)', starter.every(slug => {
     const ls = all.filter(l => l.course === slug).sort((a, b) => a.order - b.order);
-    return ls.length === 5 && ls.every((l, i) => l.order === i + 1 && l.task?.mode === 'steps' && (l.task.steps?.length >= 3) && l.demo?.length >= 2 && l.quiz?.length === 5 && (i === 0 || ls[i - 1].nextLesson === l.id) && (i < 4 ? l.nextLesson === ls[i + 1].id : l.nextLesson === null));
+    return ls.length === 10 && ls.every((l, i) => l.order === i + 1 && l.task?.mode === 'steps' && (l.task.steps?.length >= 3) && l.demo?.length >= 2 && l.quiz?.length === 5 && (i === 0 || ls[i - 1].nextLesson === l.id) && (i < 9 ? l.nextLesson === ls[i + 1].id : l.nextLesson === null));
   }));
   check('langs: карточки 7 языков реализованы и бесплатны', starter.every(slug => { const c = coursesMod2.COURSES.find(x => x.slug === slug); return !!c?.implemented && !c.priceNex; }));
 }

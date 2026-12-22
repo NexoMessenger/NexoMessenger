@@ -127,7 +127,16 @@ function normalizeWallet(w) {
 }
 
 function ensureWallet(s) {
-  s.wallet = normalizeWallet(s.wallet);
+  const w = s.wallet;
+  if (w && typeof w === 'object' && !Array.isArray(w)
+    && Number.isFinite(Number(w.balance))
+    && w.flags && typeof w.flags === 'object' && !Array.isArray(w.flags)
+    && w.owned && typeof w.owned === 'object' && !Array.isArray(w.owned)
+    && Array.isArray(w.ledger)) {
+    w.balance = Math.max(0, Math.floor(Number(w.balance)));
+    return w;
+  }
+  s.wallet = normalizeWallet(w);
   return s.wallet;
 }
 
@@ -222,6 +231,153 @@ export function buyBundle(slugs, price, bundleName = '') {
   return { ok: true, balance: w.balance, reason: 'bought', bought: missing };
 }
 
+// ─── Мотивация: заморозка серии, ежедневный бонус, квиз дня, кейсы ─────────
+export const FREEZE_PRICE_NEX = 30;
+export const DAILY_BONUS_NEX = 50;
+export const CASE_PRICE_NEX = 100;
+
+/** Пропущенный день, который разрывает живую серию и чинится заморозкой (или null). */
+export function findStreakGap(state = null) {
+  const s = state || loadState();
+  const days = new Set([...Object.keys(s.activity || {}), ...(Array.isArray(s.frozenDays) ? s.frozenDays : [])]);
+  const cursor = new Date();
+  if (!days.has(todayKey(cursor))) cursor.setDate(cursor.getDate() - 1);
+  let guard = 400;
+  while (days.has(todayKey(cursor)) && guard-- > 0) cursor.setDate(cursor.getDate() - 1);
+  const prev = new Date(cursor); prev.setDate(prev.getDate() - 1);
+  if (!days.has(todayKey(prev))) return null;
+  return todayKey(cursor);
+}
+
+/** Купить заморозку серии: закрывает один пропущенный день в живой серии. */
+export function buyFreeze(price = FREEZE_PRICE_NEX) {
+  const s = loadState();
+  const w = ensureWallet(s);
+  const cost = Math.floor(Number(price) || 0);
+  const gap = findStreakGap(s);
+  if (!gap) return { ok: false, balance: w.balance, reason: 'no-gap' };
+  if (!(cost > 0)) return { ok: false, balance: w.balance, reason: 'bad-price' };
+  if (w.balance < cost) return { ok: false, balance: w.balance, reason: 'not-enough', need: cost - w.balance };
+  s.frozenDays = Array.isArray(s.frozenDays) ? s.frozenDays : [];
+  s.frozenDays.push(gap);
+  creditNex(s, -cost, `Заморозка серии: день ${gap} закрыт`, 'purchase', false);
+  pushNotification(s, `Серия спасена заморозкой: день ${gap} засчитан (${cost} NEX)`, 'nex');
+  saveState(s);
+  dispatchNex(s, -cost);
+  return { ok: true, balance: getNexBalance(s), gap };
+}
+
+/** Ежедневный бонус NEX за вход (один раз в день). */
+export function claimDailyBonus(amount = DAILY_BONUS_NEX) {
+  const r = addNex(amount, `dailyBonus:${todayKey()}`, 'Ежедневный бонус за вход', 'bonus');
+  return { ok: r.gained > 0, gained: r.gained, balance: r.balance };
+}
+
+/** Ответ на квиз дня: награда только за верный ответ и один раз в день. */
+export function answerDailyQuiz(correct) {
+  if (!correct) return { ok: false, reason: 'wrong' };
+  const nx = addNex(10, `quizday:${todayKey()}`, 'Квиз дня: верный ответ', 'bonus');
+  const xp = addXP(20, `quizday-xp:${todayKey()}`, 'Квиз дня');
+  return { ok: (nx.gained || 0) > 0 || (xp.gained || 0) > 0, gainedNex: nx.gained || 0, gainedXp: xp.gained || 0, balance: nx.balance };
+}
+
+export function dailyQuizDone(state = null) {
+  const s = state || loadState();
+  return !!normalizeWallet(s.wallet).flags[`quizday:${todayKey()}`];
+}
+
+/** Открыть кейс: случайная косметика из магазина за цену кейса (выбор — на стороне магазина). */
+export function openCase(itemId, price = CASE_PRICE_NEX, itemName = '', slot = '') {
+  const s = loadState();
+  const sh = ensureShop(s);
+  const w = ensureWallet(s);
+  const cost = Math.floor(Number(price) || 0);
+  if (!itemId || sh.owned[itemId]) return { ok: false, balance: w.balance, reason: 'owned' };
+  if (!(cost > 0)) return { ok: false, balance: w.balance, reason: 'bad-price' };
+  if (w.balance < cost) return { ok: false, balance: w.balance, reason: 'not-enough', need: cost - w.balance };
+  sh.owned[itemId] = { boughtAt: Date.now(), price: cost, slot: slot || '', case: true };
+  creditNex(s, -cost, `Кейс: «${itemName || itemId}»`, 'shop', false);
+  pushNotification(s, `В кейсе выпало: «${itemName || itemId}» (−${cost} NEX)`, 'nex');
+  if (slot) sh.equipped[slot] = itemId;
+  saveState(s);
+  dispatchNex(s, -cost);
+  return { ok: true, balance: w.balance, itemId };
+}
+
+// ─── Работа над ошибками: ошибки из мини-тестов уроков ──────────────────────
+export function listMistakes(state = null) {
+  const s = state || loadState();
+  const m = (s.quizMistakes && typeof s.quizMistakes === 'object' && !Array.isArray(s.quizMistakes)) ? s.quizMistakes : {};
+  return Object.values(m);
+}
+
+export function clearMistake(lessonId, qIdx) {
+  const s = loadState();
+  if (s.quizMistakes && typeof s.quizMistakes === 'object') {
+    delete s.quizMistakes[`${lessonId}:${qIdx}`];
+    saveState(s);
+  }
+  return listMistakes(s).length;
+}
+
+// ─── Рефералы: код по email, бонус новичку и пригласившему ──────────────────
+export function referralCodeFor(email) {
+  const e = String(email || '').trim().toLowerCase();
+  let h = 5381;
+  for (let i = 0; i < e.length; i++) h = ((h << 5) + h + e.charCodeAt(i)) >>> 0;
+  return ('NX' + h.toString(36).toUpperCase()).slice(0, 8);
+}
+
+const REF_PENDING_KEY = 'nexora_ref_pending_v1';
+function refPendingLoad() {
+  try { return JSON.parse(localStorage.getItem(REF_PENDING_KEY) || '{}') || {}; } catch { return {}; }
+}
+function refPendingSave(m) {
+  try { localStorage.setItem(REF_PENDING_KEY, JSON.stringify(m)); } catch { /* ignore */ }
+}
+
+/** Новичок по ссылке ?ref=CODE: +100 NEX один раз и запись в очередь пригласившего. */
+export function applyReferralFromUrl() {
+  try {
+    const user = currentUser();
+    if (!user?.email) return { ok: false };
+    const ref = (new URLSearchParams(location.search).get('ref') || '').trim().toUpperCase();
+    if (!ref || ref === referralCodeFor(user.email)) return { ok: false };
+    const r = addNex(100, `ref:${ref}`, 'Бонус по приглашению друга', 'bonus');
+    if (r.gained > 0) {
+      const pending = refPendingLoad();
+      const list = Array.isArray(pending[ref]) ? pending[ref] : [];
+      if (!list.includes(user.email)) { list.push(user.email); pending[ref] = list; refPendingSave(pending); }
+    }
+    return { ok: r.gained > 0, gained: r.gained || 0 };
+  } catch { return { ok: false }; }
+}
+
+export function pendingReferralCount(email) {
+  const code = referralCodeFor(email);
+  const list = refPendingLoad()[code];
+  return Array.isArray(list) ? list.filter(e => e !== String(email || '').toLowerCase()).length : 0;
+}
+
+/** Пригласивший забирает +100 NEX за каждого зарегистрировавшегося друга. */
+export function claimReferralCredits() {
+  const user = currentUser();
+  if (!user?.email) return { claimed: 0, gained: 0 };
+  const code = referralCodeFor(user.email);
+  const pending = refPendingLoad();
+  const list = Array.isArray(pending[code]) ? pending[code] : [];
+  let claimed = 0, gained = 0;
+  const left = [];
+  for (const email of list) {
+    if (email === user.email) continue;
+    const r = addNex(100, `refclaim:${email}`, 'Друг пришёл по твоей ссылке', 'bonus');
+    if (r.gained > 0) { claimed++; gained += r.gained; } else left.push(email);
+  }
+  pending[code] = left;
+  refPendingSave(pending);
+  return { claimed, gained };
+}
+
 /** Активировать промокод (один раз на аккаунт). */
 export function claimPromo(rawCode) {
   const code = String(rawCode || '').trim().toUpperCase();
@@ -251,7 +407,13 @@ function normalizeShop(sh) {
 }
 
 function ensureShop(s) {
-  s.shop = normalizeShop(s.shop);
+  const sh = s.shop;
+  if (sh && typeof sh === 'object' && !Array.isArray(sh)
+    && sh.owned && typeof sh.owned === 'object' && !Array.isArray(sh.owned)
+    && sh.equipped && typeof sh.equipped === 'object' && !Array.isArray(sh.equipped)) {
+    return sh;
+  }
+  s.shop = normalizeShop(sh);
   return s.shop;
 }
 
@@ -325,7 +487,7 @@ function todayKey(d = new Date()) {
 }
 
 export function computeStreak(state) {
-  const days = new Set(Object.keys(state.activity || {}));
+  const days = new Set([...Object.keys(state.activity || {}), ...(Array.isArray(state.frozenDays) ? state.frozenDays : [])]);
   let streak = 0;
   const cursor = new Date();
   // серия жива, если сегодня ещё нет активности, но вчера была
@@ -578,6 +740,13 @@ function queueCloudPush(s) {
 export function saveQuizResult(lessonId, result) {
   const s = loadState();
   s.quizResults[lessonId] = { ...result, at: Date.now() };
+  if (Array.isArray(result?.mistakes)) {
+    s.quizMistakes = (s.quizMistakes && typeof s.quizMistakes === 'object' && !Array.isArray(s.quizMistakes)) ? s.quizMistakes : {};
+    for (const m of result.mistakes) {
+      if (typeof m?.qIdx !== 'number') continue;
+      s.quizMistakes[`${lessonId}:${m.qIdx}`] = { lessonId, qIdx: m.qIdx, picked: String(m.picked ?? ''), correct: String(m.correct ?? ''), at: Date.now() };
+    }
+  }
   autoAchievements(s);
   saveState(s);
 }
@@ -708,6 +877,7 @@ export function mountAcademyHeader() {
   const hosts = document.querySelectorAll('[data-auth-area]');
   if (!hosts.length) return;
   const user = currentUser();
+  try { applyReferralFromUrl(); } catch { /* вне браузера */ }
   hosts.forEach(host => {
     if (!user) return; // гостю остаются кнопки core.js «Войти / Регистрация»
     const s = loadState();

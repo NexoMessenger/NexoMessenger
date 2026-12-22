@@ -293,6 +293,7 @@ function renderTheory() {
     <p style="color:var(--muted);margin:0 0 14px;font-size:16.5px;line-height:1.6">${esc(lesson.description || '')}</p>
     ${chips}${body}
     <div style="margin-top:26px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+      <button type="button" class="btn btn-ghost" id="listenTheoryBtn">${icon('play', 15)} Слушать теорию</button>
       <button type="button" class="btn btn-primary" id="theoryDoneBtn">${icon('check', 16)} Понятно — к практике</button>
       <span style="color:var(--muted);font-size:14px">За теорию: <strong style="color:var(--mint)">+10 XP</strong></span>
     </div>`;
@@ -311,6 +312,29 @@ function renderTheory() {
     state = loadState();
     renderTabs(); renderSidebar(); refreshTopXp();
     activateTab('practice');
+  });
+  const listenBtn = $('#listenTheoryBtn');
+  if (listenBtn) listenBtn.addEventListener('click', () => {
+    try {
+      const synth = window.speechSynthesis;
+      if (!synth || typeof SpeechSynthesisUtterance === 'undefined') { toast('Этот браузер не умеет читать текст вслух.', 'warn'); return; }
+      if (synth.speaking) {
+        synth.cancel();
+        listenBtn.innerHTML = `${icon('play', 15)} Слушать теорию`;
+        return;
+      }
+      const parts = [`${lesson.title}. ${lesson.description || ''}`];
+      for (const b of (lesson.theory || [])) {
+        if (b.type === 'text' || b.type === 'note' || b.type === 'warn') parts.push(String(b.content || ''));
+      }
+      const utter = new SpeechSynthesisUtterance(parts.join(' '));
+      utter.lang = 'ru-RU';
+      utter.rate = 1;
+      utter.onend = () => { listenBtn.innerHTML = `${icon('play', 15)} Слушать теорию`; };
+      utter.onerror = () => { listenBtn.innerHTML = `${icon('play', 15)} Слушать теорию`; };
+      listenBtn.innerHTML = `${icon('play', 15)} Остановить`;
+      synth.speak(utter);
+    } catch { toast('Не удалось запустить озвучку в этом браузере.', 'warn'); }
   });
 }
 
@@ -341,6 +365,58 @@ async function openInEditor(language, code) {
 // ─── Интерактивное объяснение (вкладка «Видеоурок») ─────────────────────────
 const demo = { step: 0, char: 0, playing: false, timer: null, speed: 1, finished: false };
 
+// Визуализатор кода: пошаговый разбор текущего демо-слайда (строки, вывод, переменные).
+const vizState = { idx: 0, forStep: -1 };
+
+function vizLiteral(rhs) {
+  const t = String(rhs || '').trim().replace(/;$/, '');
+  if (/^-?\d+(\.\d+)?$/.test(t)) return t;
+  if (/^(['"]).*\1$/.test(t)) return t;
+  if (/^(true|false|null)$/.test(t)) return t;
+  if (/^\[.*\]$/.test(t) && !/[A-Za-z_]\w*\s*\(/.test(t)) return t.length > 64 ? t.slice(0, 64) + '…' : t;
+  return null;
+}
+
+function vizVarsUpTo(lines, upto) {
+  const vars = {};
+  for (let i = 0; i <= upto && i < lines.length; i++) {
+    const m = lines[i].match(/^\s*(?:let\s+|const\s+|var\s+)?([A-Za-z_][\w]*)\s*=(?![=>])\s*(.+)$/);
+    if (!m) continue;
+    const lit = vizLiteral(m[2]);
+    if (lit != null) vars[m[1]] = lit;
+  }
+  return vars;
+}
+
+function renderVizLine() {
+  const wrap = $('#vizWrap');
+  if (!wrap || wrap.hidden) return;
+  const steps = lesson.demo || [];
+  const step = steps[Math.min(demo.step, steps.length - 1)];
+  if (!step) return;
+  if (vizState.forStep !== demo.step) { vizState.forStep = demo.step; vizState.idx = 0; }
+  const lines = String(step.code || '').split('\n');
+  vizState.idx = Math.max(0, Math.min(vizState.idx, lines.length - 1));
+  const lang = step.file ? fileLang(step.file) : (lesson.lang || 'python');
+  const host = $('#vizCode');
+  if (host) host.innerHTML = lines.map((ln, i) =>
+    `<span class="demo-line viz-line${i === vizState.idx ? ' hl' : ''}">${highlightCode(ln || ' ', lang)}</span>`).join('');
+  const outLines = String(step.output || '').split('\n').filter(Boolean);
+  const shown = outLines.length ? Math.round(((vizState.idx + 1) / lines.length) * outLines.length) : 0;
+  const out = $('#vizOut');
+  if (out) out.innerHTML = outLines.length
+    ? `<span class="lbl">Вывод программы</span>${esc(outLines.slice(0, shown).join('\n') || '…')}`
+    : `<span class="lbl">Вывод программы</span><span style="color:#688578">у этого примера вывод не показан</span>`;
+  const vars = vizVarsUpTo(lines, vizState.idx);
+  const vent = $('#vizVars');
+  const keys = Object.keys(vars);
+  if (vent) vent.innerHTML = `<span class="lbl">Переменные</span>` + (keys.length
+    ? keys.map(k => `<span class="viz-var"><strong>${esc(k)}</strong> = ${esc(vars[k])}</span>`).join('')
+    : `<span style="color:#688578">присвоений с готовыми значениями ещё не было</span>`);
+  const sl = $('#vizStepLabel');
+  if (sl) sl.textContent = `Строка ${vizState.idx + 1} из ${lines.length}`;
+}
+
 function renderVideoPanel() {
   const steps = lesson.demo || [];
   if (!steps.length) {
@@ -366,6 +442,16 @@ function renderVideoPanel() {
         </div>
         <div class="demo-code" id="demoCode"></div>
         <div class="demo-output" id="demoOutput"></div>
+        <div class="viz-wrap" id="vizWrap" hidden>
+          <div class="viz-head"><strong>Визуализатор кода</strong><span id="vizStepLabel"></span></div>
+          <div class="viz-code" id="vizCode"></div>
+          <div class="viz-vars" id="vizVars"></div>
+          <div class="demo-output viz-out" id="vizOut"></div>
+          <div class="viz-controls">
+            <button type="button" class="btn btn-ghost btn-sm" id="vizPrev">◀ Шаг назад</button>
+            <button type="button" class="btn btn-primary btn-sm" id="vizNext">Шаг вперёд ▶</button>
+          </div>
+        </div>
         <div class="demo-cursor" id="demoCursor" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M5 3 L20 12.5 L12.6 13.8 L15.4 21 L12.9 22 L10.2 14.8 L5.8 19 Z" fill="#FFFFFF" stroke="#0A0F0C" stroke-width="1.3" stroke-linejoin="round"/></svg></div>
         <div class="demo-ripple" id="demoRipple" aria-hidden="true"></div>
         <button type="button" class="demo-bigplay" id="demoBigPlay" aria-label="Играть объяснение">${icon('play', 30)}</button>
@@ -380,6 +466,7 @@ function renderVideoPanel() {
           <option value="1.5">1.5×</option><option value="2">2×</option>
         </select>
         <button type="button" class="lt-btn" id="demoRestartBtn">${icon('refresh', 15)} Сначала</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="vizToggleBtn">${icon('sparkles', 15)} Визуализатор</button>
         <button type="button" class="btn btn-primary btn-sm" id="demoToEditor">Открыть в редакторе</button>
         <button type="button" class="btn btn-ghost btn-sm" data-goto="practice">Практика ${icon('arrowRight', 15)}</button>
       </div>
@@ -392,6 +479,17 @@ function renderVideoPanel() {
 
   if (isGit || lesson?.task?.mode === 'steps') { const b = $('#demoToEditor'); if (b) b.hidden = true; }
   $('#demoPlayBtn').addEventListener('click', () => demo.playing ? pauseDemo() : playDemo());
+  $('#vizToggleBtn')?.addEventListener('click', () => {
+    const w = $('#vizWrap'); if (!w) return;
+    w.hidden = !w.hidden;
+    if (!w.hidden) { stopDemo(false); vizState.idx = 0; vizState.forStep = demo.step; renderVizLine(); }
+  });
+  $('#vizNext')?.addEventListener('click', () => {
+    const n = String((lesson.demo || [])[demo.step]?.code || '').split('\n').length;
+    vizState.idx = Math.min(Math.max(0, n - 1), vizState.idx + 1);
+    renderVizLine();
+  });
+  $('#vizPrev')?.addEventListener('click', () => { vizState.idx = Math.max(0, vizState.idx - 1); renderVizLine(); });
   $('#demoBigPlay')?.addEventListener('click', () => playDemo());
   $('#demoRunBtn')?.addEventListener('click', () => { if (!demo.playing) playDemo(); });
   $('#demoRestartBtn').addEventListener('click', () => { stopDemo(false); demo.step = 0; demoStyleStep(0, ''); playDemo(); });
@@ -465,6 +563,7 @@ function demoStyleStep(i, partial) {
   $$('#demoProgress i').forEach((el, j) => { el.className = j < i ? 'done' : j === i ? 'active' : ''; });
   const cursor = $('#demoCursor'); if (cursor) cursor.classList.remove('visible');
   renderDemoPartial(step, partial);
+  renderVizLine();
 }
 
 function renderDemoPartial(step, partialText) {
@@ -1701,7 +1800,7 @@ function quizAnswer(ok, userText, correctText, _display) {
   quiz.answered = true;
   const q = (lesson.quiz || [])[quiz.idx];
   if (ok) quiz.correct++;
-  else quiz.mistakes.push({ question: q.question, yours: userText, correct: correctText, explanation: q.explanation });
+  else quiz.mistakes.push({ question: q.question, yours: userText, correct: correctText, explanation: q.explanation, qIdx: quiz.idx });
   quiz.history.push({ question: q.question, ok, explanation: q.explanation });
 
   const host = $('#quizExplainHost');
@@ -1723,7 +1822,7 @@ function renderQuizFinal() {
   const total = qs.length;
   const pct = total ? Math.round((quiz.correct / total) * 100) : 0;
   const passed = pct >= 80;
-  saveQuizResult(lesson.id, { correct: quiz.correct, total, pct });
+  saveQuizResult(lesson.id, { correct: quiz.correct, total, pct, mistakes: quiz.mistakes.map(m => ({ qIdx: m.qIdx, picked: String(m.yours), correct: String(m.correct) })) });
   let gained = 0;
   if (passed) {
     gained = addXP(20, `quiz:${lesson.id}`, 'Мини-тест урока').gained;

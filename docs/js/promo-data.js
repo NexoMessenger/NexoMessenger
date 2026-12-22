@@ -133,12 +133,26 @@ export const DEFAULT_PROMOS = [
     openMode: 'direct', priority: 18, active: true, startAt: null, endAt: null,
     focal: '50% 50%', overlay: 100, titleColor: '#ffffff', titleSize: 19, textPos: 'bottom-left',
     story: { desc: 'Собери первую веб-страницу с нуля за один ролик: теги, картинки, ссылки, первый CSS и живая кнопка со скриптом.', level: 'Начальный', time: '10 минут', xpText: 'бесплатно', cta: 'Смотреть видео' }
+  },
+  {
+    id: 'video-css', title: 'CSS за 10 минут. Легко!', badge: 'ВИДЕОУРОК', badgeType: 'new',
+    type: 'lesson', image: IMG + 'video-css.jpg', href: '/NexoMessenger/videos.html',
+    openMode: 'direct', priority: 19, active: true, startAt: null, endAt: null,
+    focal: '50% 50%', overlay: 100, titleColor: '#ffffff', titleSize: 19, textPos: 'bottom-left',
+    story: { desc: 'Оживляем страницу стилями: цвета, шрифты, отступы, Flexbox и Grid — и карточка ученика в финале.', level: 'Начальный', time: '10 минут', xpText: 'бесплатно', cta: 'Смотреть видео' }
+  },
+  {
+    id: 'video-js', title: 'JavaScript за 10 минут. Легко!', badge: 'ВИДЕОУРОК', badgeType: 'new',
+    type: 'lesson', image: IMG + 'video-js.jpg', href: '/NexoMessenger/videos.html',
+    openMode: 'direct', priority: 20, active: true, startAt: null, endAt: null,
+    focal: '50% 50%', overlay: 100, titleColor: '#ffffff', titleSize: 19, textPos: 'bottom-left',
+    story: { desc: 'Страницы начинают слушаться: переменные, условия, циклы, функции, кнопка по клику и мини-игра «Угадай число».', level: 'Начальный', time: '10 минут', xpText: 'бесплатно', cta: 'Смотреть видео' }
   }
 ];
 
 // Гостевой порядок: сначала то, что объясняет школу и ведёт в первый урок.
 export const GUEST_ORDER = [
-  'python-start', 'video-python', 'video-html', 'threejs-racing', 'first-website', 'nexora-rail', 'nex-guide', 'javascript',
+  'python-start', 'video-python', 'video-html', 'video-css', 'video-js', 'threejs-racing', 'first-website', 'nexora-rail', 'nex-guide', 'javascript',
   'css-magic', 'create-game', 'night-express', 'seven-days', 'certificate',
   'weekly-tournament', 'double-xp', 'metro-driver', 'winter-rail', 'java'
 ];

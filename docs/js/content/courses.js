@@ -78,23 +78,23 @@ export const COURSES = [
   },
   {
     slug: 'telegram-bot', name: 'Telegram-боты на Python', logo: `${DEVICON}/python/python-original.svg`,
-    desc: 'PRO-курс: свой Telegram-бот с кнопками, викториной и игрой — от первой команды до бота-магазина. Скоро: нужна серверная среда выполнения.',
-    level: 'intermediate', categories: ['programming'], hours: 'скоро', xp: 0,
-    projects: 0, implemented: false, color: '#2AABEE', paid: true, priceNex: 350,
+    desc: 'PRO-курс: свой Telegram-бот с командами, кнопками-меню, викториной и ботом-магазином — логика на чистом Python, сообщения имитирует input().',
+    level: 'intermediate', categories: ['programming'], hours: '≈ 3 часа', xp: 480,
+    projects: 5, implemented: true, color: '#2AABEE', paid: true, priceNex: 350,
     builds: ['Бот-викторина', 'Бот-игра «Угадай число»', 'Бот с кнопками-меню']
   },
   {
     slug: 'ai-python', name: 'ИИ и нейросети на Python', logo: `${DEVICON}/tensorflow/tensorflow-original.svg`,
-    desc: 'PRO-курс: как «думают» нейросети — собираешь свой распознаватель цифр и чат-помощник на чистом Python, без магии библиотек. Скоро.',
-    level: 'advanced', categories: ['programming', 'data'], hours: 'скоро', xp: 0,
-    projects: 0, implemented: false, color: '#FF6F00', paid: true, priceNex: 600,
+    desc: 'PRO-курс: как «думают» нейросети — собираешь свой нейрон, перцептрон, распознаватель цифр и помощник на чистом Python, без магии библиотек.',
+    level: 'advanced', categories: ['programming', 'data'], hours: '≈ 3 часа', xp: 480,
+    projects: 5, implemented: true, color: '#FF6F00', paid: true, priceNex: 600,
     builds: ['Нейросеть с нуля на Python', 'Распознаватель цифр', 'Своя мини-нейросеть для текста']
   },
   {
     slug: 'web-store', name: 'Сайт-магазин с нуля', logo: `${DEVICON}/html5/html5-original.svg`,
-    desc: 'PRO-курс: настоящий интернет-магазин на HTML + CSS + JS — каталог товаров, корзина, форма заказа и страница товара. Скоро.',
-    level: 'intermediate', categories: ['web'], hours: 'скоро', xp: 0,
-    projects: 0, implemented: false, color: '#00C978', paid: true, priceNex: 500,
+    desc: 'PRO-курс: настоящий интернет-магазин на HTML + CSS + JS — каталог товаров, карточки со стилями, рабочая корзина и форма заказа.',
+    level: 'intermediate', categories: ['web'], hours: '≈ 3 часа', xp: 480,
+    projects: 5, implemented: true, color: '#00C978', paid: true, priceNex: 500,
     builds: ['Каталог товаров', 'Рабочая корзина', 'Форма оформления заказа']
   },
   {

@@ -215,7 +215,7 @@ export const CSHARP_LESSONS = [
   {
     id: 'csharp-005', course: 'csharp', module: 1, moduleTitle: 'Старт в C#', order: 5,
     title: 'Проект: касса со скидкой', description: 'Финальная программа: считаем сумму покупок циклом foreach и даём скидку 10% при сумме от 1000.',
-    duration: 12, xp: 60, fileName: 'Program.cs', lang: 'csharp', project: true,
+    duration: 12, xp: 60, fileName: 'Program.cs', lang: 'csharp', project: false,
     theory: [
       { type: 'text', content: 'Соберём кассу небольшого магазина: цены товаров лежат в массиве double[], цикл foreach складывает их в переменную total через оператор +=, а условие if даёт скидку 10% при сумме от 1000 — умножением на 0.9.' },
       { type: 'code', language: 'csharp', content: L(['double[] prices = { 250, 400, 350 };', 'double total = 0;', 'foreach (double price in prices)', '{', '    total += price;', '}', 'if (total >= 1000)', '{', '    total = total * 0.9;', '}', 'Console.WriteLine("Итого: " + total);']) },
@@ -238,7 +238,7 @@ export const CSHARP_LESSONS = [
       stepsExpected: 'Шаг выполнен в онлайн-компиляторе и отмечен галочкой',
       stepsMissing: 'не отмечен — сделай шаг в компиляторе и поставь галочку',
       demoCommand: 'dotnet run (Program.cs в онлайн-компиляторе)',
-      project: true,
+      project: false,
       steps: [
         'Открой онлайн-компилятор C# и впиши программу кассы из теории целиком.',
         'Запусти: сумма 1000 проходит порог, итог со скидкой должен быть 900.',
@@ -261,6 +261,266 @@ export const CSHARP_LESSONS = [
     demo: [
       { caption: 'Сумма ровно 1000 — скидка срабатывает:', file: 'Program.cs', code: L(['double[] prices = { 250, 400, 350 };', 'double total = 0;', 'foreach (double price in prices)', '{', '    total += price;', '}', 'if (total >= 1000)', '{', '    total = total * 0.9;', '}', 'Console.WriteLine("Итого: " + total);']), output: 'Итого: 900' },
       { caption: 'Сумма 950 — порог не пройден, скидки нет:', file: 'Program.cs', code: L(['double[] prices = { 250, 400, 300 };', 'double total = 0;', 'foreach (double price in prices)', '{', '    total += price;', '}', 'if (total >= 1000)', '{', '    total = total * 0.9;', '}', 'Console.WriteLine("Итого: " + total);']), output: 'Итого: 950' }
+    ],
+    nextLesson: 'csharp-006'
+  },
+  {
+    id: 'csharp-006', course: 'csharp', module: 2, moduleTitle: "Методы, массивы и строки", order: 6,
+    title: "Методы: свои команды", description: "static-метод Square принимает число и возвращает квадрат — Main становится компактным.",
+    duration: 10, xp: 60, fileName: "Program.cs", lang: "csharp", project: false,
+    theory: [
+      { type: 'text', content: "Метод в C# описывается модификатором static, типом результата, именем и параметрами в круглых скобках. Ключевое слово return отдаёт значение вызывающему коду. Внутри класса все методы обычно статические, чтобы вызываться без создания объекта." },
+      { type: 'code', language: "csharp", content: L(["static int Square(int n)", "{", "    return n * n;", "}", "", "int s = Square(7);", "Console.WriteLine(s);"]) },
+      { type: 'text', content: "Вызов Square(7) вычисляет 49, и результат можно сразу использовать в выражениях: Console.WriteLine(Square(7) + 1) напечатает 50. Параметр n живёт только внутри метода. Если метод ничего не возвращает, его тип пишут void — такой метод только выполняет действия, например печатает." },
+      { type: 'warn', content: "Метод с типом int обязан дойти до return на всех путях; иначе компилятор не пропустит программу." }
+    ],
+    starterCode: '',
+    guide: [
+      { target: 'terminal', text: "Умножение веса сегодня станет командой Square: вызывай где угодно — ответ вернётся сам." },
+      { target: 'terminal', text: "Практика — в онлайн-компиляторе: открой его по шагам ниже, впиши код из теории и запусти." },
+      { target: 'task', text: 'Когда вывод программы совпадёт с ожидаемым — проверяй задание и проходи тест.' }
+    ],
+    task: {
+      title: "Метод Square",
+      description: "Опиши статический метод Square и напечатай квадраты чисел 3, 7 и 10 из Main.",
+      mode: 'steps',
+      scenario: "Устанавливать C# не нужно: компилятор работает прямо в браузере.",
+      stepsTitle: "Практика: онлайн-компилятор C#",
+      stepsNote: "Выполняй шаги в онлайн-компиляторе и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».",
+      stepsExpected: "Шаг выполнен в онлайн-компиляторе и отмечен галочкой",
+      stepsMissing: "не отмечен — сделай шаг в компиляторе и поставь галочку",
+      demoCommand: "dotnet run",
+      project: false,
+      steps: [
+        "Открой сайт `onecompiler.com`.",
+        "Вверху выбери язык C#. Опиши `static int Square(int n)` с возвратом n * n внутри класса, а в Main напечатай Square(3), Square(7) и Square(10).",
+        "Запусти программу.",
+        "Нажми зелёную кнопку запуска (Run) и сравни вывод с ожидаемым."
+      ],
+      hints: [
+        "Тип int перед именем — тип возвращаемого значения.",
+        "return завершает метод и отдаёт ответ."
+      ],
+      solution: "static int Square(int n) { return n * n; } — в Main: Console.WriteLine(Square(3)); Console.WriteLine(Square(7)); Console.WriteLine(Square(10));"
+    },
+    quiz: [
+      { question: "Что означает static в заголовке метода?", answers: ["Метод не меняется", "Метод вызывается без создания объекта, по имени класса", "Метод печатает строку", "Метод одноразовый"], correctIndex: 1, explanation: "Static-методы принадлежат классу, а не объекту." },
+      { question: "Что делает return n * n в методе Square?", answers: ["Печатает квадрат", "Возвращает значение вызывающему коду и завершает метод", "Сохраняет в файл", "Останавливает программу"], correctIndex: 1, explanation: "return отдаёт результат и выходит из метода." },
+      { question: "Что значит тип void у метода?", answers: ["Метод возвращает ноль", "Метод ничего не возвращает, только выполняет действия", "Метод сломан", "Метод удаляет переменные"], correctIndex: 1, explanation: "Void-методы не имеют возвращаемого значения." },
+      { question: "Можно ли написать Console.WriteLine(Square(7) + 1)?", answers: ["Нет", "Да: Square вернёт число, и выражение продолжится", "Только в цикле", "Только если метод void"], correctIndex: 1, explanation: "Возвращаемое значение участвует в выражениях как обычное число." },
+      { question: "Что будет, если int-метод не дошёл до return?", answers: ["Вернётся ноль", "Компилятор не пропустит программу", "Напечатается пустота", "Метод станет void сам"], correctIndex: 1, explanation: "Компилятор требует return на всех путях." }
+    ],
+    demo: [
+      { caption: 'Код из теории:', file: "Program.cs", code: L(["static int Square(int n)", "{", "    return n * n;", "}", "", "int s = Square(7);", "Console.WriteLine(s);"]), output: "49" },
+      { caption: "Метод встраивается прямо в выражение:", file: "Program.cs", code: L(["static int Square(int n)", "{", "    return n * n;", "}", "", "Console.WriteLine(Square(7) + 1);", "Console.WriteLine(Square(3) + Square(4));"]), output: "50\n25" }
+    ],
+    nextLesson: 'csharp-007'
+  },
+  {
+    id: 'csharp-007', course: 'csharp', module: 2, moduleTitle: "Методы, массивы и строки", order: 7,
+    title: "Массивы и foreach", description: "Массив оценок int[] и цикл foreach — перебор значений без ручных индексов.",
+    duration: 10, xp: 60, fileName: "Program.cs", lang: "csharp", project: false,
+    theory: [
+      { type: 'text', content: "Массив в C# создаётся записью int[] scores = {92, 85, 77, 88, 64}. Длина известна из свойства Length, а нумерация элементов начинается с нуля. Цикл foreach проходит по значениям массива напрямую: переменная на каждом круге получает очередной элемент." },
+      { type: 'code', language: "csharp", content: L(["int[] scores = {92, 85, 77, 88, 64};", "Console.WriteLine(scores[0]);", "Console.WriteLine(scores.Length);", "foreach (int s in scores)", "{", "    Console.WriteLine(s);", "}"]) },
+      { type: 'text', content: "Обычный for по индексам остаётся нужен там, где важен номер элемента. Foreach короче и безопаснее от выхода за границы: компилятор сам следит, чтобы не пропустить ни один элемент. Массивы в играх хранят инвентарь, цены и уровни; в Unity на C# массивы повсюду." },
+      { type: 'note', content: "В foreach переменную элемента менять нельзя — это копия значения на круг, а не сам элемент массива." }
+    ],
+    starterCode: '',
+    guide: [
+      { target: 'terminal', text: "Пять оценок одним массивом и цикл foreach, который сам перебирает каждую: порядок в данных." },
+      { target: 'terminal', text: "Практика — в онлайн-компиляторе: открой его по шагам ниже, впиши код из теории и запусти." },
+      { target: 'task', text: 'Когда вывод программы совпадёт с ожидаемым — проверяй задание и проходи тест.' }
+    ],
+    task: {
+      title: "Массив оценок",
+      description: "Создай массив из пяти оценок, напечатай первую, длину и все оценки циклом foreach.",
+      mode: 'steps',
+      scenario: "Устанавливать C# не нужно: компилятор работает прямо в браузере.",
+      stepsTitle: "Практика: онлайн-компилятор C#",
+      stepsNote: "Выполняй шаги в онлайн-компиляторе и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».",
+      stepsExpected: "Шаг выполнен в онлайн-компиляторе и отмечен галочкой",
+      stepsMissing: "не отмечен — сделай шаг в компиляторе и поставь галочку",
+      demoCommand: "dotnet run",
+      project: false,
+      steps: [
+        "Открой сайт `onecompiler.com`.",
+        "Вверху выбери C#. Создай `int[] scores = {...}` из пяти чисел, напечатай scores[0] и scores.Length, затем все элементы через foreach.",
+        "Запусти программу.",
+        "Нажми зелёную кнопку запуска (Run) и сравни вывод с ожидаемым."
+      ],
+      hints: [
+        "Длина массива — свойство Length без скобок.",
+        "foreach даёт значение элемента, а не его индекс."
+      ],
+      solution: "int[] scores = {92, 85, 77, 88, 64}; Console.WriteLine(scores[0]); Console.WriteLine(scores.Length); foreach (int s in scores) { Console.WriteLine(s); }"
+    },
+    quiz: [
+      { question: "Как узнать длину массива scores в C#?", answers: ["scores.length()", "scores.Length", "scores.size", "len(scores)"], correctIndex: 1, explanation: "Длина — свойство Length, без скобок." },
+      { question: "Что делает foreach (int s in scores)?", answers: ["Сортирует массив", "Перебирает значения и кладёт каждое в s", "Удаляет элементы", "Печатает индексы"], correctIndex: 1, explanation: "Foreach проходит по значениям элементов." },
+      { question: "С какого индекса начинается массив?", answers: ["С единицы", "С нуля", "С последнего", "С длины"], correctIndex: 1, explanation: "Первый элемент — scores[0]." },
+      { question: "Что напечатает scores[2] для {92, 85, 77, 88, 64}?", answers: ["92", "85", "77", "64"], correctIndex: 2, explanation: "Индекс 2 — третий элемент, 77." },
+      { question: "Можно ли в foreach присвоить s = 100 и поменять элемент массива?", answers: ["Да, элемент изменится", "Нет: s — копия значения на круг", "Только через индекс", "Только в Unity"], correctIndex: 1, explanation: "Foreach даёт копию; менять элементы нужно по индексу." }
+    ],
+    demo: [
+      { caption: 'Код из теории:', file: "Program.cs", code: L(["int[] scores = {92, 85, 77, 88, 64};", "Console.WriteLine(scores[0]);", "Console.WriteLine(scores.Length);", "foreach (int s in scores)", "{", "    Console.WriteLine(s);", "}"]), output: "92\n5\n92\n85\n77\n88\n64" },
+      { caption: "Элемент по индексу можно заменить:", file: "Program.cs", code: L(["int[] scores = {92, 85, 77, 88, 64};", "scores[4] = 90;", "Console.WriteLine(scores[4]);", "Console.WriteLine(scores.Length);"]), output: "90\n5" }
+    ],
+    nextLesson: 'csharp-008'
+  },
+  {
+    id: 'csharp-008', course: 'csharp', module: 2, moduleTitle: "Методы, массивы и строки", order: 8,
+    title: "Строки: длина и регистр", description: "string.Length считает символы, ToUpper переводит в верхний регистр, а интерполяция собирает текст.",
+    duration: 10, xp: 60, fileName: "Program.cs", lang: "csharp", project: false,
+    theory: [
+      { type: 'text', content: "Строка в C# — объект класса string. Свойство Length возвращает количество символов, метод ToUpper() создаёт копию большими буквами, а метод ToLower() — маленькими. Сами строки неизменяемы: методы возвращают новые строки, не трогая оригинал." },
+      { type: 'code', language: "csharp", content: L(["string name = \"Anna\";", "Console.WriteLine(name.Length);", "Console.WriteLine(name[0]);", "Console.WriteLine(name.ToUpper());"]) },
+      { type: 'text', content: "Символ по индексу достаётся так же, как в массиве: name[0] — первая буква. Интерполяция $\"Привет, {name}!\" собирает текст с подстановкой значений прямо в строку — фигурные скобки вставляют переменные. Для русских букв Length считает именно символы, в отличие от байтов в некоторых языках." },
+      { type: 'note', content: "name.Length — свойство без скобок, а ToUpper() — метод со скобками: не путать при написании." }
+    ],
+    starterCode: '',
+    guide: [
+      { target: 'terminal', text: "Строка — объект со своими командами: длина, буквы и регистр сегодня под контролем." },
+      { target: 'terminal', text: "Практика — в онлайн-компиляторе: открой его по шагам ниже, впиши код из теории и запусти." },
+      { target: 'task', text: 'Когда вывод программы совпадёт с ожидаемым — проверяй задание и проходи тест.' }
+    ],
+    task: {
+      title: "Строка Anna",
+      description: "Создай строку Anna, напечатай длину, первую букву, строку большими буквами и приветствие интерполяцией.",
+      mode: 'steps',
+      scenario: "Устанавливать C# не нужно: компилятор работает прямо в браузере.",
+      stepsTitle: "Практика: онлайн-компилятор C#",
+      stepsNote: "Выполняй шаги в онлайн-компиляторе и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».",
+      stepsExpected: "Шаг выполнен в онлайн-компиляторе и отмечен галочкой",
+      stepsMissing: "не отмечен — сделай шаг в компиляторе и поставь галочку",
+      demoCommand: "dotnet run",
+      project: false,
+      steps: [
+        "Открой сайт `onecompiler.com`.",
+        "Вверху выбери C#. Создай `string name = \"Anna\";` и напечатай name.Length, name[0], name.ToUpper() и $\"Привет, {name}!\" — последнее через интерполяцию.",
+        "Запусти программу.",
+        "Нажми зелёную кнопку запуска (Run) и сравни вывод с ожидаемым."
+      ],
+      hints: [
+        "Length — свойство без скобок.",
+        "Интерполяция начинается с $ перед кавычками."
+      ],
+      solution: "string name = \"Anna\"; Console.WriteLine(name.Length); Console.WriteLine(name[0]); Console.WriteLine(name.ToUpper()); Console.WriteLine($\"Привет, {name}!\");"
+    },
+    quiz: [
+      { question: "Что вернёт name.Length для строки \"Anna\"?", answers: ["3", "4", "5", "Ошибку: нужны скобки"], correctIndex: 1, explanation: "Length — свойство, оно и без скобок." },
+      { question: "Чем ToUpper() отличается от Length?", answers: ["ToUpper — метод со скобками, Length — свойство", "Ничем", "Length — метод, ToUpper — свойство", "Оба свойства"], correctIndex: 0, explanation: "Методы пишутся со скобками, свойства — без." },
+      { question: "Что делает name.ToUpper()?", answers: ["Меняет саму строку name", "Возвращает новую строку большими буквами", "Удаляет строку", "Считает символы"], correctIndex: 1, explanation: "Строки неизменяемы: метод возвращает копию." },
+      { question: "Как достать первый символ строки?", answers: ["name.first()", "name[0]", "name.get(0)", "name.charAt(0)"], correctIndex: 1, explanation: "Индексация работает и со строками." },
+      { question: "Что нужно перед строкой для интерполяции с подстановкой {name}?", answers: ["Собака", "Знак доллара $ перед кавычками", "Звёздочка", "Ничего, работает само"], correctIndex: 1, explanation: "Знак $ включает подстановку значений в фигурных скобках." }
+    ],
+    demo: [
+      { caption: 'Код из теории:', file: "Program.cs", code: L(["string name = \"Anna\";", "Console.WriteLine(name.Length);", "Console.WriteLine(name[0]);", "Console.WriteLine(name.ToUpper());"]), output: "4\nA\nANNA" },
+      { caption: "Интерполяция собирает предложение с переменными:", file: "Program.cs", code: L(["string name = \"Anna\";", "int age = 12;", "Console.WriteLine($\"Привет, {name}! Тебе {age} лет.\");", "Console.WriteLine(name[3]);"]), output: "Привет, Anna! Тебе 12 лет.\na" }
+    ],
+    nextLesson: 'csharp-009'
+  },
+  {
+    id: 'csharp-009', course: 'csharp', module: 2, moduleTitle: "Методы, массивы и строки", order: 9,
+    title: "Цикл while: копилка", description: "while повторяет действия, пока условие истинно: монеты в копилке растут до ста.",
+    duration: 10, xp: 60, fileName: "Program.cs", lang: "csharp", project: false,
+    theory: [
+      { type: 'text', content: "Цикл while проверяет условие перед каждым кругом: пока оно истинно, тело выполняется снова. Внутри тела переменная условия должна меняться, приближая проверку к ложному значению, — иначе цикл станет бесконечным." },
+      { type: 'code', language: "csharp", content: L(["int coins = 0;", "while (coins < 100)", "{", "    coins += 15;", "    Console.WriteLine(coins);", "}", "Console.WriteLine(\"Копилка полна!\");"]) },
+      { type: 'text', content: "Переменная coins увеличивается на 15 за круг; условие coins < 100 проверяется перед новым кругом. Цикл for подходит, когда число повторов известно; while — когда конец определяется условием: пока не хватает монет, пока игрок жив, пока пароль не введён верно. После цикла программа продолжает работу дальше." },
+      { type: 'warn', content: "Забытое изменение переменной внутри while превращает цикл в бесконечный — программа зависнет." }
+    ],
+    starterCode: '',
+    guide: [
+      { target: 'terminal', text: "Сколько монет нужно до полной копилки — решает сумма, а не счётчик кругов: цикл while в самый раз." },
+      { target: 'terminal', text: "Практика — в онлайн-компиляторе: открой его по шагам ниже, впиши код из теории и запусти." },
+      { target: 'task', text: 'Когда вывод программы совпадёт с ожидаемым — проверяй задание и проходи тест.' }
+    ],
+    task: {
+      title: "Копилка до ста",
+      description: "Циклом while добавляй по 15 монет, пока сумма меньше 100, печатая сумму после каждого шага.",
+      mode: 'steps',
+      scenario: "Устанавливать C# не нужно: компилятор работает прямо в браузере.",
+      stepsTitle: "Практика: онлайн-компилятор C#",
+      stepsNote: "Выполняй шаги в онлайн-компиляторе и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».",
+      stepsExpected: "Шаг выполнен в онлайн-компиляторе и отмечен галочкой",
+      stepsMissing: "не отмечен — сделай шаг в компиляторе и поставь галочку",
+      demoCommand: "dotnet run",
+      project: false,
+      steps: [
+        "Открой сайт `onecompiler.com`.",
+        "Вверху выбери C#. Создай `int coins = 0;` и цикл `while (coins < 100)` с прибавкой 15 и печатью внутри. После цикла напечатай «Копилка полна!».",
+        "Запусти программу.",
+        "Нажми зелёную кнопку запуска (Run) и сравни вывод с ожидаемым."
+      ],
+      hints: [
+        "coins += 15 — прибавить и сохранить одним выражением.",
+        "Условие while проверяется перед каждым кругом."
+      ],
+      solution: "int coins = 0; while (coins < 100) { coins += 15; Console.WriteLine(coins); } Console.WriteLine(\"Копилка полна!\");"
+    },
+    quiz: [
+      { question: "Когда проверяется условие while?", answers: ["Один раз после программы", "Перед каждым кругом", "Только в конце цикла", "При печати"], correctIndex: 1, explanation: "Проверка стоит перед телом каждого круга." },
+      { question: "Что делает coins += 15?", answers: ["Сравнивает coins с 15", "Прибавляет 15 и сохраняет обратно в coins", "Умножает на 15", "Печатает 15"], correctIndex: 1, explanation: "+= — присвоение с операцией за один шаг." },
+      { question: "Чем while отличается от for по применению?", answers: ["for — когда число повторов известно, while — до выполнения условия", "Ничем", "while быстрее", "for не работает с int"], correctIndex: 0, explanation: "Критерий выбора — известность числа повторов." },
+      { question: "Со старта coins = 95 и шагом +1 сколько кругов?", answers: ["Бесконечно", "5", "100", "0"], correctIndex: 1, explanation: "От 95 до 100 — пять прибавок." },
+      { question: "Что будет, если не менять переменную в теле while?", answers: ["Цикл остановится сам", "Бесконечный цикл", "Компилятор исправит", "Переменная сбросится в ноль"], correctIndex: 1, explanation: "Условие останется истинным навсегда." }
+    ],
+    demo: [
+      { caption: 'Код из теории:', file: "Program.cs", code: L(["int coins = 0;", "while (coins < 100)", "{", "    coins += 15;", "    Console.WriteLine(coins);", "}", "Console.WriteLine(\"Копилка полна!\");"]), output: "15\n30\n45\n60\n75\n90\n105\nКопилка полна!" },
+      { caption: "Шаг инкрементом — всего пять кругов:", file: "Program.cs", code: L(["int coins = 95;", "while (coins < 100)", "{", "    coins++;", "}", "Console.WriteLine(coins);"]), output: "100" }
+    ],
+    nextLesson: 'csharp-010'
+  },
+  {
+    id: 'csharp-010', course: 'csharp', module: 2, moduleTitle: "Методы, массивы и строки", order: 10,
+    title: "Проект: средний балл оценок", description: "Финальный проект: массив оценок, сумма циклом и средний балл вещественным делением.",
+    duration: 10, xp: 60, fileName: "Program.cs", lang: "csharp", project: true,
+    theory: [
+      { type: 'text', content: "Проект собирает массив оценок, цикл-сумматор и деление. В C# деление двух int даёт целое число с отброшенной дробной частью. Чтобы средний балл получился дробным, сумму превращают в double перед делением." },
+      { type: 'code', language: "csharp", content: L(["int[] marks = {5, 4, 3, 5, 4};", "int sum = 0;", "foreach (int m in marks)", "{", "    sum += m;", "}", "double avg = (double)sum / marks.Length;", "Console.WriteLine(sum);", "Console.WriteLine(avg);"]) },
+      { type: 'text', content: "Приведение (double)sum делает сумму вещественной, и деление сохраняет дробную часть: 21 / 5 в целых числах дало бы 4, а вещественное — 4.2. Цикл foreach суммирует оценки без ручного счётчика. Такие средние считают электронные дневники и приложения банков." },
+      { type: 'note', content: "21 / 5 в целых числах равно 4; 21.0 / 5 равно 4.2 — решает тип операндов." }
+    ],
+    starterCode: '',
+    guide: [
+      { target: 'terminal', text: "Финальный проект: дневник сам посчитает сумму оценок и средний балл." },
+      { target: 'terminal', text: "Практика — в онлайн-компиляторе: открой его по шагам ниже, впиши код из теории и запусти." },
+      { target: 'task', text: 'Когда вывод программы совпадёт с ожидаемым — проверяй задание и проходи тест.' }
+    ],
+    task: {
+      title: "Проект: средний балл",
+      description: "Массив из пяти оценок, сумма циклом foreach и средний балл вещественным делением.",
+      mode: 'steps',
+      scenario: "Устанавливать C# не нужно: компилятор работает прямо в браузере.",
+      stepsTitle: "Практика: онлайн-компилятор C#",
+      stepsNote: "Выполняй шаги в онлайн-компиляторе и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».",
+      stepsExpected: "Шаг выполнен в онлайн-компиляторе и отмечен галочкой",
+      stepsMissing: "не отмечен — сделай шаг в компиляторе и поставь галочку",
+      demoCommand: "dotnet run",
+      project: true,
+      steps: [
+        "Открой сайт `onecompiler.com`.",
+        "Вверху выбери C#. Создай массив оценок {5, 4, 3, 5, 4}, посчитай сумму в цикле foreach и средний балл через (double)sum / marks.Length.",
+        "Запусти программу.",
+        "Нажми зелёную кнопку запуска (Run) и сравни вывод с ожидаемым."
+      ],
+      hints: [
+        "Накопитель sum стартует с нуля.",
+        "(double)sum сохраняет дробную часть при делении."
+      ],
+      solution: "int[] marks = {5, 4, 3, 5, 4}; int sum = 0; foreach (int m in marks) { sum += m; } Console.WriteLine(sum); Console.WriteLine((double)sum / marks.Length);"
+    },
+    quiz: [
+      { question: "Что даст 21 / 5 при целых числах в C#?", answers: ["4.2", "4", "5", "Ошибку"], correctIndex: 1, explanation: "Целое деление отбрасывает дробную часть: 21 / 5 = 4." },
+      { question: "Зачем приведение (double)sum?", answers: ["Для округления вверх", "Чтобы деление стало вещественным", "Чтобы сумма стала строкой", "Для скорости цикла"], correctIndex: 1, explanation: "Вещественный операнд включает дробную часть результата." },
+      { question: "С чего начинается накопитель sum?", answers: ["С первой оценки", "С нуля", "С длины массива", "С единицы"], correctIndex: 1, explanation: "Сумму начинают с нуля и прибавляют элементы." },
+      { question: "Средний балл для оценок {5, 4, 3, 5, 4} равен…", answers: ["21", "4.2", "5", "4"], correctIndex: 1, explanation: "Сумма 21 делится на 5 оценок: 4.2." },
+      { question: "Чем foreach удобен для суммы массива?", answers: ["Сортирует по возрастанию", "Даёт каждое значение без индекса и не выходит за границы", "Считает сумму сам", "Удаляет дубли"], correctIndex: 1, explanation: "Foreach безопасно перебирает все элементы." }
+    ],
+    demo: [
+      { caption: 'Код из теории:', file: "Program.cs", code: L(["int[] marks = {5, 4, 3, 5, 4};", "int sum = 0;", "foreach (int m in marks)", "{", "    sum += m;", "}", "double avg = (double)sum / marks.Length;", "Console.WriteLine(sum);", "Console.WriteLine(avg);"]), output: "21\n4.2" },
+      { caption: "Другой набор оценок — та же программа:", file: "Program.cs", code: L(["int[] marks = {5, 5, 4};", "int sum = 0;", "foreach (int m in marks) { sum += m; }", "Console.WriteLine(sum);", "Console.WriteLine((double)sum / marks.Length);"]), output: "14\n4.666666666666667" }
     ],
     nextLesson: null
   }

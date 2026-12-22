@@ -213,7 +213,7 @@ export const GO_LESSONS = [
   {
     id: 'go-005', course: 'go', module: 1, moduleTitle: 'Старт в Go', order: 5,
     title: 'Проект: FizzBuzz на Go', description: 'Финальная программа курса: цикл for и цепочка условий печатают Fizz, Buzz и FizzBuzz — в стиле Go без точек с запятой.',
-    duration: 12, xp: 60, fileName: 'main.go', lang: 'go', project: true,
+    duration: 12, xp: 60, fileName: 'main.go', lang: 'go', project: false,
     theory: [
       { type: 'text', content: 'FizzBuzz — классическая задача для собеседований: выведи числа от 1 до 20, но вместо чисел, делящихся на 3, пиши Fizz, вместо делящихся на 5 — Buzz, а вместо делящихся на оба — FizzBuzz. В Go это пишется компактно: без точек с запятой и с круглыми скобками только у Println.' },
       { type: 'code', language: 'go', content: L(['for i := 1; i <= 20; i++ {', '    if i%15 == 0 {', '        fmt.Println("FizzBuzz")', '    } else if i%3 == 0 {', '        fmt.Println("Fizz")', '    } else if i%5 == 0 {', '        fmt.Println("Buzz")', '    } else {', '        fmt.Println(i)', '    }', '}']) },
@@ -236,7 +236,7 @@ export const GO_LESSONS = [
       stepsExpected: 'Шаг выполнен в плейграунде и отмечен галочкой',
       stepsMissing: 'не отмечен — сделай шаг в плейграунде и поставь галочку',
       demoCommand: 'Run в плейграунде go.dev/play',
-      project: true,
+      project: false,
       steps: [
         'Открой плейграунд Go и впиши программу FizzBuzz из теории целиком.',
         'Запусти и проверь три места: 3 — Fizz, 5 — Buzz, 15 — FizzBuzz.',
@@ -258,6 +258,266 @@ export const GO_LESSONS = [
     demo: [
       { caption: 'Логика на коротком ряде от 1 до 5:', file: 'main.go', code: L(['package main', '', 'import "fmt"', '', 'func main() {', '    for i := 1; i <= 5; i++ {', '        if i%15 == 0 {', '            fmt.Println("FizzBuzz")', '        } else if i%3 == 0 {', '            fmt.Println("Fizz")', '        } else if i%5 == 0 {', '            fmt.Println("Buzz")', '        } else {', '            fmt.Println(i)', '        }', '    }', '}']), output: '1\n2\nFizz\n4\nBuzz' },
       { caption: 'Полная программа от 1 до 20:', file: 'main.go', code: L(['package main', '', 'import "fmt"', '', 'func main() {', '    for i := 1; i <= 20; i++ {', '        if i%15 == 0 {', '            fmt.Println("FizzBuzz")', '        } else if i%3 == 0 {', '            fmt.Println("Fizz")', '        } else if i%5 == 0 {', '            fmt.Println("Buzz")', '        } else {', '            fmt.Println(i)', '        }', '    }', '}']), output: '1\n2\nFizz\n4\nBuzz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz\n16\n17\nFizz\n19\nBuzz' }
+    ],
+    nextLesson: 'go-006'
+  },
+  {
+    id: 'go-006', course: 'go', module: 2, moduleTitle: "Функции, срезы и switch", order: 6,
+    title: "Функции: square на Go", description: "Функция в Go: func square(n int) int — параметры и результат типизированы строго.",
+    duration: 10, xp: 60, fileName: "main.go", lang: "go", project: false,
+    theory: [
+      { type: 'text', content: "Функция в Go объявляется словом func, именем, параметрами в круглых скобках и типом возвращаемого значения после них. У каждого параметра свой тип: n int — целое число. Ключевое слово return отдаёт результат вызывающему коду." },
+      { type: 'code', language: "go", content: L(["package main", "", "import \"fmt\"", "", "func square(n int) int {", "    return n * n", "}", "", "func main() {", "    fmt.Println(square(7))", "    fmt.Println(square(3) + square(4))", "}"]) },
+      { type: 'text', content: "Вызов square(7) возвращает 49, и значение можно использовать в выражениях: square(3) + square(4) равно 25. Типы в Go строгие: передать в функцию строку вместо int компилятор не позволит. Заметьте: точка с запятой в конце строк не пишется — Go расставляет их сам." },
+      { type: 'note', content: "В Go точка с запятой в конце строки не нужна и даже вредна в некоторых местах: компилятор вставляет её сам после строк." }
+    ],
+    starterCode: '',
+    guide: [
+      { target: 'terminal', text: "Команда square на Go: строго типизированная функция посчитает квадрат по одному вызову." },
+      { target: 'terminal', text: "Практика — в онлайн-компиляторе: открой его по шагам ниже, впиши код из теории и запусти." },
+      { target: 'task', text: 'Когда вывод программы совпадёт с ожидаемым — проверяй задание и проходи тест.' }
+    ],
+    task: {
+      title: "Функция square",
+      description: "Опиши функцию square(n int) int и напечатай square(7) и square(3) + square(4) в плейграунде.",
+      mode: 'steps',
+      scenario: "В плейграунде код запускается кнопкой Run без установки Go.",
+      stepsTitle: "Практика: плейграунд Go",
+      stepsNote: "Выполняй шаги в официальном плейграунде Go (go.dev/play) и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».",
+      stepsExpected: "Шаг выполнен в плейграунде и отмечен галочкой",
+      stepsMissing: "не отмечен — сделай шаг в плейграунде и поставь галочку",
+      demoCommand: "go run main.go",
+      project: false,
+      steps: [
+        "Открой сайт `go.dev/play`.",
+        "Напиши программу из теории целиком: package main, import \"fmt\", функцию square и вызовы в main. Нажми Run и сравни вывод: 49 и 25.",
+        "Запусти программу.",
+        "Нажми зелёную кнопку запуска (Run) и сравни вывод с ожидаемым."
+      ],
+      hints: [
+        "Тип результата пишется после круглых скобок параметров.",
+        "Точки с запятой в Go можно не ставить."
+      ],
+      solution: "func square(n int) int { return n * n } — в main: fmt.Println(square(7)); fmt.Println(square(3) + square(4))"
+    },
+    quiz: [
+      { question: "Где в заголовке func square(n int) int стоит тип результата?", answers: ["Перед func", "После круглых скобок параметров", "Перед именем функции", "Его нет"], correctIndex: 1, explanation: "Тип возвращаемого значения пишется после параметров." },
+      { question: "Что делает return n * n?", answers: ["Печатает квадрат", "Возвращает квадрат вызывающему коду", "Завершает программу", "Сохраняет в файл"], correctIndex: 1, explanation: "return отдаёт значение наружу." },
+      { question: "Что напечатает square(3) + square(4)?", answers: ["7", "25", "12", "Ошибку типов"], correctIndex: 1, explanation: "9 + 16 = 25." },
+      { question: "Нужны ли точки с запятой в конце строк Go?", answers: ["Обязательно", "Нет, компилятор расставляет их сам", "Только после return", "Только в цикле"], correctIndex: 1, explanation: "Go автоматически завершает строки." },
+      { question: "Можно ли вызвать square(\"7\") со строкой?", answers: ["Да, строка превратится в число", "Нет, компилятор не позволит: нужен int", "Да, если добавить преобразование строкой", "Только в плейграунде"], correctIndex: 1, explanation: "Строгая типизация Go не пропустит строку вместо int." }
+    ],
+    demo: [
+      { caption: 'Код из теории:', file: "main.go", code: L(["package main", "", "import \"fmt\"", "", "func square(n int) int {", "    return n * n", "}", "", "func main() {", "    fmt.Println(square(7))", "    fmt.Println(square(3) + square(4))", "}"]), output: "49\n25" },
+      { caption: "Функция с двумя параметрами:", file: "main.go", code: L(["package main", "", "import \"fmt\"", "", "func add(a int, b int) int {", "    return a + b", "}", "", "func main() {", "    fmt.Println(add(2, 3))", "}"]), output: "5" }
+    ],
+    nextLesson: 'go-007'
+  },
+  {
+    id: 'go-007', course: 'go', module: 2, moduleTitle: "Функции, срезы и switch", order: 7,
+    title: "Срезы: списки значений", description: "Срез []int растёт через append, длину даёт len, а проход — range с индексами по выбору.",
+    duration: 10, xp: 60, fileName: "main.go", lang: "go", project: false,
+    theory: [
+      { type: 'text', content: "Срез (slice) — список значений переменной длины. Объявление scores := []int{92, 85, 77, 88, 64} создаёт срез из пяти элементов. Функция len(scores) возвращает количество элементов, а доступ по индексу scores[0] достаёт первое значение." },
+      { type: 'code', language: "go", content: L(["package main", "", "import \"fmt\"", "", "func main() {", "    scores := []int{92, 85, 77, 88, 64}", "    fmt.Println(scores[0])", "    fmt.Println(len(scores))", "    for i, s := range scores {", "        _ = i", "        fmt.Println(s)", "    }", "}"]) },
+      { type: 'text', content: "Цикл range проходит по срезу: форма for i, s := range scores даёт индекс и значение, а форма for _, s := range scores — только значение, индекс заменяется подчёркиванием. Добавление элемента делает append: scores = append(scores, 90) — append возвращает новый срез, его нужно присвоить обратно." },
+      { type: 'warn', content: "Результат append обязательно присваивают обратно: без присваивания новый элемент потеряется." }
+    ],
+    starterCode: '',
+    guide: [
+      { target: 'terminal', text: "Срезы в Go: списки, которые растут на лету. Пять оценок — и цикл range по ним." },
+      { target: 'terminal', text: "Практика — в онлайн-компиляторе: открой его по шагам ниже, впиши код из теории и запусти." },
+      { target: 'task', text: 'Когда вывод программы совпадёт с ожидаемым — проверяй задание и проходи тест.' }
+    ],
+    task: {
+      title: "Срез оценок",
+      description: "Создай срез из пяти оценок, напечатай первую, длину и все значения циклом range.",
+      mode: 'steps',
+      scenario: "В плейграунде код запускается кнопкой Run без установки Go.",
+      stepsTitle: "Практика: плейграунд Go",
+      stepsNote: "Выполняй шаги в официальном плейграунде Go (go.dev/play) и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».",
+      stepsExpected: "Шаг выполнен в плейграунде и отмечен галочкой",
+      stepsMissing: "не отмечен — сделай шаг в плейграунде и поставь галочку",
+      demoCommand: "go run main.go",
+      project: false,
+      steps: [
+        "Открой сайт `go.dev/play`.",
+        "Напиши программу из теории: срез scores, печать scores[0], len(scores) и цикла range по значениям. Нажми Run.",
+        "Запусти программу.",
+        "Нажми зелёную кнопку запуска (Run) и сравни вывод с ожидаемым."
+      ],
+      hints: [
+        "len() считает элементы среза.",
+        "append возвращает новый срез — присвой его обратно."
+      ],
+      solution: "scores := []int{92, 85, 77, 88, 64}; fmt.Println(scores[0]); fmt.Println(len(scores)); for _, s := range scores { fmt.Println(s) }"
+    },
+    quiz: [
+      { question: "Как создать срез из пяти целых чисел?", answers: ["[]int{92, 85, 77, 88, 64}", "int[5]{92}", "list(92, 85)", "scores[] = 92"], correctIndex: 0, explanation: "Литерал среза: []тип{значения}." },
+      { question: "Что возвращает len(scores)?", answers: ["Сумму элементов", "Количество элементов", "Последний элемент", "Ошибку"], correctIndex: 1, explanation: "len — длина среза." },
+      { question: "Зачем в range пишут _ вместо индекса?", answers: ["Индекс не нужен — значение важно", "Это быстрее", "Индекс запрещён", "Для красоты"], correctIndex: 0, explanation: "Подчёркивание означает «переменную не используем»." },
+      { question: "Как правильно добавить элемент через append?", answers: ["append(scores, 90) без присваивания", "scores = append(scores, 90)", "scores.push(90)", "scores += 90"], correctIndex: 1, explanation: "Append возвращает новый срез — его присваивают обратно." },
+      { question: "Что напечатает fmt.Println(scores) для среза {92, 85, 77}?", answers: ["92, 85, 77", "[92 85 77]", "Ошибка: срез нельзя печатать", "Только первый элемент"], correctIndex: 1, explanation: "Println среза показывает значения в квадратных скобках через пробелы." }
+    ],
+    demo: [
+      { caption: 'Код из теории:', file: "main.go", code: L(["package main", "", "import \"fmt\"", "", "func main() {", "    scores := []int{92, 85, 77, 88, 64}", "    fmt.Println(scores[0])", "    fmt.Println(len(scores))", "    for i, s := range scores {", "        _ = i", "        fmt.Println(s)", "    }", "}"]), output: "92\n5\n92\n85\n77\n88\n64" },
+      { caption: "Срез растёт через append:", file: "main.go", code: L(["package main", "", "import \"fmt\"", "", "func main() {", "    scores := []int{92, 85}", "    scores = append(scores, 77)", "    fmt.Println(len(scores))", "    fmt.Println(scores)", "    fmt.Println(scores[2])", "}"]), output: "3\n[92 85 77]\n77" }
+    ],
+    nextLesson: 'go-008'
+  },
+  {
+    id: 'go-008', course: 'go', module: 2, moduleTitle: "Функции, срезы и switch", order: 8,
+    title: "Строки: длина и байты", description: "len у строки считает байты, доступ по индексу даёт байт символа, а range идёт по рунам.",
+    duration: 10, xp: 60, fileName: "main.go", lang: "go", project: false,
+    theory: [
+      { type: 'text', content: "Строка в Go — последовательность байтов. Функция len(s) возвращает количество байтов: для английских букв это равно количеству символов, а кириллическая буква в UTF-8 занимает два байта. Обращение s[0] возвращает байт первого символа." },
+      { type: 'code', language: "go", content: L(["package main", "", "import \"fmt\"", "", "func main() {", "    name := \"Anna\"", "    fmt.Println(len(name))", "    fmt.Println(name[0])", "    fmt.Println(name[0] == 65)", "}"]) },
+      { type: 'text', content: "Байт первого символа строки Anna — это число 65, код буквы A в таблице ASCII. Цикл range по строке идёт по рунам — символам Unicode — и даёт их порядковые номера: для английских имён номера совпадают с индексами байтов. В примерах используются английские имена, чтобы len совпадал с числом букв." },
+      { type: 'warn', content: "len русской строки в Go считает байты: слово из 4 русских букв даст 8, а не 4." }
+    ],
+    starterCode: '',
+    guide: [
+      { target: 'terminal', text: "Строки в Go — байты под капотом: длина и первый байт покажут это наглядно." },
+      { target: 'terminal', text: "Практика — в онлайн-компиляторе: открой его по шагам ниже, впиши код из теории и запусти." },
+      { target: 'task', text: 'Когда вывод программы совпадёт с ожидаемым — проверяй задание и проходи тест.' }
+    ],
+    task: {
+      title: "Строка Anna",
+      description: "Создай строку Anna, напечатай её длину в байтах и код первого байта.",
+      mode: 'steps',
+      scenario: "В плейграунде код запускается кнопкой Run без установки Go.",
+      stepsTitle: "Практика: плейграунд Go",
+      stepsNote: "Выполняй шаги в официальном плейграунде Go (go.dev/play) и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».",
+      stepsExpected: "Шаг выполнен в плейграунде и отмечен галочкой",
+      stepsMissing: "не отмечен — сделай шаг в плейграунде и поставь галочку",
+      demoCommand: "go run main.go",
+      project: false,
+      steps: [
+        "Открой сайт `go.dev/play`.",
+        "Напиши программу из теории: строка Anna, печать len(name) и name[0]. Нажми Run и сравни: 4 и 65.",
+        "Запусти программу.",
+        "Нажми зелёную кнопку запуска (Run) и сравни вывод с ожидаемым."
+      ],
+      hints: [
+        "len строки считает байты.",
+        "Индекс строки даёт байт, а не букву."
+      ],
+      solution: "name := \"Anna\"; fmt.Println(len(name)); fmt.Println(name[0])"
+    },
+    quiz: [
+      { question: "Что вернёт len(\"Anna\")?", answers: ["3", "4", "5", "Ошибку"], correctIndex: 1, explanation: "Четыре английских символа — четыре байта." },
+      { question: "Что возвращает обращение name[0] для строки?", answers: ["Букву A строкой", "Байт с кодом 65", "Первый символ словом", "Длину строки"], correctIndex: 1, explanation: "Индекс строки даёт байт." },
+      { question: "Какой код у буквы A в ASCII?", answers: ["0", "65", "97", "255"], correctIndex: 1, explanation: "Большая A — код 65, маленькая a — 97." },
+      { question: "Почему len русского слова даёт двойку за букву?", answers: ["Компилятор удваивает", "Символ кириллицы в UTF-8 занимает 2 байта", "Это ошибка подсчёта", "Русские слова длиннее"], correctIndex: 1, explanation: "UTF-8: кириллица — двухбайтные руны." },
+      { question: "Чем range по строке лучше индексации для текста?", answers: ["Идёт по рунам-символам Unicode", "Он быстрее в два раза", "Даёт байты вместо букв", "Ничем"], correctIndex: 0, explanation: "Range декодирует руны и даёт позиции символов." }
+    ],
+    demo: [
+      { caption: 'Код из теории:', file: "main.go", code: L(["package main", "", "import \"fmt\"", "", "func main() {", "    name := \"Anna\"", "    fmt.Println(len(name))", "    fmt.Println(name[0])", "    fmt.Println(name[0] == 65)", "}"]), output: "4\n65\ntrue" },
+      { caption: "Range по строке идёт по символам:", file: "main.go", code: L(["package main", "", "import \"fmt\"", "", "func main() {", "    name := \"Anna\"", "    for i, r := range name {", "        fmt.Println(i, string(r))", "    }", "}"]), output: "0 A\n1 n\n2 n\n3 a" }
+    ],
+    nextLesson: 'go-009'
+  },
+  {
+    id: 'go-009', course: 'go', module: 2, moduleTitle: "Функции, срезы и switch", order: 9,
+    title: "Switch: оценка по баллам", description: "switch выбирает ветку по значению: баллы превращаются в оценку без длинных цепочек if.",
+    duration: 10, xp: 60, fileName: "main.go", lang: "go", project: false,
+    theory: [
+      { type: 'text', content: "Конструкция switch в Go сравнивает значение с вариантами case сверху вниз и выполняет первый подошедший блок. Ветка case в Go не проваливается дальше автоматически: после выполнения блока управление выходит из switch без break." },
+      { type: 'code', language: "go", content: L(["package main", "", "import \"fmt\"", "", "func main() {", "    score := 85", "    switch {", "    case score >= 90:", "        fmt.Println(\"Отлично\")", "    case score >= 70:", "        fmt.Println(\"Хорошо\")", "    default:", "        fmt.Println(\"Ещё поучиться\")", "    }", "}"]) },
+      { type: 'text', content: "Без выражения после switch условия пишутся прямо в case: score >= 90, score >= 70. Балл 85 не достигает первого порога, но проходит второй — печатается «Хорошо». Ветка default срабатывает, когда не подошёл ни один case. В языках вроде C++ после case нужен break, в Go он не обязателен." },
+      { type: 'note', content: "В Go после блока case выполнение автоматически выходит из switch — break писать не нужно." }
+    ],
+    starterCode: '',
+    guide: [
+      { target: 'terminal', text: "Баллы в оценки без длинного if: switch перебирает пороги сверху вниз." },
+      { target: 'terminal', text: "Практика — в онлайн-компиляторе: открой его по шагам ниже, впиши код из теории и запусти." },
+      { target: 'task', text: 'Когда вывод программы совпадёт с ожидаемым — проверяй задание и проходи тест.' }
+    ],
+    task: {
+      title: "Оценка по баллам",
+      description: "Программа переводит балл 85 в оценку через switch без выражения: пороги 90 и 70 и default.",
+      mode: 'steps',
+      scenario: "В плейграунде код запускается кнопкой Run без установки Go.",
+      stepsTitle: "Практика: плейграунд Go",
+      stepsNote: "Выполняй шаги в официальном плейграунде Go (go.dev/play) и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».",
+      stepsExpected: "Шаг выполнен в плейграунде и отмечен галочкой",
+      stepsMissing: "не отмечен — сделай шаг в плейграунде и поставь галочку",
+      demoCommand: "go run main.go",
+      project: false,
+      steps: [
+        "Открой сайт `go.dev/play`.",
+        "Напиши программу из теории целиком и нажми Run. Поменяй score на 95 и запусти ещё раз — вывод должен стать «Отлично».",
+        "Запусти программу.",
+        "Нажми зелёную кнопку запуска (Run) и сравни вывод с ожидаемым."
+      ],
+      hints: [
+        "Switch без выражения проверяет условия в case.",
+        "default — запасная ветка."
+      ],
+      solution: "score := 85; switch { case score >= 90: fmt.Println(\"Отлично\"); case score >= 70: fmt.Println(\"Хорошо\"); default: fmt.Println(\"Ещё поучиться\") }"
+    },
+    quiz: [
+      { question: "Что напечатает программа при score = 85?", answers: ["Отлично", "Хорошо", "Ещё поучиться", "Ошибку"], correctIndex: 1, explanation: "85 меньше 90, но не меньше 70 — ветка «Хорошо»." },
+      { question: "Нужен ли break после блока case в Go?", answers: ["Да, обязательно", "Нет, Go выходит из switch сам", "Только в default", "Только с выражением"], correctIndex: 1, explanation: "В Go нет проваливания между case." },
+      { question: "Что делает ветка default?", answers: ["Выполняется первой", "Срабатывает, если не подошёл ни один case", "Останавливает switch", "Печатает ошибку"], correctIndex: 1, explanation: "Default — запасной вариант." },
+      { question: "Можно ли писать условия прямо в case без значения после switch?", answers: ["Нет", "Да, это стандартная форма switch { case условие: }", "Только для строк", "Только в цикле"], correctIndex: 1, explanation: "Switch без выражения — цепочка условий." },
+      { question: "Что выберет switch day при day = 3 и вариантах 1 и 3?", answers: ["Понедельник", "Среда", "Другой день", "Ошибку"], correctIndex: 1, explanation: "Точное совпадение со значением case 3." }
+    ],
+    demo: [
+      { caption: 'Код из теории:', file: "main.go", code: L(["package main", "", "import \"fmt\"", "", "func main() {", "    score := 85", "    switch {", "    case score >= 90:", "        fmt.Println(\"Отлично\")", "    case score >= 70:", "        fmt.Println(\"Хорошо\")", "    default:", "        fmt.Println(\"Ещё поучиться\")", "    }", "}"]), output: "Хорошо" },
+      { caption: "Switch с выражением выбирает по точному значению:", file: "main.go", code: L(["package main", "", "import \"fmt\"", "", "func main() {", "    day := 3", "    switch day {", "    case 1:", "        fmt.Println(\"Понедельник\")", "    case 3:", "        fmt.Println(\"Среда\")", "    default:", "        fmt.Println(\"Другой день\")", "    }", "}"]), output: "Среда" }
+    ],
+    nextLesson: 'go-010'
+  },
+  {
+    id: 'go-010', course: 'go', module: 2, moduleTitle: "Функции, срезы и switch", order: 10,
+    title: "Проект: касса покупок", description: "Финальный проект: срез цен, сумма циклом range и средний чек вещественным делением.",
+    duration: 10, xp: 60, fileName: "main.go", lang: "go", project: true,
+    theory: [
+      { type: 'text', content: "Проект собирает срез цен, цикл-сумматор и деление. В Go деление двух int даёт целое число: 1500 / 4 равно 375 без дробной части, а для дробного результата сумму превращают во float64 через преобразование float64(sum)." },
+      { type: 'code', language: "go", content: L(["package main", "", "import \"fmt\"", "", "func main() {", "    prices := []int{250, 400, 150, 700}", "    sum := 0", "    for _, p := range prices {", "        sum += p", "    }", "    fmt.Println(sum)", "    fmt.Println(float64(sum) / float64(len(prices)))", "}"]) },
+      { type: 'text', content: "Преобразование float64(sum) делает число вещественным, и деление сохраняет дробную часть: для цен {100, 200, 300} средний чек 200, а для {100, 200} — 150.0. Цикл range суммирует без индексов. Такие подсчёты лежат в основе чеков магазинов и отчётов приложений на Go." },
+      { type: 'note', content: "Преобразование типов в Go пишется как имя типа в скобках: float64(sum), int(x). Это не вызов функции, а приведение." }
+    ],
+    starterCode: '',
+    guide: [
+      { target: 'terminal', text: "Финальный проект: касса на Go сама считает сумму покупок и средний чек." },
+      { target: 'terminal', text: "Практика — в онлайн-компиляторе: открой его по шагам ниже, впиши код из теории и запусти." },
+      { target: 'task', text: 'Когда вывод программы совпадёт с ожидаемым — проверяй задание и проходи тест.' }
+    ],
+    task: {
+      title: "Проект: касса покупок",
+      description: "Срез цен, сумма циклом range и средний чек через float64 — напечатай оба результата.",
+      mode: 'steps',
+      scenario: "В плейграунде код запускается кнопкой Run без установки Go.",
+      stepsTitle: "Практика: плейграунд Go",
+      stepsNote: "Выполняй шаги в официальном плейграунде Go (go.dev/play) и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».",
+      stepsExpected: "Шаг выполнен в плейграунде и отмечен галочкой",
+      stepsMissing: "не отмечен — сделай шаг в плейграунде и поставь галочку",
+      demoCommand: "go run main.go",
+      project: true,
+      steps: [
+        "Открой сайт `go.dev/play`.",
+        "Напиши программу из теории целиком: срез цен, сумма через range, печать суммы и среднего чека. Нажми Run.",
+        "Запусти программу.",
+        "Нажми зелёную кнопку запуска (Run) и сравни вывод с ожидаемым."
+      ],
+      hints: [
+        "float64(sum) включает дробную часть в делении.",
+        "Накопитель sum стартует с нуля."
+      ],
+      solution: "prices := []int{250, 400, 150, 700}; sum := 0; for _, p := range prices { sum += p }; fmt.Println(sum); fmt.Println(float64(sum) / float64(len(prices)))"
+    },
+    quiz: [
+      { question: "Что даст 7 / 2 для целых чисел в Go?", answers: ["3.5", "3", "4", "Ошибку"], correctIndex: 1, explanation: "Целое деление отбрасывает дробную часть." },
+      { question: "Зачем преобразование float64(sum)?", answers: ["Для округления", "Чтобы деление стало вещественным и сохранило дробь", "Чтобы сделать строку", "Для скорости"], correctIndex: 1, explanation: "Вещественный операнд делает результат дробным." },
+      { question: "С чего начинается накопитель sum?", answers: ["С первого элемента", "С нуля", "С длины среза", "С единицы"], correctIndex: 1, explanation: "Сумму начинают с нуля." },
+      { question: "Средний чек для {250, 400, 150, 700} равен…", answers: ["1500", "375", "400", "500"], correctIndex: 1, explanation: "1500 на 4 элемента: 375." },
+      { question: "Как пишется преобразование типов в Go?", answers: ["(double)sum как в C++", "float64(sum)", "sum.float64()", "convert(sum)"], correctIndex: 1, explanation: "В Go приведение — имя типа в скобках." }
+    ],
+    demo: [
+      { caption: 'Код из теории:', file: "main.go", code: L(["package main", "", "import \"fmt\"", "", "func main() {", "    prices := []int{250, 400, 150, 700}", "    sum := 0", "    for _, p := range prices {", "        sum += p", "    }", "    fmt.Println(sum)", "    fmt.Println(float64(sum) / float64(len(prices)))", "}"]), output: "1500\n375" },
+      { caption: "Другой набор цен — та же программа:", file: "main.go", code: L(["package main", "", "import \"fmt\"", "", "func main() {", "    prices := []int{100, 200, 301}", "    sum := 0", "    for _, p := range prices { sum += p }", "    fmt.Println(sum)", "    fmt.Println(float64(sum) / float64(len(prices)))", "}"]), output: "601\n200.33333333333334" }
     ],
     nextLesson: null
   }

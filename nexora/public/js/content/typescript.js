@@ -212,7 +212,7 @@ export const TYPESCRIPT_LESSONS = [
   {
     id: 'typescript-005', course: 'typescript', module: 1, moduleTitle: 'Старт в TypeScript', order: 5,
     title: 'Проект: список задач с типами', description: 'Мини-приложение: интерфейс Task, массив задач, цикл for...of и отметки [x] и [ ] — всё под types-контролем.',
-    duration: 12, xp: 60, fileName: 'main.ts', lang: 'typescript', project: true,
+    duration: 12, xp: 60, fileName: 'main.ts', lang: 'typescript', project: false,
     theory: [
       { type: 'text', content: 'Соберём мини-приложение списка задач. У каждой задачи два поля: название (string) и выполнено ли она (boolean). Интерфейс Task опишет форму, массив будет хранить весь список, а цикл for...of пройдёт по задачам и напечатает таблицу.' },
       { type: 'code', language: 'typescript', content: L(['interface Task {', '    title: string;', '    done: boolean;', '}', 'const tasks: Task[] = [', '    { title: "Выучить типы", done: true },', '    { title: "Сделать проект", done: false },', '];', 'for (const task of tasks) {', '    console.log((task.done ? "[x] " : "[ ] ") + task.title);', '}']) },
@@ -235,7 +235,7 @@ export const TYPESCRIPT_LESSONS = [
       stepsExpected: 'Шаг выполнен в плейграунде и отмечен галочкой',
       stepsMissing: 'не отмечен — сделай шаг в плейграунде и поставь галочку',
       demoCommand: 'Run в плейграунде typescriptlang.org/play',
-      project: true,
+      project: false,
       steps: [
         'Открой плейграунд TypeScript и впиши программу проекта из теории целиком.',
         'Запусти: должна получиться таблица с отметками [x] у первой задачи и [ ] у второй.',
@@ -258,6 +258,266 @@ export const TYPESCRIPT_LESSONS = [
     demo: [
       { caption: 'Проект из теории:', file: 'main.ts', code: L(['interface Task {', '    title: string;', '    done: boolean;', '}', 'const tasks: Task[] = [', '    { title: "Выучить типы", done: true },', '    { title: "Сделать проект", done: false },', '];', 'for (const task of tasks) {', '    console.log((task.done ? "[x] " : "[ ] ") + task.title);', '}']), output: '[x] Выучить типы\n[ ] Сделать проект' },
       { caption: 'Добавим третью задачу через push:', file: 'main.ts', code: L(['interface Task {', '    title: string;', '    done: boolean;', '}', 'const tasks: Task[] = [', '    { title: "Выучить типы", done: true },', '    { title: "Сделать проект", done: false },', '];', 'tasks.push({ title: "Отдохнуть", done: false });', 'for (const task of tasks) {', '    console.log((task.done ? "[x] " : "[ ] ") + task.title);', '}']), output: '[x] Выучить типы\n[ ] Сделать проект\n[ ] Отдохнуть' }
+    ],
+    nextLesson: 'typescript-006'
+  },
+  {
+    id: 'typescript-006', course: 'typescript', module: 2, moduleTitle: "Типы глубже: классы, enum и generics", order: 6,
+    title: "null, undefined и необязательные поля", description: "Тип может быть «число или пусто»: string | null, знак ? и оператор ?. — без падений.",
+    duration: 10, xp: 60, fileName: "main.ts", lang: "typescript", project: false,
+    theory: [
+      { type: 'text', content: "Переменная может хранить не только значение, но испециальные отметки пустоты: null означает «нет значения» осознанно, а undefined — «значение ещё не присвоили». Объединение типов через вертикальную черту разрешает оба варианта: string | null — строка или пустота." },
+      { type: 'code', language: "typescript", content: L(["let name: string | null = null;", "name = \"Anna\";", "console.log(name?.length);", "console.log(name ?? \"без имени\");"]) },
+      { type: 'text', content: "Оператор ?. читает свойство только если значение не пустое: у null длина не запрашивается, и программа не падает. Оператор ?? берёт правую часть, когда левая пустая: у null подставится запасной текст. Необязательные поля помечаются знаком вопроса: middleName?: string — поле может отсутствовать совсем." },
+      { type: 'note', content: "В плейграунде TypeScript ошибки типов подсвечиваются красным сразу при вводе — это и есть главная польза строгих типов." }
+    ],
+    starterCode: '',
+    guide: [
+      { target: 'terminal', text: "Пустота бывает разной: null, undefined и отсутствующее поле. Научимся обращаться с каждым безопасно." },
+      { target: 'terminal', text: "Практика — в онлайн-компиляторе: открой его по шагам ниже, впиши код из теории и запусти." },
+      { target: 'task', text: 'Когда вывод программы совпадёт с ожидаемым — проверяй задание и проходи тест.' }
+    ],
+    task: {
+      title: "Пустые значения",
+      description: "Объяви переменную string | null, присвой ей имя и напечатай длину через ?. и имя через ?? с запасом.",
+      mode: 'steps',
+      scenario: "Плейграунд работает прямо в браузере: код слева, результат — внизу.",
+      stepsTitle: "Практика: плейграунд TypeScript",
+      stepsNote: "Выполняй шаги в официальном плейграунде TypeScript и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».",
+      stepsExpected: "Шаг выполнен в плейграунде и отмечен галочкой",
+      stepsMissing: "не отмечен — сделай шаг в плейграунде и поставь галочку",
+      demoCommand: "tsc main.ts && node main.js",
+      project: false,
+      steps: [
+        "Открой сайт `typescriptlang.org/play`.",
+        "Объяви `let name: string | null = null;`, затем присвой `\"Anna\"` и напечатай `name?.length` и `name ?? \"без имени\"`. Код JavaScript не нужен — только TypeScript.",
+        "Запусти программу.",
+        "Нажми зелёную кнопку запуска (Run) и сравни вывод с ожидаемым."
+      ],
+      hints: [
+        "Знак | объединяет допустимые типы.",
+        "?. читает свойство только у непустого значения."
+      ],
+      solution: "let name: string | null = null; name = \"Anna\"; console.log(name?.length); console.log(name ?? \"без имени\");"
+    },
+    quiz: [
+      { question: "Что означает вертикальная черта в типе string | null?", answers: ["Деление строки на null", "Тип разрешает строку или null", "Комментарий", "Ошибка"], correctIndex: 1, explanation: "Объединение типов: значение может быть любого из перечисленных." },
+      { question: "Что делает оператор ?.?", answers: ["Задаёт вопрос", "Безопасно читает свойство, если значение не пустое", "Удаляет переменную", "Делает копию"], correctIndex: 1, explanation: "?. не падает на null и undefined, а возвращает undefined." },
+      { question: "Что делает оператор ??", answers: ["Сравнивает числа", "Берёт правую часть, когда левая пустая", "Умножает", "Объвляет переменную"], correctIndex: 1, explanation: "?? подставляет запасное значение при null или undefined слева." },
+      { question: "Зачем в типе поля ставят знак ? — например, middleName?: string?", answers: ["Для красоты", "Поле становится необязательным", "Поле становится строкой", "Поле удаляется"], correctIndex: 1, explanation: "Знак ? после имени поля разрешает его отсутствие." },
+      { question: "Чем null отличается от undefined?", answers: ["Ничем", "null — осознанное «нет значения», undefined — «ещё не присвоили»", "null бывает только у чисел", "undefined — это строка"], correctIndex: 1, explanation: "null задают специально, undefined получается сам у необъявленных значений." }
+    ],
+    demo: [
+      { caption: 'Код из теории:', file: "main.ts", code: L(["let name: string | null = null;", "name = \"Anna\";", "console.log(name?.length);", "console.log(name ?? \"без имени\");"]), output: "4\nAnna" },
+      { caption: "Пока значение пустое, работает запасной вариант:", file: "main.ts", code: L(["let name: string | null = null;", "console.log(name?.length);", "console.log(name ?? \"без имени\");"]), output: "undefined\nбез имени" }
+    ],
+    nextLesson: 'typescript-007'
+  },
+  {
+    id: 'typescript-007', course: 'typescript', module: 2, moduleTitle: "Типы глубже: классы, enum и generics", order: 7,
+    title: "Enum: набор именованных значений", description: "enum Level даёт именованные уровни вместо магических чисел 0, 1 и 2.",
+    duration: 10, xp: 60, fileName: "main.ts", lang: "typescript", project: false,
+    theory: [
+      { type: 'text', content: "Когда программа работает с небольшим набором состояний, их описывают перечислением enum. Каждому имени автоматически присваивается номер по порядку: Beginner — 0, Pro — 1, Expert — 2. В коде вместо голых чисел появляются читаемые имена." },
+      { type: 'code', language: "typescript", content: L(["enum Level { Beginner, Pro, Expert }", "let level: Level = Level.Pro;", "console.log(level);", "console.log(Level[level]);"]) },
+      { type: 'text', content: "Переменной level присваивается Level.Pro — это единица под капотом, но читать код намного легче. Обратное преобразование Level[level] возвращает имя значения по его номеру: для Pro напечатается строка «Pro». Перечисления подходят для уровней сложности, статусов заказа и режимов игры." },
+      { type: 'note', content: "Числовые enum в TypeScript можно перебирать: Object.values(Level) вернёт все значения списка." }
+    ],
+    starterCode: '',
+    guide: [
+      { target: 'terminal', text: "Уровни 0, 1 и 2 в коде никто не понимает. Enum даст им человеческие имена." },
+      { target: 'terminal', text: "Практика — в онлайн-компиляторе: открой его по шагам ниже, впиши код из теории и запусти." },
+      { target: 'task', text: 'Когда вывод программы совпадёт с ожидаемым — проверяй задание и проходи тест.' }
+    ],
+    task: {
+      title: "Enum Level",
+      description: "Опиши enum Level из трёх уровней, создай переменную уровня Pro и напечатай её номер и имя.",
+      mode: 'steps',
+      scenario: "Плейграунд работает прямо в браузере: код слева, результат — внизу.",
+      stepsTitle: "Практика: плейграунд TypeScript",
+      stepsNote: "Выполняй шаги в официальном плейграунде TypeScript и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».",
+      stepsExpected: "Шаг выполнен в плейграунде и отмечен галочкой",
+      stepsMissing: "не отмечен — сделай шаг в плейграунде и поставь галочку",
+      demoCommand: "tsc main.ts && node main.js",
+      project: false,
+      steps: [
+        "Открой сайт `typescriptlang.org/play`.",
+        "Опиши `enum Level { Beginner, Pro, Expert }`, присвой переменной `Level.Pro` и напечатай само значение и `Level[level]`.",
+        "Запусти программу.",
+        "Нажми зелёную кнопку запуска (Run) и сравни вывод с ожидаемым."
+      ],
+      hints: [
+        "Значения enum нумеруются с нуля автоматически.",
+        "Level[level] — обратное преобразование номера в имя."
+      ],
+      solution: "enum Level { Beginner, Pro, Expert } let level: Level = Level.Pro; console.log(level); console.log(Level[level]);"
+    },
+    quiz: [
+      { question: "Какой номер автоматически получает Beginner в enum Level { Beginner, Pro, Expert }?", answers: ["1", "0", "−1", "Случайный"], correctIndex: 1, explanation: "Нумерация начинается с нуля." },
+      { question: "Что хранит переменная level: Level после присвоения Level.Pro?", answers: ["Строку «Pro»", "Число 1 с именем Pro", "Объект", "undefined"], correctIndex: 1, explanation: "Под капотом лежит число, но тип знает перечисление." },
+      { question: "Что вернёт Level[1]?", answers: ["Beginner", "Pro", "Expert", "0"], correctIndex: 1, explanation: "Обратное преобразование номера в имя значения." },
+      { question: "Зачем enum вместо голых чисел 0, 1, 2?", answers: ["Быстрее", "Код читается по-человечески и компилятор следит за значениями", "Меньше памяти", "Обязательно в JavaScript"], correctIndex: 1, explanation: "Имена вместо магических чисел — меньше ошибок." },
+      { question: "Можно ли задать явные номера в enum?", answers: ["Нет", "Да: Beginner = 10, Pro = 20", "Только в C++", "Только строки"], correctIndex: 1, explanation: "Значения enum можно указывать явно." }
+    ],
+    demo: [
+      { caption: 'Код из теории:', file: "main.ts", code: L(["enum Level { Beginner, Pro, Expert }", "let level: Level = Level.Pro;", "console.log(level);", "console.log(Level[level]);"]), output: "1\nPro" },
+      { caption: "Погнали по всем уровням циклом:", file: "main.ts", code: L(["enum Level { Beginner, Pro, Expert }", "for (const v of [Level.Beginner, Level.Pro, Level.Expert]) {", "  console.log(v, Level[v]);", "}"]), output: "0 Beginner\n1 Pro\n2 Expert" }
+    ],
+    nextLesson: 'typescript-008'
+  },
+  {
+    id: 'typescript-008', course: 'typescript', module: 2, moduleTitle: "Типы глубже: классы, enum и generics", order: 8,
+    title: "Классы: свои типы объектов", description: "class Task с полями и конструктором: объекты задач создаются как по чертежу.",
+    duration: 10, xp: 60, fileName: "main.ts", lang: "typescript", project: false,
+    theory: [
+      { type: 'text', content: "Интерфейс описывает форму объекта, а класс ещё и создаёт такие объекты: поля, конструктор и методы. Ключевое слово class объявляет чертёж, constructor принимает параметры и заполняет поля, а new вызывает конструктор и создаёт готовый объект." },
+      { type: 'code', language: "typescript", content: L(["class Task {", "  title: string;", "  done: boolean;", "  constructor(title: string) {", "    this.title = title;", "    this.done = false;", "  }", "}", "const t = new Task(\"Купить хлеб\");", "console.log(t.title, t.done);"]) },
+      { type: 'text', content: "Слово this внутри класса означает «этот объект». Конструктор получил заголовок из параметра и положил его в поле title, а поле done сразу стало false. Создавать задачи теперь удобно: new Task(\"...\") — и объект готов. Методы класса работают так же, как функции, только вызываются через объект: t.complete()." },
+      { type: 'note', content: "Поля класса в TypeScript объявляются с типом до конструктора: title: string; — компилятор проверит каждое присвоение." }
+    ],
+    starterCode: '',
+    guide: [
+      { target: 'terminal', text: "Интерфейс описывал задачу, но не создавал её. Сегодня класс научится сам собирать объекты задач." },
+      { target: 'terminal', text: "Практика — в онлайн-компиляторе: открой его по шагам ниже, впиши код из теории и запусти." },
+      { target: 'task', text: 'Когда вывод программы совпадёт с ожидаемым — проверяй задание и проходи тест.' }
+    ],
+    task: {
+      title: "Класс Task",
+      description: "Опиши класс Task с полями title и done, конструктором и создай задачу, затем напечатай её поля.",
+      mode: 'steps',
+      scenario: "Плейграунд работает прямо в браузере: код слева, результат — внизу.",
+      stepsTitle: "Практика: плейграунд TypeScript",
+      stepsNote: "Выполняй шаги в официальном плейграунде TypeScript и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».",
+      stepsExpected: "Шаг выполнен в плейграунде и отмечен галочкой",
+      stepsMissing: "не отмечен — сделай шаг в плейграунде и поставь галочку",
+      demoCommand: "tsc main.ts && node main.js",
+      project: false,
+      steps: [
+        "Открой сайт `typescriptlang.org/play`.",
+        "Опиши класс `Task` с полями title и done, конструктор из примера, создай задачу `new Task(\"Купить хлеб\")` и напечатай её поля.",
+        "Запусти программу.",
+        "Нажми зелёную кнопку запуска (Run) и сравни вывод с ожидаемым."
+      ],
+      hints: [
+        "this.title — поле конкретного объекта.",
+        "new Task(...) вызывает конструктор."
+      ],
+      solution: "class Task { title: string; done: boolean; constructor(title: string) { this.title = title; this.done = false; } } const t = new Task(\"Купить хлеб\"); console.log(t.title, t.done);"
+    },
+    quiz: [
+      { question: "Что делает конструктор класса?", answers: ["Печатает объект", "Заполняет поля нового объекта из параметров", "Удаляет объект", "Сортирует поля"], correctIndex: 1, explanation: "constructor инициализирует поля при создании через new." },
+      { question: "Что означает this внутри метода класса?", answers: ["Класс целиком", "Текущий объект, чей метод вызван", "Глобальная переменная", "Ошибка"], correctIndex: 1, explanation: "this указывает на конкретный объект." },
+      { question: "Как создать объект класса Task в TypeScript?", answers: ["Task(\"x\")", "new Task(\"x\")", "Task.create(\"x\")", "class Task(\"x\")"], correctIndex: 1, explanation: "Ключевое слово new запускает конструктор." },
+      { question: "Можно ли вызвать метод t.complete() у объекта задачи?", answers: ["Нет, методы только у функций", "Да, метод вызывается через точку у объекта", "Только через Task.complete(t)", "Только в старом коде"], correctIndex: 1, explanation: "Методы класса вызываются через объект: t.complete()." },
+      { question: "Зачем поля класса объявляют с типами до конструктора?", answers: ["Компилятор проверяет каждое присвоение полей", "Для скорости JavaScript", "Чтобы работало без конструктора", "Не обязательно"], correctIndex: 0, explanation: "Объявления полей с типами дают компилятору проверку при создании объектов." }
+    ],
+    demo: [
+      { caption: 'Код из теории:', file: "main.ts", code: L(["class Task {", "  title: string;", "  done: boolean;", "  constructor(title: string) {", "    this.title = title;", "    this.done = false;", "  }", "}", "const t = new Task(\"Купить хлеб\");", "console.log(t.title, t.done);"]), output: "Купить хлеб false" },
+      { caption: "Добавим метод complete и выполним задачу:", file: "main.ts", code: L(["class Task {", "  title: string;", "  done: boolean = false;", "  constructor(title: string) { this.title = title; }", "  complete() { this.done = true; }", "}", "const t = new Task(\"Купить хлеб\");", "t.complete();", "console.log(t.title, t.done);"]), output: "Купить хлеб true" }
+    ],
+    nextLesson: 'typescript-009'
+  },
+  {
+    id: 'typescript-009', course: 'typescript', module: 2, moduleTitle: "Типы глубже: классы, enum и generics", order: 9,
+    title: "Generics: функции для любых типов", description: "Функция first<T> берёт массив любого типа и возвращает первый элемент с тем же типом.",
+    duration: 10, xp: 60, fileName: "main.ts", lang: "typescript", project: false,
+    theory: [
+      { type: 'text', content: "Иногда одна функция нужна для разных типов: взять первый элемент можно из массива чисел, строк или задач. Параметр типа <T> объявляет временное имя типа, которое подставляется при каждом вызове автоматически из аргументов." },
+      { type: 'code', language: "typescript", content: L(["function first<T>(arr: T[]): T {", "  return arr[0];", "}", "console.log(first([10, 20, 30]));", "console.log(first([\"a\", \"b\"]));"]) },
+      { type: 'text', content: "При вызове с массивом чисел T становится number, и функция возвращает число. При вызове со строками T становится string. Компилятор выводит тип сам по аргументам и следит, чтобы результат использовался правильно: присвоить first([\"a\"]) переменной number он не позволит. Такие обобщённые функции лежат в основе сортировок, карт и корзин магазинов." },
+      { type: 'note', content: "Имя T — традиция в сообществе (от англ. Type), но подойдут и другие имена параметров типа: U, Value и подобные." }
+    ],
+    starterCode: '',
+    guide: [
+      { target: 'terminal', text: "Одна функция на все типы: сегодня generic-параметр T научится подстраиваться под любой массив." },
+      { target: 'terminal', text: "Практика — в онлайн-компиляторе: открой его по шагам ниже, впиши код из теории и запусти." },
+      { target: 'task', text: 'Когда вывод программы совпадёт с ожидаемым — проверяй задание и проходи тест.' }
+    ],
+    task: {
+      title: "Функция first",
+      description: "Напиши обобщённую функцию first<T>, возвращающую первый элемент массива, и вызови её для чисел и строк.",
+      mode: 'steps',
+      scenario: "Плейграунд работает прямо в браузере: код слева, результат — внизу.",
+      stepsTitle: "Практика: плейграунд TypeScript",
+      stepsNote: "Выполняй шаги в официальном плейграунде TypeScript и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».",
+      stepsExpected: "Шаг выполнен в плейграунде и отмечен галочкой",
+      stepsMissing: "не отмечен — сделай шаг в плейграунде и поставь галочку",
+      demoCommand: "tsc main.ts && node main.js",
+      project: false,
+      steps: [
+        "Открой сайт `typescriptlang.org/play`.",
+        "Напиши `function first<T>(arr: T[]): T` с возвратом arr[0] и вызови её для массива чисел и массива строк.",
+        "Запусти программу.",
+        "Нажми зелёную кнопку запуска (Run) и сравни вывод с ожидаемым."
+      ],
+      hints: [
+        "T[] означает массив элементов типа T.",
+        "Тип T компилятор выводит из переданного массива сам."
+      ],
+      solution: "function first<T>(arr: T[]): T { return arr[0]; } console.log(first([10, 20, 30])); console.log(first([\"a\", \"b\"]));"
+    },
+    quiz: [
+      { question: "Что означает <T> в заголовке функции first<T>?", answers: ["Сравнение меньше T", "Параметр типа: временное имя типа", "Комментарий", "Удаление типа"], correctIndex: 1, explanation: "<T> объявляет обобщённый параметр типа." },
+      { question: "Откуда компилятор узнаёт, чем заменить T при вызове?", answers: ["Выводит тип из переданных аргументов", "Берёт из настроек", "Всегда string", "Требует ручной записи везде"], correctIndex: 0, explanation: "Тип выводится автоматически по аргументам вызова." },
+      { question: "Что вернёт first([10, 20, 30])?", answers: ["10", "30", "Весь массив", "undefined"], correctIndex: 0, explanation: "Функция возвращает первый элемент массива." },
+      { question: "Можно ли присвоить результат first([\"a\"]) переменной типа number?", answers: ["Да, без проблем", "Нет, компилятор не позволит: тип результата string", "Только если строка похожа на число", "Можно, если добавить проверку"], correctIndex: 1, explanation: "Строгая типизация следит за соответствием типов." },
+      { question: "Что значит запись T[] в параметре?", answers: ["Массив, где T — тип элементов", "Таблица умножения на T", "Пустой массив любого типа", "Тип T без изменений"], correctIndex: 0, explanation: "T[] — массив элементов обобщённого типа T." }
+    ],
+    demo: [
+      { caption: 'Код из теории:', file: "main.ts", code: L(["function first<T>(arr: T[]): T {", "  return arr[0];", "}", "console.log(first([10, 20, 30]));", "console.log(first([\"a\", \"b\"]));"]), output: "10\na" },
+      { caption: "Тип можно указать и явно при вызове:", file: "main.ts", code: L(["function first<T>(arr: T[]): T {", "  return arr[0];", "}", "const n: number = first<number>([7, 8]);", "console.log(n);"]), output: "7" }
+    ],
+    nextLesson: 'typescript-010'
+  },
+  {
+    id: 'typescript-010', course: 'typescript', module: 2, moduleTitle: "Типы глубже: классы, enum и generics", order: 10,
+    title: "Проект: каталог товаров с фильтром", description: "Финальный проект: массив товаров с интерфейсом, фильтр по цене и общая сумма корзины.",
+    duration: 10, xp: 60, fileName: "main.ts", lang: "typescript", project: true,
+    theory: [
+      { type: 'text', content: "Проект собирает всё изученное: интерфейс товара, массив объектов, фильтр по условию и сумму накапливающим циклом. Корзина в магазине работает именно так: товары хранятся объектами, а итог считается проходом по списку." },
+      { type: 'code', language: "typescript", content: L(["interface Product {", "  name: string;", "  price: number;", "}", "const goods: Product[] = [", "  { name: \"Хлеб\", price: 60 },", "  { name: \"Молоко\", price: 90 },", "  { name: \"Сыр\", price: 450 }", "];", "let total = 0;", "for (const p of goods) {", "  if (p.price > 100) console.log(\"Дорого:\", p.name);", "  total = total + p.price;", "}", "console.log(\"Итого:\", total);"]) },
+      { type: 'text', content: "Цикл for...of проходит по объектам массива напрямую, без индексов. Фильтр p.price > 100 печатает только дорогие товары, а накопитель total суммирует все цены. Интерфейс Product гарантирует, что у каждого товара есть имя и цена нужных типов: забыть поле — компилятор подсветит ошибку сразу." },
+      { type: 'note', content: "Фильтр и сумма — частый приём: сначала отбираем нужное, потом считаем итог по отобранному." }
+    ],
+    starterCode: '',
+    guide: [
+      { target: 'terminal', text: "Финальный проект: мини-магазин, который сам находит дорогие товары и считает итого." },
+      { target: 'terminal', text: "Практика — в онлайн-компиляторе: открой его по шагам ниже, впиши код из теории и запусти." },
+      { target: 'task', text: 'Когда вывод программы совпадёт с ожидаемым — проверяй задание и проходи тест.' }
+    ],
+    task: {
+      title: "Проект: каталог товаров",
+      description: "Создай массив товаров с интерфейсом, напечатай названия дороже 100 и посчитай общую сумму.",
+      mode: 'steps',
+      scenario: "Плейграунд работает прямо в браузере: код слева, результат — внизу.",
+      stepsTitle: "Практика: плейграунд TypeScript",
+      stepsNote: "Выполняй шаги в официальном плейграунде TypeScript и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».",
+      stepsExpected: "Шаг выполнен в плейграунде и отмечен галочкой",
+      stepsMissing: "не отмечен — сделай шаг в плейграунде и поставь галочку",
+      demoCommand: "tsc main.ts && node main.js",
+      project: true,
+      steps: [
+        "Открой сайт `typescriptlang.org/play`.",
+        "Опиши интерфейс Product и массив из трёх товаров, циклом for...of напечатай «Дорого:» для цен выше 100 и посчитай сумму в total.",
+        "Запусти программу.",
+        "Нажми зелёную кнопку запуска (Run) и сравни вывод с ожидаемым."
+      ],
+      hints: [
+        "Интерфейс гарантирует поля name и price у каждого товара.",
+        "total начинается с нуля и растёт в цикле."
+      ],
+      solution: "interface Product { name: string; price: number; } const goods: Product[] = [{name:\"Хлеб\",price:60},{name:\"Молоко\",price:90},{name:\"Сыр\",price:450}]; let total=0; for (const p of goods) { if (p.price>100) console.log(\"Дорого:\", p.name); total=total+p.price; } console.log(\"Итого:\", total);"
+    },
+    quiz: [
+      { question: "Что гарантирует интерфейс Product массиву goods?", answers: ["Быструю работу", "У каждого товара есть name: string и price: number", "Сортировку по цене", "Печать на экран"], correctIndex: 1, explanation: "Интерфейс описывает форму объектов и проверяется компилятором." },
+      { question: "Что напечатает программа для товаров выше 100?", answers: ["Все товары", "Только «Дорого: Сыр»", "Ничего", "Итого: 600"], correctIndex: 1, explanation: "Условие p.price > 100 выполняет только сыр за 450." },
+      { question: "Сколько получится в total?", answers: ["450", "510", "600", "150"], correctIndex: 2, explanation: "60 + 90 + 450 = 600." },
+      { question: "Почему for...of удобнее обычного for с индексом здесь?", answers: ["Он быстрее", "Даёт сразу объект товара без goods[i]", "Не работает с массивами", "Сам сортирует"], correctIndex: 1, explanation: "for...of проходит по значениям напрямую." },
+      { question: "Что будет, если у товара забыть поле price?", answers: ["Программа молча напечатает total", "Компилятор подсветит ошибку типа сразу", "price станет нулём", "Ничего страшного"], correctIndex: 1, explanation: "Интерфейс требует все обязательные поля." }
+    ],
+    demo: [
+      { caption: 'Код из теории:', file: "main.ts", code: L(["interface Product {", "  name: string;", "  price: number;", "}", "const goods: Product[] = [", "  { name: \"Хлеб\", price: 60 },", "  { name: \"Молоко\", price: 90 },", "  { name: \"Сыр\", price: 450 }", "];", "let total = 0;", "for (const p of goods) {", "  if (p.price > 100) console.log(\"Дорого:\", p.name);", "  total = total + p.price;", "}", "console.log(\"Итого:\", total);"]), output: "Дорого: Сыр\nИтого: 600" },
+      { caption: "Фильтр можно обратить — дешёвые товары отдельно:", file: "main.ts", code: L(["interface Product { name: string; price: number; }", "const goods: Product[] = [", "  { name: \"Хлеб\", price: 60 },", "  { name: \"Молоко\", price: 90 },", "  { name: \"Сыр\", price: 450 }", "];", "for (const p of goods) {", "  if (p.price <= 100) console.log(\"Недорого:\", p.name);", "}"]), output: "Недорого: Хлеб\nНедорого: Молоко" }
     ],
     nextLesson: null
   }

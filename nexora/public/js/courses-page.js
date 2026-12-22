@@ -12,6 +12,8 @@ $('#yearNow').textContent = new Date().getFullYear();
 let levelFilter = 'all';
 let categoryFilter = 'all';
 let mineOnly = false;
+let searchQuery = '';
+let lessonIndex = null; // [{id,title,course,courseName}] после загрузки контента
 // slug -> {stats, done, total}
 let statsMap = null;
 
@@ -58,6 +60,7 @@ function renderGrid() {
   try { state = loadState(); } catch { state = { enrollments: {} }; }
   const enrolled = new Set(Object.keys(state.enrollments || {}));
   const list = COURSES.filter(c => {
+    if (searchQuery && !(c.name + ' ' + c.desc + ' ' + c.slug).toLowerCase().includes(searchQuery)) return false;
     if (levelFilter !== 'all' && c.level !== levelFilter) return false;
     if (mineOnly && !enrolled.has(c.slug)) return false;
     if (!mineOnly && categoryFilter === 'pro' && !c.paid) return false;
@@ -113,10 +116,70 @@ function renderGrid() {
       <span class="btn ${c.implemented ? 'btn-primary' : 'btn-ghost'}" style="justify-content:center">${esc(btnLabel)} ${icon('arrowRight', 15)}</span>
     </a>`;
   }).join('');
+  renderLessonSearch();
+}
+
+function renderLessonSearch() {
+  const host = $('#lessonSearchResults');
+  if (!host) return;
+  const q = searchQuery.trim();
+  if (q.length < 2 || !lessonIndex) { host.hidden = true; host.innerHTML = ''; return; }
+  const hits = lessonIndex.filter(l => (l.title + ' ' + l.courseName).toLowerCase().includes(q)).slice(0, 12);
+  host.hidden = false;
+  host.innerHTML = hits.length
+    ? `<div class="glass lesson-search-box"><strong>${icon('book', 15)} Уроки по запросу «${esc(searchQuery)}»:</strong>` +
+      hits.map(l => `<div class="lesson-search-row"><a href="/learn/${esc(l.course)}/${esc(l.id)}">${esc(l.title)}</a><small>${esc(l.courseName)}</small></div>`).join('') +
+      `</div>`
+    : `<div class="glass lesson-search-box" style="color:var(--muted)">По запросу «${esc(searchQuery)}» уроков не нашлось — попробуй другое слово, например «циклы» или «функции».</div>`;
+}
+
+const ROADMAP = [
+  ['Старт с нуля', ['python', 'html']],
+  ['Веб-фундамент', ['css', 'javascript', 'typescript']],
+  ['Данные и инструменты', ['sql', 'github']],
+  ['Языки по выбору', ['java', 'cpp', 'csharp', 'php', 'go', 'rust']],
+  ['PRO-уровень', ['python-pro', 'js-games', 'threejs-racing', 'telegram-bot', 'ai-python', 'web-store']]
+];
+
+function roadmapProgress(state, slug) {
+  const info = statsMap?.[slug];
+  if (!info || !info.total) return null;
+  return info.total ? Math.round((info.done / info.total) * 100) : 0;
+}
+
+function renderRoadmap() {
+  const host = $('#roadmap');
+  if (!host) return;
+  let state;
+  try { state = loadState(); } catch { state = { enrollments: {}, wallet: {} }; }
+  const owned = state.wallet?.owned || {};
+  let nextStep = null;
+  const stagesHtml = ROADMAP.map(([title, slugs]) => {
+    const chips = slugs.map(slug => {
+      const c = COURSES.find(x => x.slug === slug);
+      if (!c) return '';
+      const pct = roadmapProgress(state, slug);
+      const locked = c.paid && !owned[slug];
+      if (!nextStep && c.implemented && !locked && pct !== 100) nextStep = c;
+      const chipCls = pct === 100 ? ' done' : pct ? ' started' : '';
+      return `<a class="roadmap-chip${chipCls}" href="/course/${esc(slug)}"><span>${esc(c.name)}</span><small>${pct == null ? (c.implemented ? '…' : 'скоро') : pct === 100 ? 'готово' : pct ? `${pct}%` : locked ? `${coursePrice(c)} NEX` : 'начать'}</small></a>`;
+    }).join('');
+    return `<div class="roadmap-stage"><strong>${esc(title)}</strong><div class="roadmap-chips">${chips}</div></div>`;
+  }).join('');
+  const nextHtml = nextStep
+    ? `<div class="glass roadmap-next"><span>${icon('target', 17)}</span><span style="flex:1;min-width:200px"><small>ТВОЙ СЛЕДУЮЩИЙ ШАГ</small><br><strong>${esc(nextStep.name)}</strong> — ${esc(nextStep.desc.split('.')[0])}.</span><a class="btn btn-primary btn-sm" href="/course/${esc(nextStep.slug)}">Открыть ${icon('arrowRight', 14)}</a></div>`
+    : '';
+  host.innerHTML = `<h2 class="roadmap-title">${icon('train', 19)} Путь обучения</h2>${stagesHtml}${nextHtml}`;
 }
 
 renderFilters();
 renderGrid();
+renderRoadmap();
+$('#courseSearch')?.addEventListener('input', (e) => {
+  searchQuery = e.target.value.trim().toLowerCase();
+  renderGrid();
+  renderLessonSearch();
+});
 
 // Подгружаем контент уроков после первой отрисовки — дополняем счётчики и прогресс.
 import('./content/index.js')
@@ -129,7 +192,15 @@ import('./content/index.js')
       const st = loadState();
       statsMap[c.slug] = { stats, total: lessons.length, done: lessons.filter(l => mod.isLessonDone(st, l.id)).length };
     }
+    lessonIndex = [];
+    for (const c of COURSES) {
+      if (!c.implemented) continue;
+      for (const l of mod.lessonsOfCourse(c.slug)) {
+        lessonIndex.push({ id: l.id, title: l.title, course: c.slug, courseName: c.name });
+      }
+    }
     renderGrid();
+    renderRoadmap();
   })
   .catch(() => { /* карточки уже видны; счётчики останутся «…» */ });
 
