@@ -13,7 +13,8 @@ export const CATEGORY_LABELS = {
   web: 'Веб-разработка',
   programming: 'Разработка программ',
   games: 'Разработка игр',
-  data: 'Базы данных'
+  data: 'Базы данных',
+  tools: 'Инструменты разработчика'
 };
 
 export const COURSES = [
@@ -40,6 +41,12 @@ export const COURSES = [
     desc: 'Оживляем сайты: переменные, события, кнопки, счётчики и собственные браузерные игры.',
     level: 'beginner', categories: ['web', 'games'], hours: '≈ 6 часов', xp: 1080,
     projects: 5, implemented: true, color: '#F7DF1E'
+  },
+  {
+    slug: 'github', name: 'Git и GitHub', logo: `${DEVICON}/git/git-original.svg`,
+    desc: 'Твой проект — в облаке: репозитории, коммиты, ветки, Pull Request и собственный сайт на GitHub Pages по публичной ссылке.',
+    level: 'beginner', categories: ['tools'], hours: '≈ 2 часа', xp: 600,
+    projects: 1, implemented: true, color: '#F05033'
   },
   {
     slug: 'python-pro', name: 'Python PRO: свои проекты', logo: `${DEVICON}/python/python-original.svg`,

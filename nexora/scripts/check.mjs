@@ -54,13 +54,14 @@ for (const f of jsFiles) {
 
 // 2. Целостность контента
 const py = await import(new URL('../public/js/content/python.js', import.meta.url));
+const gh = await import(new URL('../public/js/content/github.js', import.meta.url));
 const html = await import(new URL('../public/js/content/html.js', import.meta.url));
 const css = await import(new URL('../public/js/content/css.js', import.meta.url));
 const js = await import(new URL('../public/js/content/javascript.js', import.meta.url));
 const sqlC = await import(new URL('../public/js/content/sql.js', import.meta.url));
 const prem = await import(new URL('../public/js/content/premium.js', import.meta.url));
 const three = await import(new URL('../public/js/content/threejs.js', import.meta.url));
-const all = [...py.PYTHON_LESSONS, ...html.HTML_LESSONS, ...css.CSS_LESSONS, ...js.JS_LESSONS, ...sqlC.SQL_LESSONS, ...prem.PYTHON_PRO_LESSONS, ...prem.JS_GAMES_LESSONS, ...three.THREEJS_LESSONS, ...three.RACING_LESSONS];
+const all = [...py.PYTHON_LESSONS, ...html.HTML_LESSONS, ...css.CSS_LESSONS, ...js.JS_LESSONS, ...sqlC.SQL_LESSONS, ...prem.PYTHON_PRO_LESSONS, ...prem.JS_GAMES_LESSONS, ...three.THREEJS_LESSONS, ...three.RACING_LESSONS, ...gh.GITHUB_LESSONS];
 check('контент: уроков всего ≥ 20', all.length >= 20, String(all.length));
 
 const ids = new Set(all.map(l => l.id));
@@ -110,7 +111,7 @@ for (const c of coursesMod.COURSES) {
   if (c.implemented) check(`каталог: ${c.slug} реализован и имеет уроки`, statsBySlug[c.slug] > 0, String(statsBySlug[c.slug]));
   else check(`каталог: ${c.slug} честно помечен как «скоро»`, statsBySlug[c.slug] === 0);
 }
-check('каталог: 19 курсов (13 языков + 6 PRO)', coursesMod.COURSES.length === 19, String(coursesMod.COURSES.length));
+check('каталог: 20 курсов (14 языков + 6 PRO)', coursesMod.COURSES.length === 20, String(coursesMod.COURSES.length));
 check('каталог: у всех курсов есть логотипы Devicon', coursesMod.COURSES.every(c => c.logo.includes('devicon')));
 
 // 4. XP и уровни
@@ -250,13 +251,13 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
 // ─── 12. Видеоуроки: демо у каждого урока, экран с курсором и субтитрами ───
 {
   const lessonsAll = [];
-  for (const f of ['python.js', 'html.js', 'css.js', 'javascript.js', 'sql.js', 'premium.js', 'threejs.js']) {
+  for (const f of ['python.js', 'html.js', 'css.js', 'javascript.js', 'sql.js', 'premium.js', 'threejs.js', 'github.js']) {
     const mod = await import(new URL(`../public/js/content/${f}`, import.meta.url));
     for (const v of Object.values(mod)) {
       if (Array.isArray(v) && v[0]?.id && v[0]?.course) lessonsAll.push(...v);
     }
   }
-  check('video: демо есть у всех 141 урока', lessonsAll.length === 141 && lessonsAll.every(l => l.demo?.length >= 2));
+  check('video: демо есть у всех 151 урока', lessonsAll.length === 151 && lessonsAll.every(l => l.demo?.length >= 2));
   check('video: у Python-шагов настоящий вывод программ', lessonsAll.filter(l => l.lang === 'python' || l.course === 'python').every(l => l.demo.some(d => d.output)));
   check('video: SQL-демо с выводом', lessonsAll.filter(l => l.course === 'sql').every(l => l.demo.some(d => d.output)));
   const lessonSrc = readFileSync(new URL('../public/js/lesson.js', import.meta.url), 'utf8');
@@ -425,6 +426,16 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('student-card: модуль карточки и серии XP', scSrc.includes('export function drawStudentCard') && scSrc.includes('export function xpSeries') && scSrc.includes('export function buildCardData'));
   check('xp-days: addXP записывает дневной XP (график кабинета)', storeSrc.includes('xpDays: {}') && storeSrc.includes('s.xpDays[day]'));
   check('dashboard: карточка ученика и график XP смонтированы', dashSrc2.includes('mountStudentCard') && dashSrc2.includes('studentCardCanvas') && dashSrc2.includes('XP по дням за 14 дней'));
+}
+
+// ─── 22. Курс «Git и GitHub»: уроки, симулятор, ветка в движке ─────────────
+{
+  const ghLessons = gh.GITHUB_LESSONS || [];
+  check('github: 10 уроков, цепочка цела, последний без следующего', ghLessons.length === 10 && ghLessons.every((l, i) => i === 0 || ghLessons[i - 1].nextLesson === l.id) && ghLessons[9].nextLesson === null);
+  check('github: у каждого урока квиз из 5 и практика (sim или шаги)', ghLessons.every(l => l.quiz?.length === 5 && (l.task?.simSteps?.length > 0 || l.task?.steps?.length >= 3)));
+  const simSrc = readFileSync(new URL('../public/js/git-sim.js', import.meta.url), 'utf8');
+  const lsnSrc = readFileSync(new URL('../public/js/lesson.js', import.meta.url), 'utf8');
+  check('github: ядро симулятора и ветка isGit в движке урока', simSrc.includes('export function simAdvance') && simSrc.includes('export function normalizeGitCmd') && lsnSrc.includes('const isGit') && lsnSrc.includes('await checkGit()'));
 }
 
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');

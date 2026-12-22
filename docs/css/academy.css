@@ -1192,3 +1192,20 @@ body.ui-desktop .ah-chip-lvl { display: inline-flex; }
 .snippet-item:hover { border-color: rgba(0,255,136,.6); }
 .snippet-item b { display: block; font-size: 13.5px; margin-bottom: 6px; color: var(--mint); }
 .snippet-item pre { margin: 0; font-family: "JetBrains Mono", monospace; font-size: 11.5px; line-height: 1.5; color: #cfe8da; white-space: pre-wrap; word-break: break-word; }
+
+/* ─── Курс «Git и GitHub»: терминал-симулятор и шаги практики ─── */
+.git-scenario { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.03); color: var(--muted); line-height: 1.55 }
+.git-term-log { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13.5px; line-height: 1.55; background: #070B09; border: 1px solid var(--line); border-radius: 12px 12px 0 0; padding: 14px; min-height: 220px; max-height: 340px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; color: #D8EDE2 }
+.git-line { white-space: pre-wrap }
+.git-line.git-cmd { color: var(--mint); font-weight: 700 }
+.git-line.git-err { color: var(--error) }
+.git-line.git-ok { color: var(--green); font-weight: 700 }
+.git-term-form { display: flex; gap: 8px; align-items: center; background: #070B09; border: 1px solid var(--line); border-top: none; border-radius: 0 0 12px 12px; padding: 10px 12px }
+.git-prompt { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--mint); white-space: nowrap; font-size: 13px }
+#gitTermInput { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: #F5FFF9; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px }
+#gitTermInput::placeholder { color: var(--muted) }
+.git-steps { display: flex; flex-direction: column; gap: 8px }
+.git-step { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.03); cursor: pointer; line-height: 1.55 }
+.git-step input { margin-top: 3px; accent-color: var(--green); width: 18px; height: 18px; flex: none }
+.git-step code { font-family: ui-monospace, Menlo, Consolas, monospace; background: rgba(0,255,136,.10); color: var(--mint); padding: 1px 6px; border-radius: 6px; font-size: .92em }
+.git-steps-note { color: var(--muted); font-size: 13px; margin: 4px 0 0 }

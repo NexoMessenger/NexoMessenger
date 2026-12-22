@@ -23,6 +23,7 @@ import { runSql, sqlRowsEqual, formatSqlRows } from './sqlrunner.js';
 import { PyRunner, PYTHON_ERROR_EXPLAIN, errorTypeName, errorLineNumber } from './pyrunner.js';
 import { buildWebSrcdoc, runWebChecks, setWebPreview, mountWebPreviewConsole } from './web-preview.js';
 import { NexGuide } from './guide.js';
+import { normalizeGitCmd, simAdvance, simProgress, formatStepText } from './git-sim.js';
 
 const $id = (s) => document.querySelector(s);
 
@@ -37,7 +38,8 @@ const course = getCourse(courseSlug);
 
 const isPython = lesson?.lang === 'python' || (!lesson?.lang && lesson?.course === 'python');
 const isSql = lesson?.lang === 'sql' || lesson?.course === 'sql';
-const isWeb = !!lesson && !isPython && !isSql;
+const isGit = lesson?.lang === 'git';
+const isWeb = !!lesson && !isPython && !isSql && !isGit;
 const fileLang = (name) =>
   name.endsWith('.py') ? 'python' : name.endsWith('.html') ? 'html' : name.endsWith('.css') ? 'css' : name.endsWith('.sql') ? 'sql' : 'javascript';
 const fileLabel = (name) =>
@@ -388,6 +390,7 @@ function renderVideoPanel() {
     </div>
     <p style="color:var(--muted);margin-top:12px;font-size:14px">Это интерактивное объяснение: код печатается как в живом уроке. Видеоуроки с преподавателем скоро появятся в Академии.</p>`;
 
+  if (isGit) { const b = $('#demoToEditor'); if (b) b.hidden = true; }
   $('#demoPlayBtn').addEventListener('click', () => demo.playing ? pauseDemo() : playDemo());
   $('#demoBigPlay')?.addEventListener('click', () => playDemo());
   $('#demoRunBtn')?.addEventListener('click', () => { if (!demo.playing) playDemo(); });
@@ -522,6 +525,7 @@ function demoAfterTyping(step) {
 
 function demoCommandFor(step) {
   const file = step.file || lesson.fileName || 'main.py';
+  if (isGit) return 'выполняем команды в терминале Git';
   if (isSql) return 'sqlite3 academy.db < query.sql';
   if (file.endsWith('.py')) return `python ${file}`;
   if (file.endsWith('.js')) return `node ${file}`;
@@ -678,6 +682,7 @@ const debouncePreview = (() => {
 
 function ensureEditors() {
   if (editors.size) return;
+  if (isGit) { buildGitPractice(); return; }
   const host = $('#editorPane');
   const settings = getSettings();
   const files = lessonFiles();
@@ -1015,6 +1020,7 @@ function renderEasyGhost() {
 }
 
 function toggleEasyMode() {
+  if (isGit) { toast('В этом уроке упрощённый режим не нужен — терминал сам подсказывает.', 'info'); return; }
   const info = easySolutionInfo();
   const btn = $('#easyModeBtn');
   if (!info) { toast('В этом задании нет готового решения для упрощённого режима.', 'warn'); return; }
@@ -1040,6 +1046,124 @@ function toggleEasyMode() {
 }
 
 // ─── Кнопки под редактором ──────────────────────────────────────────────────
+let gitHistory = [];
+
+function gitPrint(text, cls = '') {
+  const log = $('#gitTermLog');
+  if (!log) return;
+  const div = document.createElement('div');
+  div.className = 'git-line ' + cls;
+  div.textContent = text;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+
+function gitResetPractice() {
+  gitHistory = [];
+  if (lesson.task?.mode === 'steps') {
+    $$('#gitStepsWrap .git-step-check').forEach(b => { b.checked = false; });
+  } else {
+    const log = $('#gitTermLog');
+    if (log) log.innerHTML = '';
+    gitPrint('Симулятор терминала Git. Вводи команды по одному из задания сверху вниз.');
+    gitPrint('Команда help покажет подсказки. Ошибка в команде ничего не ломает — можно пробовать снова.');
+  }
+  hideCheckPanel();
+}
+
+function buildGitPractice() {
+  const host = $('#editorPane');
+  const panes = $('#panes');
+  if (panes) panes.style.gridTemplateColumns = '1fr';
+  for (const sel of ['#paneDivider', '#resultPane', '#symbolBar']) {
+    const el = $(sel);
+    if (el) el.style.display = 'none';
+  }
+  const task = lesson.task || {};
+  const scenario = task.scenario ? `<div class="git-scenario">${esc(task.scenario)}</div>` : '';
+  const head = `<div class="editor-pane-head"><span class="pane-label">${task.mode === 'steps' ? 'Практика на GitHub.com' : 'Терминал Git · симулятор'}</span></div>`;
+  if (task.mode === 'steps') {
+    host.innerHTML = head + scenario + `
+      <div id="gitStepsWrap" class="git-steps" data-guide="terminal">
+        ${(task.steps || []).map((s, i) => `<label class="git-step"><input type="checkbox" class="git-step-check"> <span><strong>Шаг ${i + 1}.</strong> ${formatStepText(s)}</span></label>`).join('')}
+        <p class="git-steps-note">Выполняй шаги на настоящем github.com и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».</p>
+        <div><button type="button" class="btn btn-ghost btn-sm" id="gitResetBtn">${icon('refresh', 14)} Сбросить отметки</button></div>
+      </div>
+      <div id="easyGhost" class="easy-ghost" hidden></div>`;
+  } else {
+    host.innerHTML = head + scenario + `
+      <div id="gitTermWrap" data-guide="terminal">
+        <div id="gitTermLog" class="git-term-log" aria-live="polite"></div>
+        <form id="gitTermForm" class="git-term-form">
+          <span class="git-prompt">ты@гитхаб:~$</span>
+          <input id="gitTermInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="git status" aria-label="Команда Git">
+          <button type="submit" class="btn btn-primary btn-sm">Выполнить</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="gitResetBtn">Сначала</button>
+        </form>
+      </div>
+      <div id="easyGhost" class="easy-ghost" hidden></div>`;
+    gitHistory = [];
+    gitPrint('Симулятор терминала Git. Вводи команды по одному из задания сверху вниз.');
+    gitPrint('Команда help покажет подсказки. Ошибка в команде ничего не ломает — можно пробовать снова.');
+    $('#gitTermForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = $('#gitTermInput');
+      gitSubmit(input?.value || '');
+      if (input) { input.value = ''; input.focus(); }
+    });
+    $('#gitTermWrap')?.addEventListener('click', () => $('#gitTermInput')?.focus());
+  }
+  $('#gitResetBtn')?.addEventListener('click', () => { gitResetPractice(); toast('Начали заново.', 'info'); });
+  buildPracticeActions();
+}
+
+function gitSubmit(raw = '') {
+  const cmd = normalizeGitCmd(raw);
+  if (!cmd) return;
+  gitPrint('$ ' + String(raw).trim(), 'git-cmd');
+  const steps = lesson.task?.simSteps || [];
+  if (cmd === 'help') {
+    const hints = steps.map((s) => s.hint).filter(Boolean);
+    gitPrint(hints.length ? 'Подсказки по командам:\n' + hints.join('\n') : 'Сверься с теорией урока.');
+    return;
+  }
+  const adv = simAdvance(steps, gitHistory, cmd);
+  if (adv.matched) {
+    gitHistory.push(adv.cmd);
+    if (adv.output) gitPrint(adv.output);
+    if (adv.done) gitPrint('Все команды выполнены! Теперь нажми «Проверить задание» ниже.', 'git-ok');
+    guide?.notify('code');
+  } else {
+    gitPrint(adv.output, 'git-err');
+  }
+}
+
+async function checkGit() {
+  const task = lesson.task || {};
+  setTermStatus('run', 'Проверяем задание…');
+  let results;
+  if (task.mode === 'steps') {
+    const boxes = $$('#gitStepsWrap .git-step-check');
+    results = (task.steps || []).map((s, i) => ({
+      label: `Шаг ${i + 1}`,
+      pass: !!boxes[i]?.checked,
+      expected: 'Шаг выполнен на github.com и отмечен галочкой',
+      actual: boxes[i]?.checked ? 'выполнен' : 'не отмечен — сделай шаг на GitHub и поставь галочку'
+    }));
+  } else {
+    const steps = task.simSteps || [];
+    const prog = simProgress(steps, gitHistory);
+    results = steps.map((s, i) => ({
+      label: `Команда ${i + 1} из ${steps.length}`,
+      pass: i < prog.done,
+      expected: s.cmd,
+      actual: i < prog.done ? 'выполнена в терминале' : 'ещё не выполнена'
+    }));
+  }
+  setTermStatus(results.every(r => r.pass) ? 'ok' : 'err', 'Проверка завершена');
+  return results;
+}
+
 function buildPracticeActions() {
   $('#practiceActions').innerHTML = `
     <button type="button" class="btn btn-ghost easy-toggle-btn" id="easyModeBtn" aria-pressed="false">${icon('eye', 16)} Упрощённый режим</button>
@@ -1049,6 +1173,9 @@ function buildPracticeActions() {
     <span class="saved-note" id="draftIndicator"></span>
     <span class="spacer"></span>
     <button type="button" class="check-btn" id="checkBtn">${icon('check', 17)} Проверить задание</button>`;
+  if (isGit) {
+    for (const id of ['#easyModeBtn', '#resetBtn2', '#saveBtn']) { const b = $(id); if (b) b.hidden = true; }
+  }
   $('#easyModeBtn').addEventListener('click', toggleEasyMode);
   $('#hintBtn').addEventListener('click', showNextHint);
   $('#resetBtn2').addEventListener('click', resetCode);
@@ -1280,7 +1407,7 @@ async function checkTask() {
   if (btn) { btn.disabled = true; }
   hideCheckPanel();
   try {
-    const results = isPython ? await checkPython() : isSql ? await checkSql() : await checkWeb();
+    const results = isGit ? await checkGit() : isPython ? await checkPython() : isSql ? await checkSql() : await checkWeb();
     renderCheckResults(results);
     const allPass = results.length > 0 && results.every(r => r.pass);
     if (allPass) onPracticeSuccess();
@@ -1663,12 +1790,14 @@ function createGuide() {
     lesson,
     container: $('#practiceWrap'),
     hints: () => [...(lesson.task?.hints || [])],
-    solution: isPython
+    solution: (isPython || isGit)
       ? (lesson.task?.solution || '')
       : Object.entries(lesson.task?.solutionFiles || {}).map(([f, c]) => `// ${f}\n${c}`).join('\n\n'),
     onEvent: (kind, data) => {
       if (kind === 'apply-solution' && data?.solution) {
-        if (isPython) {
+        if (isGit) {
+          toast('Команды решения — в подсказке NEX выше: вводи их в терминал по одной.', 'info');
+        } else if (isPython) {
           editors.get(activeFile)?.setValue(data.solution);
         } else if (lesson.task?.solutionFiles) {
           for (const [f, c] of Object.entries(lesson.task.solutionFiles)) editors.get(f)?.setValue(c);
