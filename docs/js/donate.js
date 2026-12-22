@@ -5,7 +5,7 @@
 
 import {
   initChrome, mountAcademyHeader, currentUser, loadState, getNexBalance,
-  ownsCourse, buyBundle, openAuth, toast, esc, icon
+  ownsCourse, buyBundle, openAuth, toast, esc, icon, claimPromo
 } from './core-academy.js';
 import { PRO_BUNDLES, bundleCourses, bundleSum, bundleSavings } from './donate-data.js';
 import { coursePrice } from './content/courses.js';
@@ -128,6 +128,10 @@ function render() {
 
   root.innerHTML = `
     ${balanceHtml}
+    <form class="promo-row" id="donatePromoForm" style="margin:0 0 18px">
+      <input id="donatePromoInput" class="promo-input" type="text" autocomplete="off" placeholder="Промокод, например NEX10000" aria-label="Промокод">
+      <button type="submit" class="btn btn-primary btn-sm">${icon('gift', 15)} Активировать промокод</button>
+    </form>
     ${advantagesHtml}
     <h2 class="donate-h">${icon('gift', 20)} Пакеты платных курсов</h2>
     <div class="donate-grid">
@@ -137,6 +141,15 @@ function render() {
 
   root.querySelector('#donateWalletBtn')?.addEventListener('click', () => openWallet());
   root.querySelector('#donateAuthBtn')?.addEventListener('click', () => { try { openAuth('register'); } catch {} });
+  root.querySelector('#donatePromoForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const code = (root.querySelector('#donatePromoInput')?.value || '').trim();
+    if (!code) { toast('Введи промокод', 'warn'); return; }
+    const res = claimPromo(code);
+    if (res.ok) { toast(`Промокод активирован: +${res.gained.toLocaleString('ru-RU')} NEX`, 'ok'); render(); }
+    else if (res.reason === 'used') toast('Этот промокод уже активирован на твоём аккаунте', 'warn');
+    else toast('Промокод не найден. Проверь буквы и цифры (актуален NEX10000).', 'warn');
+  });
 
   root.querySelectorAll('[data-buy-bundle]').forEach(btn => {
     btn.addEventListener('click', () => {

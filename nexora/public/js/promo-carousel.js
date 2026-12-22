@@ -5,7 +5,7 @@
 // promo-data.js + админ-правки (localStorage / /api/admin-promos).
 
 import { esc, icon, store, currentUser } from './core.js';
-import { loadState, isDoubleXpActive } from './academy-store.js';
+import { loadState, isDoubleXpActive } from './academy-store.js?v=store10k';
 import { DEFAULT_PROMOS, GUEST_ORDER } from './promo-data.js';
 
 const STATS_KEY = 'nexora_promo_stats_v1';

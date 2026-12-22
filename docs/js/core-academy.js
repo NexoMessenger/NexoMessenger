@@ -25,10 +25,10 @@ export {
   referralCodeFor, applyReferralFromUrl, claimReferralCredits, pendingReferralCount,
   cosmeticState, getEquippedCosmetic, buyCosmetic, equipCosmetic, shopFrameClass,
   applyUiMode, recordCertificate, getCertificates
-} from './academy-store.js';
+} from './academy-store.js?v=store10k';
 
 import { SHOP_ITEMS } from './shop-data.js';
-import { loadState as _loadStateForTheme, cosmeticState as _cosmeticStateForTheme } from './academy-store.js';
+import { loadState as _loadStateForTheme, cosmeticState as _cosmeticStateForTheme } from './academy-store.js?v=store10k';
 
 /** Применить тему оформления: data-theme на <html> + анимированный градиент-слой для платных. */
 export function applyTheme(state = null) {

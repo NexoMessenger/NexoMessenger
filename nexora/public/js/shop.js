@@ -5,7 +5,7 @@
 import { esc, icon, toast } from './core.js';
 import {
   loadState, getNexBalance, cosmeticState, buyCosmetic, equipCosmetic, openCase, CASE_PRICE_NEX
-} from './academy-store.js';
+} from './academy-store.js?v=store10k';
 import { SHOP_ITEMS, SHOP_ITEM_MAP, getShopItem, shopItemsOfSlot } from './shop-data.js';
 import { openWallet } from './wallet.js';
 

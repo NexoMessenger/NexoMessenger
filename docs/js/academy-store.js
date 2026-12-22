@@ -380,7 +380,7 @@ export function claimReferralCredits() {
 
 /** Активировать промокод (один раз на аккаунт). */
 export function claimPromo(rawCode) {
-  const code = String(rawCode || '').trim().toUpperCase();
+  const code = String(rawCode || '').trim().toUpperCase().replace(/[\s\-_]/g, '');
   const amount = PROMO_CODES[code];
   if (!amount) return { ok: false, reason: 'unknown', gained: 0 };
   const r = addNex(amount, `promo:${code}`, `Промокод ${code}`, 'promo');

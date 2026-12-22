@@ -8,7 +8,7 @@ import {
   loadState, getNexBalance, listNexLedger, claimPromo, ownedCourseSlugs,
   computeStreak, claimDailyBonus, buyFreeze, FREEZE_PRICE_NEX, DAILY_BONUS_NEX,
   referralCodeFor, pendingReferralCount, claimReferralCredits
-} from './academy-store.js';
+} from './academy-store.js?v=store10k';
 import { getCourse } from './content/courses.js';
 
 export const NEX_PACKS = [
