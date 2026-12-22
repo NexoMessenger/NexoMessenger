@@ -135,8 +135,8 @@ function renderLessonSearch() {
 
 const ROADMAP = [
   ['Старт с нуля', ['python', 'html']],
-  ['Веб-фундамент', ['css', 'javascript', 'typescript']],
-  ['Данные и инструменты', ['sql', 'github']],
+  ['Веб-фундамент', ['css', 'javascript', 'typescript', 'react', 'backend']],
+  ['Данные и инструменты', ['sql', 'github', 'python-data', 'algorithms']],
   ['Языки по выбору', ['java', 'cpp', 'csharp', 'php', 'go', 'rust']],
   ['PRO-уровень', ['python-pro', 'js-games', 'threejs-racing', 'telegram-bot', 'ai-python', 'web-store']]
 ];

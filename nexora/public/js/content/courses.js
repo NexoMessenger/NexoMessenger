@@ -98,6 +98,34 @@ export const COURSES = [
     builds: ['Каталог товаров', 'Рабочая корзина', 'Форма оформления заказа']
   },
   {
+    slug: 'react', name: 'React с нуля', logo: `${DEVICON}/react/react-original.svg`,
+    desc: 'Компоненты, props, состояние и списки: интерфейс, который перерисовывается сам. Настоящий React и JSX прямо в браузере, без установки.',
+    level: 'intermediate', categories: ['web'], hours: '≈ 3 часа', xp: 330,
+    projects: 5, implemented: true, color: '#61DAFB',
+    builds: ['Компонент с props', 'Счётчик на useState', 'Карточки с корзиной']
+  },
+  {
+    slug: 'backend', name: 'Бэкенд и API на JS', logo: `${DEVICON}/nodejs/nodejs-original.svg`,
+    desc: 'Как сервер отвечает на запросы: маршруты, параметры в адресе, POST, JSON и хранилище данных. Пишешь обработчики api — симулятор в превью посылает запросы.',
+    level: 'intermediate', categories: ['web'], hours: '≈ 3 часа', xp: 330,
+    projects: 5, implemented: true, color: '#339933',
+    builds: ['Мини-сервер с маршрутами', 'POST и JSON-ответы', 'API магазина']
+  },
+  {
+    slug: 'algorithms', name: 'Алгоритмы и структуры данных', logo: `${DEVICON}/python/python-original.svg`,
+    desc: 'Линейный и бинарный поиск, сортировка выбором, рекурсия Фибоначчи и гонка алгоритмов со счётчиком шагов — классика Computer Science на Python.',
+    level: 'intermediate', categories: ['programming'], hours: '≈ 2 часа', xp: 330,
+    projects: 5, implemented: true, color: '#FFB020',
+    builds: ['Бинарный поиск', 'Сортировка выбором', 'Гонка поисков']
+  },
+  {
+    slug: 'python-data', name: 'Python для данных', logo: `${DEVICON}/pandas/pandas-original.svg`,
+    desc: 'Таблицы CSV на чистом Python: разбор строк, фильтры, средние значения, счётчики частот и отчёт по продажам — база аналитика данных.',
+    level: 'intermediate', categories: ['data', 'programming'], hours: '≈ 2 часа', xp: 330,
+    projects: 5, implemented: true, color: '#3776AB',
+    builds: ['Фильтр товаров', 'Средний чек', 'Отчёт по продажам']
+  },
+  {
     slug: 'java', name: 'Java', logo: `${DEVICON}/java/java-original.svg`,
     desc: 'Строгий и мощный язык для приложений, серверов и Android. Первые 5 уроков: первая программа, переменные, условия, циклы и проект — код запускается в онлайн-компиляторе.',
     level: 'beginner', categories: ['programming', 'games'], hours: '1 ч', xp: 0,

@@ -71,7 +71,11 @@ const langRust = await import(new URL('../public/js/content/rust.js', import.met
 const proTb = await import(new URL('../public/js/content/telegram-bot.js', import.meta.url));
 const proAi = await import(new URL('../public/js/content/ai-python.js', import.meta.url));
 const proWs = await import(new URL('../public/js/content/web-store.js', import.meta.url));
-const all = [...py.PYTHON_LESSONS, ...html.HTML_LESSONS, ...css.CSS_LESSONS, ...js.JS_LESSONS, ...sqlC.SQL_LESSONS, ...prem.PYTHON_PRO_LESSONS, ...prem.JS_GAMES_LESSONS, ...three.THREEJS_LESSONS, ...three.RACING_LESSONS, ...gh.GITHUB_LESSONS, ...langJava.JAVA_LESSONS, ...langTs.TYPESCRIPT_LESSONS, ...langCpp.CPP_LESSONS, ...langCs.CSHARP_LESSONS, ...langPhp.PHP_LESSONS, ...langGo.GO_LESSONS, ...langRust.RUST_LESSONS, ...proTb.TELEGRAM_BOT_LESSONS, ...proAi.AI_PYTHON_LESSONS, ...proWs.WEB_STORE_LESSONS];
+const newReact = await import(new URL('../public/js/content/react.js', import.meta.url));
+const newBackend = await import(new URL('../public/js/content/backend.js', import.meta.url));
+const newAlgo = await import(new URL('../public/js/content/algorithms.js', import.meta.url));
+const newPyData = await import(new URL('../public/js/content/python-data.js', import.meta.url));
+const all = [...py.PYTHON_LESSONS, ...html.HTML_LESSONS, ...css.CSS_LESSONS, ...js.JS_LESSONS, ...sqlC.SQL_LESSONS, ...prem.PYTHON_PRO_LESSONS, ...prem.JS_GAMES_LESSONS, ...three.THREEJS_LESSONS, ...three.RACING_LESSONS, ...gh.GITHUB_LESSONS, ...langJava.JAVA_LESSONS, ...langTs.TYPESCRIPT_LESSONS, ...langCpp.CPP_LESSONS, ...langCs.CSHARP_LESSONS, ...langPhp.PHP_LESSONS, ...langGo.GO_LESSONS, ...langRust.RUST_LESSONS, ...proTb.TELEGRAM_BOT_LESSONS, ...proAi.AI_PYTHON_LESSONS, ...proWs.WEB_STORE_LESSONS, ...newReact.REACT_LESSONS, ...newBackend.BACKEND_LESSONS, ...newAlgo.ALGORITHMS_LESSONS, ...newPyData.PYTHON_DATA_LESSONS];
 check('контент: уроков всего ≥ 20', all.length >= 20, String(all.length));
 
 const ids = new Set(all.map(l => l.id));
@@ -90,7 +94,7 @@ function lessonShape(l) {
   }
   if ((l.lang === 'python' || l.course === 'python') && !l.task?.tests?.length) errs.push('у python-урока нет тестов');
   if (l.lang === 'python' && !l.task?.tests?.every(t => typeof t.expectedOutput === 'string')) errs.push('нет expectedOutput');
-  if (['html', 'css', 'javascript', 'js-games', 'threejs', 'threejs-racing', 'web-store'].includes(l.course) && !l.task?.checks?.length) errs.push('у веб-урока нет checks');
+  if (['html', 'css', 'javascript', 'js-games', 'threejs', 'threejs-racing', 'web-store', 'react', 'backend'].includes(l.course) && !l.task?.checks?.length) errs.push('у веб-урока нет checks');
   if (l.course === 'sql' && (!l.task?.seed || !l.task?.tests?.every(t => Array.isArray(t.expectedRows)))) errs.push('у sql-урока нет seed/expectedRows');
   if (l.nextLesson && !ids.has(l.nextLesson)) errs.push(`nextLesson не существует: ${l.nextLesson}`);
   return errs;
@@ -121,7 +125,7 @@ for (const c of coursesMod.COURSES) {
   if (c.implemented) check(`каталог: ${c.slug} реализован и имеет уроки`, statsBySlug[c.slug] > 0, String(statsBySlug[c.slug]));
   else check(`каталог: ${c.slug} честно помечен как «скоро»`, statsBySlug[c.slug] === 0);
 }
-check('каталог: 20 курсов (14 языков + 6 PRO)', coursesMod.COURSES.length === 20, String(coursesMod.COURSES.length));
+check('каталог: 24 курса (14 языков + 6 PRO + 4 новых)', coursesMod.COURSES.length === 24, String(coursesMod.COURSES.length));
 check('каталог: у всех курсов есть логотипы Devicon', coursesMod.COURSES.every(c => c.logo.includes('devicon')));
 
 // 4. XP и уровни
@@ -261,13 +265,13 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
 // ─── 12. Видеоуроки: демо у каждого урока, экран с курсором и субтитрами ───
 {
   const lessonsAll = [];
-  for (const f of ['python.js', 'html.js', 'css.js', 'javascript.js', 'sql.js', 'premium.js', 'threejs.js', 'github.js', 'java.js', 'typescript.js', 'cpp.js', 'csharp.js', 'php.js', 'go.js', 'rust.js', 'telegram-bot.js', 'ai-python.js', 'web-store.js']) {
+  for (const f of ['python.js', 'html.js', 'css.js', 'javascript.js', 'sql.js', 'premium.js', 'threejs.js', 'github.js', 'java.js', 'typescript.js', 'cpp.js', 'csharp.js', 'php.js', 'go.js', 'rust.js', 'telegram-bot.js', 'ai-python.js', 'web-store.js', 'react.js', 'backend.js', 'algorithms.js', 'python-data.js']) {
     const mod = await import(new URL(`../public/js/content/${f}`, import.meta.url));
     for (const v of Object.values(mod)) {
       if (Array.isArray(v) && v[0]?.id && v[0]?.course) lessonsAll.push(...v);
     }
   }
-  check('video: демо есть у всех 236 уроков', lessonsAll.length === 236 && lessonsAll.every(l => l.demo?.length >= 2));
+  check('video: демо есть у всех 256 уроков', lessonsAll.length === 256 && lessonsAll.every(l => l.demo?.length >= 2));
   check('video: у Python-шагов настоящий вывод программ', lessonsAll.filter(l => l.lang === 'python' || l.course === 'python').every(l => l.demo.some(d => d.output)));
   check('video: SQL-демо с выводом', lessonsAll.filter(l => l.course === 'sql').every(l => l.demo.some(d => d.output)));
   const lessonSrc = readFileSync(new URL('../public/js/lesson.js', import.meta.url), 'utf8');

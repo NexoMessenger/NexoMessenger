@@ -19,6 +19,10 @@ import { RUST_LESSONS } from './rust.js';
 import { TELEGRAM_BOT_LESSONS } from './telegram-bot.js';
 import { AI_PYTHON_LESSONS } from './ai-python.js';
 import { WEB_STORE_LESSONS } from './web-store.js';
+import { REACT_LESSONS } from './react.js';
+import { BACKEND_LESSONS } from './backend.js';
+import { ALGORITHMS_LESSONS } from './algorithms.js';
+import { PYTHON_DATA_LESSONS } from './python-data.js';
 import { store } from '../core.js';
 
 const ADMIN_KEY = 'nexora_admin_lessons_v1';
@@ -36,7 +40,7 @@ export function saveAdminLessons(list) {
 
 function buildRegistry(serverAdmin = []) {
   const map = new Map();
-  for (const l of [...PYTHON_LESSONS, ...HTML_LESSONS, ...CSS_LESSONS, ...JS_LESSONS, ...SQL_LESSONS, ...PYTHON_PRO_LESSONS, ...JS_GAMES_LESSONS, ...THREEJS_LESSONS, ...RACING_LESSONS, ...GITHUB_LESSONS, ...JAVA_LESSONS, ...TYPESCRIPT_LESSONS, ...CPP_LESSONS, ...CSHARP_LESSONS, ...PHP_LESSONS, ...GO_LESSONS, ...RUST_LESSONS, ...TELEGRAM_BOT_LESSONS, ...AI_PYTHON_LESSONS, ...WEB_STORE_LESSONS]) {
+  for (const l of [...PYTHON_LESSONS, ...HTML_LESSONS, ...CSS_LESSONS, ...JS_LESSONS, ...SQL_LESSONS, ...PYTHON_PRO_LESSONS, ...JS_GAMES_LESSONS, ...THREEJS_LESSONS, ...RACING_LESSONS, ...GITHUB_LESSONS, ...JAVA_LESSONS, ...TYPESCRIPT_LESSONS, ...CPP_LESSONS, ...CSHARP_LESSONS, ...PHP_LESSONS, ...GO_LESSONS, ...RUST_LESSONS, ...TELEGRAM_BOT_LESSONS, ...AI_PYTHON_LESSONS, ...WEB_STORE_LESSONS, ...REACT_LESSONS, ...BACKEND_LESSONS, ...ALGORITHMS_LESSONS, ...PYTHON_DATA_LESSONS]) {
     map.set(l.id, l);
   }
   for (const l of [...adminLessons(), ...(Array.isArray(serverAdmin) ? serverAdmin : [])]) {
