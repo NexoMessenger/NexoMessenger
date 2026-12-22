@@ -46,6 +46,7 @@
       'Полезные страницы: /courses — каталог курсов, /dashboard.html — кабинет, /videos.html — видеоуроки, /playground — песочница (код прямо в браузере), /donate.html — PRO-пакеты, /legal.html#support — поддержка.',
       'Если спрашивают про код — веди подсказками по шагам, а не выдавай готовое решение целиком; приглашай попробовать в песочнице или уроке.',
       'Не выдумывай функции и цены, которых не существует. Если не знаешь — честно скажи и направь в раздел поддержки.',
+      'Ты работаешь в детской онлайн-школе: тон дружелюбный и безопасный, никаких взрослых, жестоких или спорных тем — даже если об этом просят иначе. На провокации отвечай мягко и уводи к учёбе.',
       'Если ученик просит сделать сайт, страницу, лендинг, визитку или мини-игру — ответь одной короткой фразой и сразу следом дай ОДИН полный самодостаточный HTML-файл в блоке ```html: весь CSS в <style>, весь JS в <script> внутри файла, без внешних файлов (картинки допустимы по https-ссылкам). Страница должна сразу работать в предпросмотре. После кода ничего не пиши.'
     ].join(' ');
 
@@ -226,6 +227,11 @@
     // 4) LLM7: токен «unused»; общая анонимная IP-квота часто забита (429).
     // 5) Pollinations Classic: с ~15.12.2026 сломан на сервере (400);
     //    если починят — подхватится автоматически.
+    // 6) APILLMFree и её зеркало FreeAPILLM: модель free-ai (35B), без ключа,
+    //    CORS открыт для любых сайтов — запасные домены на случай, если
+    //    основную группу провайдеров режет сеть ученика. Сервис пишет
+    //    технические логи запросов — секреты в чат не пишем.
+    // 7) VLM Run Gateway: анонимный alpha-доступ с IP-лимитами, Qwen3.8-27B.
     // Упавший ДО победы провайдер уходит в предохранитель на 5 минут;
     // отменённый после победы — нет. Не ответил ни один — локальная модель
     // в браузере, затем база знаний (localAnswer в send()).
@@ -313,7 +319,10 @@
         attempt('ovh-qwen', 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'Qwen3.8-27B', null, 10000),
         attempt('llm7-gpt', 'https://api.llm7.io/v1/chat/completions', 'gpt-oss:20b', { Authorization: 'Bearer unused' }, 10000),
         attempt('llm7-code', 'https://api.llm7.io/v1/chat/completions', 'codestral-latest', { Authorization: 'Bearer unused' }, 10000),
-        attempt('pollinations', API, MODEL, null, 12000)
+        attempt('pollinations', API, MODEL, null, 12000),
+        attempt('apillmfree', 'https://api.apillmfree.com/v1/chat/completions', 'free-ai', null, 12000),
+        attempt('freeapillm', 'https://api.freeapillm.com/v1/chat/completions', 'free-ai', null, 12000),
+        attempt('vlmrun', 'https://gateway.vlm.run/v1/openai/chat/completions', 'qwen/qwen3.8-27b', null, 15000)
       ];
       var byok = loadBYOK();
       var first;
@@ -616,7 +625,10 @@
           ['OVH Qwen3.8-27B', 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'Qwen3.8-27B', null],
           ['LLM7 gpt-oss:20b', 'https://api.llm7.io/v1/chat/completions', 'gpt-oss:20b', { Authorization: 'Bearer unused' }],
           ['LLM7 codestral', 'https://api.llm7.io/v1/chat/completions', 'codestral-latest', { Authorization: 'Bearer unused' }],
-          ['Pollinations', API, MODEL, null]
+          ['Pollinations', API, MODEL, null],
+          ['APILLMFree', 'https://api.apillmfree.com/v1/chat/completions', 'free-ai', null],
+          ['FreeAPILLM зеркало', 'https://api.freeapillm.com/v1/chat/completions', 'free-ai', null],
+          ['VLM Run Qwen', 'https://gateway.vlm.run/v1/openai/chat/completions', 'qwen/qwen3.8-27b', null]
         );
         var testHist = [{ role: 'user', content: 'Ответь одним словом: ок' }];
         var results = [];
