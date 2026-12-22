@@ -210,6 +210,108 @@
       } else {
         Array.prototype.forEach.call(revealEls, function (el) { el.classList.add('in'); });
       }
+      // ── «Рисующиеся» заголовки и абзацы: слова собираются по очереди при появлении.
+      // Главный H1 не трогаем — у него своя анимация лампочки. reduced-motion — без разбивки.
+      if (!reduce) {
+        try {
+          var DRAW_SEL = 'h1,h2,h3,.page-head p,.lead,.theory-block p,main section p';
+          var drawAll = [];
+          var loaderGone = !document.querySelector('.preloader');
+          var pendingDraws = [];
+          function flushDraws() {
+            if (loaderGone) return;
+            loaderGone = true;
+            pendingDraws.forEach(function (el) { el.classList.add('draw-go'); });
+            pendingDraws = [];
+            drawAll.forEach(function (el) {
+              if (el.classList.contains('draw-go')) return;
+              try {
+                var r = el.getBoundingClientRect();
+                if (r.top < (window.innerHeight || 800) && r.bottom > 0) el.classList.add('draw-go');
+              } catch (e) { /* noop */ }
+            });
+          }
+          if (!loaderGone && window.MutationObserver) {
+            var moPre = new MutationObserver(function () {
+              if (!document.querySelector('.preloader')) { flushDraws(); moPre.disconnect(); }
+            });
+            moPre.observe(document.documentElement, { childList: true });
+            setTimeout(function () { moPre.disconnect(); flushDraws(); }, 5000);
+          } else { loaderGone = true; }
+          function startDraw(el) {
+            if (el.classList.contains('draw-go')) return;
+            if (loaderGone) el.classList.add('draw-go');
+            else if (pendingDraws.indexOf(el) < 0) pendingDraws.push(el);
+          }
+          var ioDraw = ('IntersectionObserver' in window) ? new IntersectionObserver(function (entries) {
+            entries.forEach(function (e) {
+              if (e.isIntersecting) { startDraw(e.target); ioDraw.unobserve(e.target); }
+            });
+          }, { threshold: 0.12 }) : null;
+          function splitWords(el) {
+            if (!el || el.classList.contains('draw')) return;
+            if (el.closest && el.closest('header,footer,nav,.hero-copy')) return;
+            var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+              acceptNode: function (n) {
+                if (!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+                var par = n.parentNode;
+                if (par && (par.tagName === 'A' || par.tagName === 'BUTTON' || par.tagName === 'SCRIPT' || par.tagName === 'STYLE')) return NodeFilter.FILTER_REJECT;
+                if (par && par.classList && par.classList.contains('wd')) return NodeFilter.FILTER_REJECT;
+                return NodeFilter.FILTER_ACCEPT;
+              }
+            });
+            var textNodes = [];
+            while (walker.nextNode()) textNodes.push(walker.currentNode);
+            if (!textNodes.length) return;
+            var idx = 0;
+            textNodes.forEach(function (node) {
+              var frag = document.createDocumentFragment();
+              node.nodeValue.split(/(\s+)/).forEach(function (part) {
+                if (!part) return;
+                if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(part)); return; }
+                var sp = document.createElement('span');
+                sp.className = 'wd';
+                sp.style.setProperty('--wd', Math.min(idx * 45, 900) + 'ms');
+                sp.textContent = part;
+                idx++;
+                frag.appendChild(sp);
+              });
+              node.parentNode.replaceChild(frag, node);
+            });
+            el.classList.add('draw');
+            drawAll.push(el);
+            if (ioDraw) ioDraw.observe(el); else startDraw(el);
+          }
+          function initDraws(root) {
+            var scope = root && root.querySelectorAll ? root : document;
+            Array.prototype.forEach.call(scope.querySelectorAll(DRAW_SEL), splitWords);
+          }
+          initDraws(document);
+          // Контент, отрисованный JS-модулями после нас (карточки курсов, теория уроков):
+          if (window.MutationObserver && document.body) {
+            var dynQueue = [], dynTimer = null;
+            function queueDyn(node) {
+              dynQueue.push(node);
+              if (dynTimer) return;
+              dynTimer = setTimeout(function () {
+                dynTimer = null;
+                var q = dynQueue; dynQueue = [];
+                q.forEach(function (n) {
+                  if (n.nodeType !== 1) return;
+                  if (n.matches && n.matches(DRAW_SEL)) splitWords(n);
+                  initDraws(n);
+                });
+              }, 250);
+            }
+            var moDyn = new MutationObserver(function (muts) {
+              muts.forEach(function (m) {
+                Array.prototype.forEach.call(m.addedNodes, queueDyn);
+              });
+            });
+            moDyn.observe(document.body, { childList: true, subtree: true });
+          }
+        } catch (e) { /* рисование абзацев необязательно */ }
+      }
       var nums = document.querySelectorAll('.stat-num[data-count]');
       function animateNum(el) {
         var target = parseInt(el.getAttribute('data-count'), 10) || 0;

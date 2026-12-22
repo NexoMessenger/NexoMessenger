@@ -1549,3 +1549,10 @@ html{scroll-behavior:smooth}
 .ia-scene-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
 .ia-scene-sliders label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .ia-scene-sliders input { flex: 1; accent-color: var(--green); }
+
+/* Рисующиеся слова заголовков и абзацев (разбивка — в preloader.js, FX) */
+.draw .wd{opacity:0}
+.draw-go .wd{animation:wdIn .55s cubic-bezier(.2,.9,.3,1) forwards;animation-delay:var(--wd,0ms)}
+@keyframes wdIn{0%{opacity:0;transform:translateY(.5em);filter:blur(4px)}100%{opacity:1;transform:translateY(0);filter:blur(0)}}
+.accent-word .wd{background:linear-gradient(92deg,var(--emerald),var(--green) 45%,var(--mint) 75%,var(--green));-webkit-background-clip:text;background-clip:text;color:transparent}
+@media(prefers-reduced-motion:reduce){.draw .wd{animation:none;opacity:1}}
