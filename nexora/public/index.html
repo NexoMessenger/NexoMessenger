@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/style.css?v=academy9">
 <link rel="stylesheet" href="/css/components.css?v=academy9">
-<link rel="stylesheet" href="/css/academy.css?v=academy9">
+<link rel="stylesheet" href="/css/academy.css?v=academy10">
 <link rel="stylesheet" href="/css/hero.css?v=hero5">
 <link rel="stylesheet" href="/css/promo.css?v=promo1">
 <link rel="stylesheet" href="/css/responsive.css?v=academy1">
@@ -124,6 +124,17 @@
       <a class="btn btn-primary btn-lg" href="/courses">Начать обучение бесплатно →</a>
       <a class="btn btn-ghost btn-lg" href="/learn/python/python-001">Попробовать первый урок</a>
     </div>
+    <div class="continue-card" id="continueCard" hidden>
+      <div class="continue-text">
+        <span class="continue-title" id="continueTitle">Продолжим?</span>
+        <span class="continue-sub" id="continueSub"></span>
+        <span class="continue-bar" id="continueBar" hidden><i id="continueFill"></i></span>
+      </div>
+      <div class="continue-btns">
+        <a class="btn btn-primary" id="continueBtn" href="/learn/python/python-001">Продолжить урок</a>
+        <a class="btn btn-ghost" id="randomBtn" href="/courses">Случайный урок</a>
+      </div>
+    </div>
     <div class="hero-advantages" id="advantages">
       <div class="adv-item"><span class="adv-ico">₽0</span><span>Бесплатное обучение<br><small>все уроки, практика и XP без оплаты</small></span></div>
       <div class="adv-item"><span class="adv-ico" data-icon="terminal"></span><span>Практика в браузере<br><small>настоящий запуск кода, без установки</small></span></div>
@@ -151,6 +162,33 @@
   <!-- ═══ Задача дня ═══ -->
   <section class="container" style="padding-top:36px">
     <div id="dailyChallenge"></div>
+  </section>
+
+  <!-- ═══ Пример урока: попробовать до регистрации ═══ -->
+  <section class="container" style="padding-top:36px" id="tryLesson">
+    <div class="try-card glass">
+      <span class="try-badge">Пример урока · Python</span>
+      <h2 style="margin:0">Попробуй прямо сейчас</h2>
+      <p class="muted" style="margin:6px 0 0">Так выглядят задания в академии: код, варианты ответа — и проверка сразу. Без регистрации и установки программ.</p>
+      <div class="try-body">
+        <div class="try-code" aria-label="Код на Python"><pre><code>name = "NEX"
+print("Привет, " + name + "!")</code></pre></div>
+        <p class="try-q">Что выведет этот код?</p>
+        <div class="try-opts" id="tryOpts">
+          <button type="button" class="try-opt" data-try="fake1">Привет, name!</button>
+          <button type="button" class="try-opt" data-try="ok">Привет, NEX!</button>
+          <button type="button" class="try-opt" data-try="fake2">Ошибка</button>
+        </div>
+        <p class="try-hint" id="tryHint" hidden>Подсказка: код склеивает строки через «+», а вместо name подставляется её значение.</p>
+        <div class="try-success" id="trySuccess" hidden>
+          <p><strong>Верно!</strong> В настоящих уроках так же: теория коротко — и сразу практика с проверкой.</p>
+          <div class="try-cta">
+            <button type="button" class="btn btn-primary" id="tryRegister">Зарегистрироваться бесплатно</button>
+            <a class="btn btn-ghost" id="tryFirst" href="/learn/python/python-001">Первый урок Python →</a>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section class="container" style="padding-top:36px">

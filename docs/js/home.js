@@ -1,6 +1,6 @@
 // ─── NEXORA ACADEMY · Главная страница ──────────────────────────────────────
 
-import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, LEVEL_NAMES, ACHIEVEMENTS } from './core-academy.js?v=authfix2';
+import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, currentUser, openAuth, LEVEL_NAMES, ACHIEVEMENTS } from './core-academy.js?v=authfix2';
 import { COURSES, LEVEL_LABELS } from './content/courses.js';
 import { mountDailyChallenge } from './daily-challenge.js';
 
@@ -53,14 +53,100 @@ $('#homeCourses').innerHTML = COURSES.filter(c => c.implemented).map(c => {
   </a>`;
 }).join('');
 }
+// ─── Блок «Продолжим?» + случайный урок ─────────────────────────────────────
+function lessonUrl(courseSlug, lessonId) { return `/NexoMessenger/learn/${courseSlug}/${lessonId}`; }
+
+function findContinue(st) {
+  if (!contentMod) return null;
+  let firstFresh = null;
+  let anyDone = false;
+  for (const c of COURSES.filter(x => x.implemented)) {
+    const lessons = contentMod.lessonsOfCourse(c.slug);
+    if (!lessons.length) continue;
+    const doneCount = lessons.filter(l => contentMod.isLessonDone(st, l.id)).length;
+    if (doneCount > 0) anyDone = true;
+    if (doneCount > 0 && doneCount < lessons.length) {
+      const next = lessons.find(l => !contentMod.isLessonDone(st, l.id) && !contentMod.isLocked(st, l));
+      if (next) return { course: c, lesson: next, pct: Math.round(doneCount / lessons.length * 100), freshCourse: false };
+    }
+    if (doneCount === 0 && !firstFresh) firstFresh = { course: c, lesson: lessons[0] };
+  }
+  if (firstFresh && anyDone) return { course: firstFresh.course, lesson: firstFresh.lesson, pct: 0, freshCourse: true };
+  return null;
+}
+
+function randomLessonUrl() {
+  if (!contentMod) return '/NexoMessenger/courses';
+  const pool = [];
+  for (const c of COURSES.filter(x => x.implemented)) {
+    for (const l of contentMod.lessonsOfCourse(c.slug)) pool.push(lessonUrl(c.slug, l.id));
+  }
+  return pool.length ? pool[Math.floor(Math.random() * pool.length)] : '/NexoMessenger/courses';
+}
+
+function renderContinue() {
+  const card = $('#continueCard');
+  if (!card) return;
+  const found = findContinue(loadState());
+  const title = $('#continueTitle'), sub = $('#continueSub'), bar = $('#continueBar'), fill = $('#continueFill');
+  const btn = $('#continueBtn'), rnd = $('#randomBtn');
+  if (rnd) rnd.href = randomLessonUrl();
+  if (found) {
+    const lessonTitle = found.lesson.title || found.lesson.name || 'следующий урок';
+    title.textContent = found.freshCourse ? 'Курс пройден — дальше больше!' : 'Продолжим?';
+    sub.textContent = found.freshCourse
+      ? `Следующий шаг: «${found.course.name}» — ${lessonTitle}`
+      : `${found.course.name} · ${lessonTitle}`;
+    btn.textContent = 'Продолжить урок';
+    btn.href = lessonUrl(found.course.slug, found.lesson.id);
+    if (found.pct > 0) { bar.hidden = false; fill.style.width = found.pct + '%'; } else bar.hidden = true;
+  } else {
+    title.textContent = 'Твой первый урок уже ждёт';
+    sub.textContent = 'Python с нуля: первая программа — за пять минут, прямо в браузере';
+    btn.textContent = 'Начать с первого урока';
+    btn.href = '/NexoMessenger/learn/python/python-001';
+    bar.hidden = true;
+  }
+  const reg = $('#tryRegister');
+  if (reg) reg.hidden = !!currentUser();
+  card.hidden = false;
+}
+
+// ─── Пример урока на главной: попробовать до регистрации ───────────────────
+const tryOpts = $$('#tryOpts .try-opt');
+const tryHint = $('#tryHint');
+const trySuccess = $('#trySuccess');
+let tryDone = false;
+tryOpts.forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (tryDone) return;
+    if (btn.dataset.try === 'ok') {
+      tryDone = true;
+      btn.classList.add('correct');
+      tryOpts.forEach(b => { b.disabled = true; if (b !== btn) b.classList.remove('wrong'); });
+      if (tryHint) tryHint.hidden = true;
+      if (trySuccess) trySuccess.hidden = false;
+    } else {
+      btn.classList.add('wrong');
+      btn.disabled = true;
+      if (tryHint) tryHint.hidden = false;
+    }
+  });
+});
+const tryRegisterBtn = $('#tryRegister');
+if (tryRegisterBtn) tryRegisterBtn.addEventListener('click', () => openAuth('register'));
+
 renderHomeCourses();
 mountDailyChallenge($('#dailyChallenge'));
-window.addEventListener('nexora:content', () => { renderLangStrip(); renderHomeCourses(); });
+renderContinue();
+window.addEventListener('nexora:content', () => { renderLangStrip(); renderHomeCourses(); renderContinue(); });
+window.addEventListener('nexora:auth', () => renderContinue());
 import('./content/index.js').then(mod => {
   contentMod = mod;
   for (const c of COURSES) if (c.implemented) lessonsCount[c.slug] = mod.lessonsOfCourse(c.slug).length;
   renderLangStrip();
   renderHomeCourses();
+  renderContinue();
 }).catch(() => {});
 
 // ─── Идеи проектов ──────────────────────────────────────────────────────────

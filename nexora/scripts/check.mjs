@@ -277,6 +277,9 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('auth: стили шкалы (weak/medium/strong) и OTP-ячеек', cssSrc.includes('.pw-bar i.strong') && cssSrc.includes('.pw-bar i.weak') && cssSrc.includes('.otp-box.ok'));
   const lessonSrc = readFileSync(new URL('../public/js/lesson.js', import.meta.url), 'utf8');
   check('auth: уроки закрыты для гостя (гейт регистрации)', lessonSrc.includes('showAuthGate') && lessonSrc.includes('if (!currentUser()) { showAuthGate(); return; }'));
+  const homeIndex = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const homeJs = readFileSync(new URL('../public/js/home.js', import.meta.url), 'utf8');
+  check('home: карточка «Продолжим?» и пример урока на главной', homeIndex.includes('id="continueCard"') && homeIndex.includes('id="tryLesson"') && homeIndex.includes('data-try') && homeJs.includes('renderContinue()') && homeJs.includes('randomLessonUrl') && homeJs.includes('dataset.try'));
 }
 
 // ─── 12. Видеоуроки: демо у каждого урока, экран с курсором и субтитрами ───

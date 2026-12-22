@@ -5,7 +5,7 @@
 // Pyodide и движок грузятся лениво: воркер — при первом запуске кода,
 // рабочее пространство миссии — динамическим импортом.
 
-import { esc, icon, toast, currentUser } from '../core.js';
+import { esc, icon, toast, currentUser } from '../core.js?v=authfix2';
 import { loadState, levelInfo, dailyQuests, mountAcademyHeader, addXP } from '../academy-store.js';
 import {
   STATIONS, stationById, RAIL_MODULES, RAIL_MISSIONS, MISSION_IDS,
