@@ -744,7 +744,7 @@ function renderSupport() {
 function saveAdminLessonsAndSync(list) {
   saveAdminLessons(list);
   try {
-    fetch('/api/admin-lessons', {
+    if (typeof location === 'undefined' || !location.hostname.endsWith('github.io')) fetch('/api/admin-lessons', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(list)
@@ -1025,7 +1025,7 @@ function loadRailAdminOverrides() {
 async function saveRailAdminOverrides(list) {
   try { store.set(RAIL_ADMIN_KEY, list); } catch { /* память */ }
   try {
-    await fetch('/api/admin-rail', {
+    if (typeof location === 'undefined' || !location.hostname.endsWith('github.io')) await fetch('/api/admin-rail', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(list)

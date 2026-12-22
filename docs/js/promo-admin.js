@@ -43,7 +43,9 @@ function mergeAll(defaults, overrides) {
 
 function postJSON(url, list) {
   try {
-    fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(list) }).catch(() => {});
+    // На статическом хостинге (GitHub Pages) бэкенда нет: POST дал бы 405 в консоли.
+    // Правки уже сохранены в localStorage — там демо и живёт.
+    if (typeof location === 'undefined' || !location.hostname.endsWith('github.io')) fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(list) }).catch(() => {});
   } catch { /* демо без сервера */ }
 }
 

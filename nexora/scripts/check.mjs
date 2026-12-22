@@ -7,7 +7,7 @@
 // jsdom-проверки веб-уроков) лежат в /tmp/ptest и запускаются вручную —
 // см. PROGRESS.md.
 
-import { readFileSync, writeFileSync, existsSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -389,6 +389,17 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   const pyrSrc = readFileSync(new URL('../public/js/pyrunner.js', import.meta.url), 'utf8');
   const pywSrc = readFileSync(new URL('../public/js/workers/python-worker.js', import.meta.url), 'utf8');
   check('runner: в проверках подсказки input() глушатся (dropPrompt)', pyrSrc.includes('dropPrompt') && pywSrc.includes('__drop_prompt__') && pywSrc.includes('_nx_orig_input'));
+  // Статические ответы демо-API: на Pages бэкенда нет, GET /api/admin-* обязан отдавать
+  // 200 с пустым списком оверрайдов — иначе каждая страница сыплет 404 в консоль.
+  const apiOk = ['admin-promos', 'admin-lessons', 'admin-rail', 'admin-events']
+    .every(n => { try { return JSON.parse(readFileSync(new URL('../public/api/' + n, import.meta.url), 'utf8')).length === 0; } catch { return false; } });
+  check('pages-api: статические /api/admin-* отдают пустые оверрайды (без 404 в консоли)', apiOk);
+  const dashSrc = readFileSync(new URL('../public/js/dashboard.js', import.meta.url), 'utf8');
+  const paSrc = readFileSync(new URL('../public/js/promo-admin.js', import.meta.url), 'utf8');
+  check('pages-api: POST на GitHub Pages не шлётся (нет 405 в консоли)', dashSrc.includes("endsWith('github.io')") && paSrc.includes("endsWith('github.io')"));
+  // Favicon инлайн на каждой странице — иначе браузер стучится за /favicon.ico в корень домена (404).
+  const htmlFiles = readdirSync(new URL('../public/', import.meta.url)).filter(f => f.endsWith('.html'));
+  check('favicon: инлайн-иконка на каждой странице (нет запроса в корень домена)', htmlFiles.every(f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8').includes('rel="icon"')));
 }
 
 // ─── 20. Песочница: панель сниппетов ────────────────────────────────────────
