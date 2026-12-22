@@ -49,3 +49,31 @@
   .hero-actions .btn{width:100%;justify-content:center}
 }
 @media(prefers-reduced-motion:reduce){.accent-word{animation:none}}
+
+/* Заголовок: первое слово мигает как старая лампочка и «включается», остальные слова дорисовываются следом */
+.hero-arm .hero-copy .hw{opacity:0}
+.hero-go .hero-copy .hw{display:inline-block;animation:hwIn .6s cubic-bezier(.2,.9,.25,1.15) forwards;animation-delay:var(--d,0s)}
+@keyframes hwIn{0%{opacity:0;transform:translateY(.45em) scale(.94);filter:blur(7px)}60%{opacity:1;filter:blur(0)}100%{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
+.accent-word .hw{background:linear-gradient(92deg,var(--emerald),var(--green) 45%,var(--mint) 75%,var(--green));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero-go .hero-copy .hw-bulb{display:inline-block;animation:bulbFlicker 1.5s linear forwards;animation-delay:0s}
+@keyframes bulbFlicker{
+  0%{opacity:0}
+  6%{opacity:.9;text-shadow:0 0 14px rgba(0,255,136,.85)}
+  11%{opacity:.12}
+  15%{opacity:.95;text-shadow:0 0 16px rgba(0,255,136,.9)}
+  23%{opacity:.05}
+  28%{opacity:.65;text-shadow:0 0 10px rgba(0,255,136,.6)}
+  34%{opacity:.18;filter:blur(1px)}
+  41%{opacity:1;text-shadow:0 0 18px rgba(0,255,136,.95)}
+  47%{opacity:.25}
+  53%{opacity:.9;text-shadow:0 0 14px rgba(0,255,136,.8)}
+  61%{opacity:.4}
+  69%{opacity:1;text-shadow:0 0 20px rgba(0,255,136,.9)}
+  76%{opacity:.55}
+  83%{opacity:1;text-shadow:0 0 22px rgba(0,255,136,.85)}
+  100%{opacity:1;text-shadow:0 0 24px rgba(0,255,136,.45)}
+}
+@media(prefers-reduced-motion:reduce){
+  .hero-arm .hero-copy .hw{opacity:1}
+  .hero-go .hero-copy .hw,.hero-go .hero-copy .hw-bulb{animation:none;opacity:1}
+}

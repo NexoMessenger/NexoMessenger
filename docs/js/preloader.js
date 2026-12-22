@@ -21,6 +21,8 @@
         '<div class="pre-text"><span id="preStatus">Открываем редактор…</span><span id="prePct">0%</span></div>' +
       '</div>';
     document.documentElement.appendChild(el);
+    // Взводим анимацию заголовка главной: слова скрыты, пока прелоадер не закончится.
+    document.documentElement.classList.add('hero-arm');
 
     // Плитка: символы кода мигают по кругу каждые 130 мс, пока грузится страница.
     var glyphEl = el.querySelector('#preGlyph');
@@ -115,6 +117,7 @@
       if (glyphTimer) { clearInterval(glyphTimer); glyphTimer = null; }
       paint(100);
       if (statusEl) statusEl.textContent = 'Готово!';
+      document.documentElement.classList.add('hero-go');
       el.classList.add('done');
       setTimeout(function () { el.remove(); }, 550);
     }
