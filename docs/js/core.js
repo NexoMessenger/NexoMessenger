@@ -629,9 +629,13 @@ export function ensureAuthModal() {
       ? 'Нет аккаунта? <button type="button" class="linklike" data-switch="register">Создайте новый</button>'
       : 'Уже есть аккаунт? <button type="button" class="linklike" data-switch="login">Войти</button>';
     err.hidden = true;
+    const pwf = $('#auth-password-field');
+    if (pwf) pwf.hidden = !!AUTH_API_URL || mode === 'login';
+    const note = $('#auth-note');
+    if (note) note.textContent = AUTH_API_URL
+      ? 'Вход по коду с почты: пароль не нужен — отправим 6-значный код.'
+      : (mode === 'login' ? 'Вход по коду: пароль не нужен — отправим 6-значный код (демо покажет его на экране).' : 'Демо-режим: аккаунт хранится только в этом браузере.');
     if (AUTH_API_URL) {
-      const pwf = $('#auth-password-field'); if (pwf) pwf.hidden = true;
-      const note = $('#auth-note'); if (note) note.textContent = 'Вход по коду с почты: пароль не нужен — отправим 6-значный код.';
       const hint = $('#auth-code-hint'); if (hint) hint.textContent = 'Введи 6 цифр из письма (действует 10 минут).';
     }
     renderMeter();
@@ -714,7 +718,8 @@ export function ensureAuthModal() {
       otpBoxes.forEach(b => b.classList.add('ok'));
       otpStatus.textContent = 'Код верный!';
       otpStatus.classList.add('good');
-      later(() => finishRegistration(), reducedMotion ? 200 : 750);
+      const finalMode = pending.mode;
+      later(() => (finalMode === 'login' ? finishDemoLogin() : finishRegistration()), reducedMotion ? 200 : 750);
     } else {
       otpBoxes.forEach(b => b.classList.add('bad'));
       codeError.textContent = 'Код не совпал. Сверься с кодом в подсказке выше или нажми «Отправить код ещё раз» — придёт новый.';
@@ -756,10 +761,30 @@ export function ensureAuthModal() {
     }
   }
 
+  async function finishDemoLogin() {
+    if (!pending) return;
+    const data = pending;
+    pending = null;
+    try {
+      const cleanEmail = String(data.email || '').trim().toLowerCase();
+      const user = read(KEYS.users, []).find(u => u.email === cleanEmail);
+      if (!user) throw new Error('Аккаунта с такой почтой нет — сначала зарегистрируйся.');
+      write(KEYS.session, { email: cleanEmail, at: Date.now() });
+      dlg.close();
+      toast('С возвращением!');
+      updateHeaderAuth();
+      document.dispatchEvent(new CustomEvent('nexora:auth'));
+    } catch (ex) {
+      showMain();
+      err.textContent = ex.message;
+      err.hidden = false;
+    }
+  }
+
   function startCodeFlow(data) {
     $('#auth-code-email').textContent = data.email;
     if (AUTH_API_URL) {
-      pending = { ...data, server: true };
+      pending = { ...data, server: true, mode };
       showCode();
       resetOtpBoxes();
       otpStatus.textContent = 'Отправляем код на почту…';
@@ -772,7 +797,7 @@ export function ensureAuthModal() {
         });
       return;
     }
-    pending = { ...data, code: genCode() };
+    pending = { ...data, code: genCode(), mode };
     showCode();
     offerDemoCode();
   }
@@ -808,13 +833,9 @@ export function ensureAuthModal() {
       password: pwInput.value
     };
     try {
-      if (!AUTH_API_URL && payload.password.length < 6) throw new Error('Пароль должен быть не короче 6 символов.');
-      if (mode === 'register' || AUTH_API_URL) { startCodeFlow(payload); return; }
-      await loginUser(payload);
-      dlg.close();
-      toast('С возвращением!');
-      updateHeaderAuth();
-      document.dispatchEvent(new CustomEvent('nexora:auth'));
+      if (!AUTH_API_URL && mode === 'register' && payload.password.length < 6) throw new Error('Пароль должен быть не короче 6 символов.');
+      startCodeFlow(payload);
+      return;
     } catch (ex) {
       err.textContent = ex.message;
       err.hidden = false;
@@ -839,13 +860,19 @@ export function ensureAuthModal() {
     offerDemoCode();
   });
   $('#auth-code-back').addEventListener('click', () => { showMain(); mode = 'register'; render(); });
-  dlg.addEventListener('close', () => { clearOtpTimers(); });
+  dlg.addEventListener('close', () => { clearOtpTimers(); showMain(); });
   render();
 }
 
 export function openAuth(mode = 'login') {
   ensureAuthModal();
   const dlg = $('#auth-dialog');
+  // Всегда начинать с главного экрана: после входа по коду мог остаться экран кода,
+  // а кнопки переключения в нужный режим может не быть (режим уже совпадает).
+  const codeView = dlg.querySelector('#auth-view-code');
+  const mainView = dlg.querySelector('#auth-view-main');
+  if (codeView) codeView.hidden = true;
+  if (mainView) mainView.hidden = false;
   const sw = dlg.querySelector(`[data-switch="${mode}"]`);
   if (sw) sw.click();
   if (!dlg.open) dlg.showModal();
