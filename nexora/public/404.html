@@ -26,6 +26,8 @@
     location.replace(base + '/course.html?slug=' + encodeURIComponent(m[1]));
   } else if (p === '/events' || p === '/courses' || p === '/playground') {
     location.replace(base + p + '.html' + location.search + location.hash);
+  } else if (p === '/cert' || p === '/verify' || p === '/dashboard') {
+    location.replace(base + p + '.html' + location.search + location.hash);
   } else if (p === '/rail' || p.indexOf('/rail/') === 0) {
     location.replace(base + '/rail.html' + location.search + location.hash);
   } else if (p === '/project' || p.indexOf('/project/') === 0) {

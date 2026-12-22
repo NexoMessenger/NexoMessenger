@@ -36,7 +36,7 @@ if (!payload || !fileNames.length) {
   $('#pjTitle').textContent = name;
   $('#pjMeta').textContent = `${lang === 'python' ? 'Python' : 'Веб-проект'} · файлов: ${fileNames.length}`;
   const sandboxLink = $('#pjOpenSandbox');
-  if (sandboxLink) sandboxLink.href = `/playground#code=${location.hash.slice(location.hash.indexOf('code=') + 5)}`;
+  if (sandboxLink) sandboxLink.href = `/NexoMessenger/playground#code=${location.hash.slice(location.hash.indexOf('code=') + 5)}`;
 
   const codeEl = $('#pjCode');
   const tabsHost = $('#pjTabs');

@@ -50,8 +50,11 @@ for dirpath, _, files in os.walk(DST):
             for r in ROOTS:
                 t = t.replace(f"{q}/{r}/", f"{q}{PREFIX}/{r}/")
         for page in EXACT:
-            t = t.replace(f'"/{page}"', f'"{PREFIX}/{page}"')
-            t = t.replace(f"'/{page}'", f"'{PREFIX}/{page}'")
+            # Суффиксы ? и # обязательны: "/cert.html?course=…" и "/dashboard.html#projects"
+            # без них не матчатся кавычкой и уходят в корень домена (404 на Pages).
+            for q in ['"', "'", '`']:
+                for suf in ('?', '#', q):
+                    t = t.replace(f"{q}/{page}{suf}", f"{q}{PREFIX}/{page}{suf}")
         if t != orig:
             fp.write_text(t, encoding="utf-8")
             changed += 1

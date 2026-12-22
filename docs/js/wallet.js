@@ -69,7 +69,7 @@ export function walletHtml() {
   ${owned.length ? `<h3 class="wallet-h">Купленные PRO-курсы</h3>
   <div class="earn-list">${owned.map(c => `<a class="earn-row earn-link" href="/NexoMessenger/course/${esc(c.slug)}"><span class="earn-ico">${icon('crown', 16)}</span><span class="earn-text">${esc(c.name)}</span><strong class="earn-nex">куплен</strong></a>`).join('')}</div>` : ''}
 
-  <a class="earn-row earn-link" href="/dashboard.html#shop" style="margin-top:14px"><span class="earn-ico">${icon('cart', 16)}</span><span class="earn-text">Магазин косметики: рамки аватарки и анимированные фоны</span><strong class="earn-nex">открыть</strong></a>
+  <a class="earn-row earn-link" href="/NexoMessenger/dashboard.html#shop" style="margin-top:14px"><span class="earn-ico">${icon('cart', 16)}</span><span class="earn-text">Магазин косметики: рамки аватарки и анимированные фоны</span><strong class="earn-nex">открыть</strong></a>
 
   <h3 class="wallet-h">История операций</h3>
   ${ledger.length ? `<div class="ledger-list">${ledger.map(e => `<div class="ledger-row">

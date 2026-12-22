@@ -94,7 +94,7 @@ export const DEFAULT_PROMOS = [
   },
   {
     id: 'certificate', title: 'Получи сертификат', badge: 'ДОСТИЖЕНИЕ', badgeType: 'event',
-    type: 'page', image: IMG + 'certificate.svg', href: '/dashboard.html#certificates',
+    type: 'page', image: IMG + 'certificate.svg', href: '/NexoMessenger/dashboard.html#certificates',
     openMode: 'direct', priority: 13, active: true, startAt: null, endAt: null,
     focal: '50% 50%', overlay: 100, titleColor: '#ffffff', titleSize: 19, textPos: 'bottom-left',
     story: { desc: 'Завершай курсы целиком и собирай именные сертификаты с золотой печатью в своём кабинете.', level: 'Все уровни', time: '', xpText: '', cta: 'Мои сертификаты' }

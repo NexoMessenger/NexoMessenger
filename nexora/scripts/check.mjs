@@ -400,6 +400,13 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   // Favicon инлайн на каждой странице — иначе браузер стучится за /favicon.ico в корень домена (404).
   const htmlFiles = readdirSync(new URL('../public/', import.meta.url)).filter(f => f.endsWith('.html'));
   check('favicon: инлайн-иконка на каждой странице (нет запроса в корень домена)', htmlFiles.every(f => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8').includes('rel="icon"')));
+  // Ссылки "/cert.html?course=…" и "/dashboard.html#…" тоже обязаны получать префикс,
+  // иначе уходят в корень домена GitHub Pages → 404 (жалоба пользователя на сертификат).
+  const docsDash = readFileSync(new URL('../../docs/js/dashboard.js', import.meta.url), 'utf8');
+  check('pages-mirror: ссылка сертификата с префиксом подпути', docsDash.includes('/NexoMessenger/cert.html?course=') && !docsDash.includes('href="/cert.html'));
+  check('pages-mirror: якоря dashboard.html#… с префиксом подпути', docsIndex.includes('/NexoMessenger/dashboard.html#') && !docsIndex.includes('href="/dashboard.html'));
+  const docsPromoData = readFileSync(new URL('../../docs/js/promo-data.js', import.meta.url), 'utf8');
+  check('pages-mirror: promo-ссылки с #anchors тоже с префиксом', docsPromoData.includes("'/NexoMessenger/dashboard.html#certificates'"));
 }
 
 // ─── 20. Песочница: панель сниппетов ────────────────────────────────────────

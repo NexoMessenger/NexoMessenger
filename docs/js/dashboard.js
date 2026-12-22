@@ -547,7 +547,7 @@ function renderCertificates() {
           <h2>${esc(c.name)}</h2>
           <p style="color:var(--muted);line-height:1.65">Настоящим подтверждается, что <strong style="color:var(--text)">${esc(u?.name || '')}</strong> успешно завершил(а) интерактивный курс «${esc(c.name)}» и выполнил(а) все практические задания и тесты.</p>
           <p style="color:var(--muted);font-size:13px">Дата выдачи: ${new Date(date).toLocaleDateString('ru-RU')} · отметка «локально проверено» (демо-режим)</p>
-          <a class="btn btn-primary" href="/cert.html?course=${esc(c.slug)}">${icon('graduation', 16)} Сертификат с QR-кодом</a>
+          <a class="btn btn-primary" href="/NexoMessenger/cert.html?course=${esc(c.slug)}">${icon('graduation', 16)} Сертификат с QR-кодом</a>
           <button type="button" class="btn btn-ghost" onclick="window.print()">${icon('download', 16)} Распечатать / PDF</button>
         </div>`;
       }).join('')
@@ -558,7 +558,7 @@ function renderCertificates() {
       ${others.map(c => {
         const list = lessonsOfCourse(c.slug);
         const dn = list.filter(l => isLessonDone(s, l.id)).length;
-        return `<div class="cert-any-row"><span><strong>${esc(c.name)}</strong> <small>пройдено ${dn}/${list.length} уроков</small></span><a class="btn btn-ghost btn-sm" href="/cert.html?course=${esc(c.slug)}">${icon('graduation', 14)} Сертификат</a></div>`;
+        return `<div class="cert-any-row"><span><strong>${esc(c.name)}</strong> <small>пройдено ${dn}/${list.length} уроков</small></span><a class="btn btn-ghost btn-sm" href="/NexoMessenger/cert.html?course=${esc(c.slug)}">${icon('graduation', 14)} Сертификат</a></div>`;
       }).join('')}
     </div>` : '');
 }

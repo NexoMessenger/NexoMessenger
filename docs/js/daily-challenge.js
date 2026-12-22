@@ -24,7 +24,7 @@ function norm(s) {
 function playgroundLink(code) {
   const payload = { name: 'Задача дня', lang: 'python', files: { 'main.py': code } };
   const json = encodeURIComponent(JSON.stringify(payload));
-  return `/playground#code=${btoa(unescape(encodeURIComponent(json)))}`;
+  return `/NexoMessenger/playground#code=${btoa(unescape(encodeURIComponent(json)))}`;
 }
 
 let runnerP = null;

@@ -19,7 +19,7 @@ const TARGETS = [
   ['/NexoMessenger/rail', 'Академия RAIL'], ['/NexoMessenger/rail/lesson/rail-047', 'Миссия «Ночной экспресс»'],
   ['/NexoMessenger/rail/lesson/rail-049', 'Миссия «Зимний рейс»'], ['/NexoMessenger/rail/map', 'Карта рейла'],
   ['/NexoMessenger/events', 'Страница событий'], ['/NexoMessenger/playground', 'Песочница'],
-  ['/NexoMessenger/courses', 'Каталог курсов'], ['/dashboard.html#certificates', 'Сертификаты ученика']
+  ['/NexoMessenger/courses', 'Каталог курсов'], ['/NexoMessenger/dashboard.html#certificates', 'Сертификаты ученика']
 ];
 
 const $host = () => document.querySelector('#adPromoHost');
