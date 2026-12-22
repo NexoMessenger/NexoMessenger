@@ -2056,3 +2056,11 @@ body { overflow-x: hidden; } /* страховка от случайных ши�
 .nex-confetti i { position:absolute; top:-16px; border-radius:2px; animation:cfall linear forwards; }
 @keyframes cfall { to { transform:translateY(108vh) rotate(var(--r,540deg)); } }
 @media (prefers-reduced-motion: reduce) { .nex-confetti { display:none; } .nex-confetti i { animation:none; } }
+
+/* ─── Ночной аудит-2: сетки не «раздуваются» от длинных слов/URL ─────────── */
+.courses-grid > *, .dash-grid > *, .ach-grid > *, .shop-grid > *, .pack-grid > *,
+.hd-windows > *, .course-hero > *, .lesson-shell > *, .dash-layout > *, .donate-grid > * { min-width: 0; }
+h1, h2, h3, h4 { overflow-wrap: break-word; }
+p { overflow-wrap: break-word; }
+img, video { max-width: 100%; }
+.course-card h3, .event-card h3, .pack-card h3, .shop-card h3 { overflow-wrap: anywhere; }

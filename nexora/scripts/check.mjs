@@ -544,5 +544,10 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('ночной аудит: конфетти за достижения (core + store) и блок «Что нового» (index + home)',
     coreSrc.includes('nexConfetti') && coreSrc.includes('nexora:confetti') && storeSrc.includes("nexora:confetti") && idxSrc.includes('id="viaCard"') && homeSrc.includes('nexora:newsSeen'));
 }
+{
+  const acadCss2 = readFileSync(new URL('../public/css/academy.css', import.meta.url), 'utf8');
+  check('ночной аудит-2: сетки защищены от раздувания, заголовки переносятся, медиа не шире родителя',
+    acadCss2.includes('.courses-grid > *') && acadCss2.includes('overflow-wrap: break-word') && acadCss2.includes('img, video { max-width: 100%; }'));
+}
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);
