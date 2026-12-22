@@ -52,6 +52,7 @@
     var SPARK = '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3z"/></svg>';
     var SEND = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 20v-6l8-2-8-2V4l19 8z"/></svg>';
     var CLOSE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>';
+    var GEAR = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.51 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>';
 
     // ── Локальная база знаний Академии (запасной мозг) ──
     function findCourse(t) {
@@ -127,7 +128,7 @@
       if (/привет|здравствуй|добрый|приветствую/.test(t)) {
         return 'Привет! Я NEX, помощник Академии. Могу подобрать курс, объяснить тему или подсказать, с чего начать. Что тебя интересует?';
       }
-      return 'Хороший вопрос! Сейчас я не смог выйти в живую сеть за подсказкой, но знаю Академию отлично: 27 курсов на /courses, обучение с нуля — с Python (/NexoMessenger/course/python), свой код — в песочнице /playground, а если что-то сломалось — поддержка на /legal.html#support. Сформулируй чуть иначе — или спроси про конкретный курс, монеты NEX или старт обучения.';
+      return 'Хороший вопрос! Сейчас я не смог выйти в живую сеть за подсказкой, но знаю Академию отлично: 27 курсов на /courses, обучение с нуля — с Python (/NexoMessenger/course/python), свой код — в песочнице /playground, а если что-то сломалось — поддержка на /legal.html#support. Сформулируй чуть иначе — или спроси про конкретный курс, монеты NEX или старт обучения. А если живые ответы недоступны в вашей сети, нажмите шестерёнку в шапке этого чата и вставьте бесплатный ключ Groq с сайта console.groq.com — он выдаётся за минуту без карты, дальше NEX будет отвечать через него.';
     }
 
     // ── Живые ответы: цепочка бесплатных провайдеров без ключа ──
@@ -139,6 +140,12 @@
     // 4) Pollinations Classic: с ~15.12.2026 сломан на сервере (400);
     //    если починят — подхватится автоматически.
     // Не ответил ни один — локальная база знаний (localAnswer в send()).
+    var PRESETS = {
+      groq: { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-120b' },
+      orov: { url: 'https://openrouter.ai/api/v1/chat/completions', model: 'openrouter/free' }
+    };
+    function loadBYOK() { try { var v = localStorage.getItem('nexora:agentKey'); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+    function saveBYOK(v) { try { if (v) localStorage.setItem('nexora:agentKey', JSON.stringify(v)); else localStorage.removeItem('nexora:agentKey'); } catch (e) { /* ключ не сохранился — браузер без хранилища */ } }
     function postChat(url, model, headers, history, timeoutMs) {
       var msgs = [{ role: 'system', content: SYSTEM }];
       history.slice(-10).forEach(function (m) {
@@ -174,6 +181,10 @@
         function () { return postChat('https://api.llm7.io/v1/chat/completions', 'codestral-latest', { Authorization: 'Bearer unused' }, history); },
         function () { return postChat(API, MODEL, null, history); }
       ];
+      var byok = loadBYOK();
+      if (byok && byok.key && byok.url && byok.model) {
+        attempts.unshift(function () { return postChat(byok.url, byok.model, { Authorization: 'Bearer ' + byok.key }, history, 30000); });
+      }
       var chain = Promise.reject(new Error('start'));
       attempts.forEach(function (fn) { chain = chain.catch(fn); });
       return chain;
@@ -199,7 +210,25 @@
           '<span class="nex-agent-ava" aria-hidden="true">' + LOGO + '</span>' +
           '<span class="nex-agent-headtext"><span class="nex-agent-name">NEX · помощник Академии</span>' +
           '<span class="nex-agent-status"><span class="nex-agent-dot"></span>на связи</span></span>' +
+          '<button type="button" class="nex-agent-gear" aria-label="Настройки агента: свой API-ключ">' + GEAR + '</button>' +
           '<button type="button" class="nex-agent-close" aria-label="Закрыть чат">' + CLOSE + '</button>' +
+        '</div>' +
+        '<div class="nex-agent-settings" hidden>' +
+          '<div class="nex-agent-set-title">Живой мозг NEX: свой бесплатный API-ключ</div>' +
+          '<div class="nex-agent-presets">' +
+            '<button type="button" class="nex-agent-preset" data-preset="groq">Groq — бесплатно</button>' +
+            '<button type="button" class="nex-agent-preset" data-preset="orov">OpenRouter</button>' +
+          '</div>' +
+          '<label class="nex-agent-set-label">Адрес API<input class="nex-agent-url" type="text" spellcheck="false"></label>' +
+          '<label class="nex-agent-set-label">Модель<input class="nex-agent-model" type="text" spellcheck="false"></label>' +
+          '<label class="nex-agent-set-label">Ключ<input class="nex-agent-key" type="password" autocomplete="off" placeholder="gsk_… или sk-or-…"></label>' +
+          '<div class="nex-agent-set-btns">' +
+            '<button type="button" class="nex-agent-save">Сохранить ключ</button>' +
+            '<button type="button" class="nex-agent-clear">Убрать</button>' +
+            '<button type="button" class="nex-agent-diag">Проверить связь</button>' +
+          '</div>' +
+          '<div class="nex-agent-set-status" role="status"></div>' +
+          '<p class="nex-agent-set-hint">Бесплатный ключ Groq выдаётся за минуту на console.groq.com (API Keys → Create API Key), карта не нужна. Ключ хранится только в вашем браузере — сюда вставляйте только свой ключ.</p>' +
         '</div>' +
         '<div class="nex-agent-msgs" role="log" aria-live="polite"></div>' +
         '<div class="nex-agent-chips">' +
@@ -341,6 +370,64 @@
       });
       Array.prototype.forEach.call(panel.querySelectorAll('.nex-agent-chip'), function (chip) {
         chip.addEventListener('click', function () { send(chip.getAttribute('data-q')); });
+      });
+      var settingsEl = panel.querySelector('.nex-agent-settings');
+      var urlIn = panel.querySelector('.nex-agent-url');
+      var modelIn = panel.querySelector('.nex-agent-model');
+      var keyIn = panel.querySelector('.nex-agent-key');
+      var setStatus = panel.querySelector('.nex-agent-set-status');
+      function fillSettings() {
+        var cur = loadBYOK() || PRESETS.groq;
+        urlIn.value = cur.url; modelIn.value = cur.model; keyIn.value = cur.key || '';
+      }
+      panel.querySelector('.nex-agent-gear').addEventListener('click', function () {
+        var wasHidden = settingsEl.hidden;
+        if (wasHidden) fillSettings();
+        settingsEl.hidden = !wasHidden;
+      });
+      Array.prototype.forEach.call(panel.querySelectorAll('.nex-agent-preset'), function (b) {
+        b.addEventListener('click', function () {
+          var pr = PRESETS[b.getAttribute('data-preset')];
+          if (!pr) return;
+          urlIn.value = pr.url; modelIn.value = pr.model;
+          setStatus.textContent = 'Выбран пресет: ' + pr.model + '. Вставьте ключ и нажмите «Сохранить ключ».';
+        });
+      });
+      panel.querySelector('.nex-agent-save').addEventListener('click', function () {
+        var v = { url: urlIn.value.trim(), model: modelIn.value.trim(), key: keyIn.value.trim() };
+        if (!v.url || !v.model || !v.key) { setStatus.textContent = 'Заполните адрес, модель и ключ.'; return; }
+        saveBYOK(v);
+        setStatus.textContent = 'Сохранено ✓ Теперь NEX сначала спрашивает через ваш ключ (' + v.model + ').';
+      });
+      panel.querySelector('.nex-agent-clear').addEventListener('click', function () {
+        saveBYOK(null); keyIn.value = '';
+        setStatus.textContent = 'Ключ убран — снова работают только бесплатные линии без ключа.';
+      });
+      panel.querySelector('.nex-agent-diag').addEventListener('click', function () {
+        var probes = [];
+        var cur = loadBYOK();
+        if (cur && cur.key) probes.push(['Ваш ключ: ' + cur.model, cur.url, cur.model, { Authorization: 'Bearer ' + cur.key }]);
+        probes.push(
+          ['Kilo (без ключа)', 'https://api.kilo.ai/api/gateway/chat/completions', 'openrouter/free', null],
+          ['OVH gpt-oss-20b', 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'gpt-oss-20b', null],
+          ['OVH Qwen3.8-27B', 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'Qwen3.8-27B', null],
+          ['LLM7 gpt-oss:20b', 'https://api.llm7.io/v1/chat/completions', 'gpt-oss:20b', { Authorization: 'Bearer unused' }],
+          ['LLM7 codestral', 'https://api.llm7.io/v1/chat/completions', 'codestral-latest', { Authorization: 'Bearer unused' }],
+          ['Pollinations', API, MODEL, null]
+        );
+        var testHist = [{ role: 'user', content: 'Ответь одним словом: ок' }];
+        var results = [];
+        setStatus.textContent = 'Проверяю провайдеров по очереди…';
+        var seq = Promise.resolve();
+        probes.forEach(function (pr) {
+          seq = seq.then(function () {
+            return postChat(pr[1], pr[2], pr[3], testHist, 15000).then(
+              function () { results.push('✓ ' + pr[0]); },
+              function () { results.push('✗ ' + pr[0]); }
+            );
+          });
+        });
+        seq.then(function () { setStatus.textContent = 'Проверка связи:\n' + results.join('\n'); });
       });
 
       function send(text) {

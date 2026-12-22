@@ -1479,3 +1479,24 @@ html{scroll-behavior:smooth}
 @media (min-width:1100px){.nex-preview{width:min(660px,calc(100vw - 440px))}}
 @media (max-width:760px){.nex-preview{top:8px;right:8px;bottom:8px;left:8px;width:auto;transform:translateX(calc(100% + 16px))}.nex-preview.open{transform:none}}
 @media (prefers-reduced-motion:reduce){.nex-preview{transition:opacity .2s ease}}
+
+/* ═══ NEX-АГЕНТ: настройки своего API-ключа (BYOK) ═══ */
+.nex-agent-gear{background:none;border:1px solid var(--line-strong);color:var(--mint);width:34px;height:34px;border-radius:50%;display:grid;place-items:center;cursor:pointer;transition:background .15s ease,transform .2s ease}
+.nex-agent-gear:hover{background:rgba(0,255,136,.12);transform:rotate(35deg)}
+.nex-agent-settings{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:9px;background:rgba(255,255,255,.02)}
+.nex-agent-settings[hidden]{display:none!important}
+.nex-agent-set-title{font-weight:800;font-size:13px}
+.nex-agent-presets{display:flex;gap:8px;flex-wrap:wrap}
+.nex-agent-preset{padding:7px 13px;border-radius:999px;border:1px solid var(--line-strong);background:rgba(255,255,255,.04);color:var(--text);font-weight:700;font-size:12px;cursor:pointer;font-family:inherit}
+.nex-agent-preset:hover{background:rgba(0,255,136,.12)}
+.nex-agent-set-label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--muted)}
+.nex-agent-set-label input{padding:10px 14px;border-radius:14px;border:1.5px solid var(--line-strong);background:rgba(255,255,255,.04);color:var(--text);font-size:13px;font-family:inherit;outline:none;width:100%;box-sizing:border-box}
+.nex-agent-set-label input:focus{border-color:rgba(0,255,136,.55)}
+.nex-agent-set-btns{display:flex;flex-wrap:wrap;gap:8px}
+.nex-agent-save,.nex-agent-clear,.nex-agent-diag{padding:9px 15px;border-radius:999px;border:1px solid var(--line-strong);background:rgba(255,255,255,.04);color:var(--text);font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;transition:transform .12s ease,background .15s ease}
+.nex-agent-save{background:linear-gradient(150deg,var(--green),var(--emerald));color:#04150b;border-color:transparent}
+.nex-agent-save:hover,.nex-agent-clear:hover,.nex-agent-diag:hover{transform:translateY(-1px);background:rgba(0,255,136,.14)}
+.nex-agent-save:hover{background:linear-gradient(150deg,var(--green),var(--emerald))}
+.nex-agent-set-status{font-size:13px;color:var(--mint);white-space:pre-wrap;line-height:1.55}
+.nex-agent-set-status:empty{display:none}
+.nex-agent-set-hint{margin:0;font-size:11px;line-height:1.5;color:var(--muted)}
