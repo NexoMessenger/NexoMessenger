@@ -212,13 +212,16 @@
 
     // ── Живые ответы: цепочка бесплатных провайдеров без ключа ──
     // Порядок — от надёжных к капризным (все запросы идут из браузера):
-    // 1) Kilo Code gateway: авто-роутер free-моделей openrouter/free без ключа.
-    // 2) OVHcloud AI Endpoints: постоянный бесплатный анонимный доступ
+    // 1) BlockRun: бесплатные модели на инфраструктуре NVIDIA без ключа
+    //    и аккаунта — DeepSeek V4 Flash и GPT-OSS 120B (лимиты по IP,
+    //    бывают холодные старты — тогда отвечает следующая попытка).
+    // 2) Kilo Code gateway: авто-роутер free-моделей openrouter/free без ключа.
+    // 3) OVHcloud AI Endpoints: бесплатный анонимный доступ
     //    (2 запроса/мин на IP и модель) — gpt-oss-20b и Qwen3.8-27B.
-    // 3) LLM7: токен «unused»; общая анонимная IP-квота часто забита (429).
-    // 4) Pollinations Classic: с ~15.12.2026 сломан на сервере (400);
+    // 4) LLM7: токен «unused»; общая анонимная IP-квота часто забита (429).
+    // 5) Pollinations Classic: с ~15.12.2026 сломан на сервере (400);
     //    если починят — подхватится автоматически.
-    // Не ответил ни один — локальная база знаний (localAnswer в send()).
+    // Не ответил ни один — локальная модель в браузере, затем база знаний.
     var PRESETS = {
       groq: { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-120b',
         hint: 'Бесплатный ключ Groq выдаётся за минуту на console.groq.com (API Keys → Create API Key), карта не нужна. Ключ хранится только в вашем браузере — сюда вставляйте только свой ключ.' },
@@ -269,6 +272,8 @@
     }
     function askAI(history, onProgress) {
       var attempts = [
+        attempt('blockrun-ds', 'https://blockrun.ai/api/v1/chat/completions', 'nvidia/deepseek-v4-flash', null, 20000),
+        attempt('blockrun-gpt', 'https://blockrun.ai/api/v1/chat/completions', 'nvidia/gpt-oss-120b', null, 15000),
         attempt('kilo', 'https://api.kilo.ai/api/gateway/chat/completions', 'openrouter/free', null, 12000),
         attempt('ovh-gpt', 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'gpt-oss-20b', null, 10000),
         attempt('ovh-qwen', 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'Qwen3.8-27B', null, 10000),
@@ -566,6 +571,8 @@
         var cur = loadBYOK();
         if (cur && cur.key) probes.push(['Ваш ключ: ' + cur.model, cur.url, cur.model, { Authorization: 'Bearer ' + cur.key }]);
         probes.push(
+          ['BlockRun DeepSeek', 'https://blockrun.ai/api/v1/chat/completions', 'nvidia/deepseek-v4-flash', null],
+          ['BlockRun GPT-OSS', 'https://blockrun.ai/api/v1/chat/completions', 'nvidia/gpt-oss-120b', null],
           ['Kilo (без ключа)', 'https://api.kilo.ai/api/gateway/chat/completions', 'openrouter/free', null],
           ['OVH gpt-oss-20b', 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'gpt-oss-20b', null],
           ['OVH Qwen3.8-27B', 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'Qwen3.8-27B', null],
