@@ -1,8 +1,8 @@
 // ─── NEX-агент: чат-виджет «Спросить NEX» ──────────────────────────────────
-// Живые ответы даёт бесплатная анонимная линия Pollinations (модель
-// gpt-oss-20b, без ключа и регистрации — запрос идёт прямо из браузера).
-// Если API недоступен, упёрся в лимит или ответил пусто, отвечает
-// встроенная база знаний Академии (localAnswer) — NEX не молчит никогда.
+// Живые ответы — цепочка бесплатных провайдеров без ключа (запросы идут
+// прямо из браузера): сначала LLM7 с документированным анонимным токеном
+// «unused», запасной — Pollinations Classic. Если недоступны все,
+// отвечает встроенная база знаний Академии (localAnswer) — NEX не молчит никогда.
 (function () {
   try {
     var API = 'https://text.pollinations.ai/openai/chat/completions';
@@ -130,8 +130,13 @@
       return 'Хороший вопрос! Сейчас я не смог выйти в живую сеть за подсказкой, но знаю Академию отлично: 27 курсов на /courses, обучение с нуля — с Python (/NexoMessenger/course/python), свой код — в песочнице /playground, а если что-то сломалось — поддержка на /legal.html#support. Сформулируй чуть иначе — или спроси про конкретный курс, монеты NEX или старт обучения.';
     }
 
-    // ── Живой ответ из бесплатного API ──
-    function askAI(history) {
+    // ── Живые ответы: цепочка бесплатных провайдеров без ключа ──
+    // 1) LLM7 (api.llm7.io, токен «unused» — документированный анонимный
+    //    доступ): модели gpt-oss:20b и codestral-latest из turbo-тарифа.
+    // 2) Pollinations Classic — с ~15.12.2026 сломан на сервере (400 на
+    //    каждый запрос), но если починят, подхватится автоматически.
+    // Не ответил ни один — локальная база знаний (localAnswer в send()).
+    function postChat(url, model, headers, history, timeoutMs) {
       var msgs = [{ role: 'system', content: SYSTEM }];
       history.slice(-10).forEach(function (m) {
         var c = String(m.content).replace(/```[\s\S]*?```/g, function (mm) {
@@ -140,11 +145,12 @@
         msgs.push({ role: m.role, content: c });
       });
       var ctrl = ('AbortController' in window) ? new AbortController() : null;
-      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 25000) : null;
-      return fetch(API, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: MODEL, messages: msgs }),
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs || 20000) : null;
+      var hdrs = { 'Content-Type': 'application/json' };
+      if (headers) for (var k in headers) hdrs[k] = headers[k];
+      return fetch(url, {
+        method: 'POST', headers: hdrs,
+        body: JSON.stringify({ model: model, messages: msgs }),
         signal: ctrl ? ctrl.signal : undefined
       }).then(function (r) {
         if (timer) clearTimeout(timer);
@@ -155,6 +161,16 @@
         if (!txt) throw new Error('empty');
         return String(txt).trim();
       });
+    }
+    function askAI(history) {
+      var attempts = [
+        function () { return postChat('https://api.llm7.io/v1/chat/completions', 'gpt-oss:20b', { Authorization: 'Bearer unused' }, history); },
+        function () { return postChat('https://api.llm7.io/v1/chat/completions', 'codestral-latest', { Authorization: 'Bearer unused' }, history); },
+        function () { return postChat(API, MODEL, null, history); }
+      ];
+      var chain = Promise.reject(new Error('start'));
+      attempts.forEach(function (fn) { chain = chain.catch(fn); });
+      return chain;
     }
 
     function ready(fn) {
