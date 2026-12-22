@@ -1363,3 +1363,56 @@ body::after{
 input,select,textarea{border-radius:16px}
 .lang-chip{border-radius:999px}
 @media (prefers-reduced-motion:reduce){.pre-dots span,.pre-logo,.skel-line,.btn.is-loading::after{animation:none}}
+
+/* ═══ FX ×100: скроллбар-пузырьки, появления, рябь, кнопка «наверх», подвал XL ═══ */
+html{scroll-behavior:smooth}
+::selection{background:rgba(0,255,136,.35);color:#04150b}
+*{scrollbar-width:thin;scrollbar-color:#0a5c38 transparent}
+::-webkit-scrollbar{width:12px;height:12px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--emerald),#076b3c);border-radius:999px;border:3px solid var(--bg)}
+:focus-visible{outline:3px solid rgba(0,255,136,.55);outline-offset:2px}
+.header-inner{transition:padding .25s ease,box-shadow .25s ease}
+.site-header.scrolled .header-inner{padding-top:5px;padding-bottom:5px;box-shadow:0 8px 22px rgba(0,0,0,.5)}
+.reveal{opacity:0;transform:translateY(28px);transition:opacity .65s ease,transform .65s cubic-bezier(.22,1,.36,1)}
+.reveal.in{opacity:1;transform:none}
+@keyframes cardIn{from{opacity:0;transform:translateY(24px) scale(.98)}to{opacity:1;transform:none}}
+.courses-grid .course-card,.bundle-card{animation:cardIn .55s cubic-bezier(.22,1,.36,1) backwards}
+.courses-grid .course-card:nth-child(2){animation-delay:.05s}
+.courses-grid .course-card:nth-child(3){animation-delay:.1s}
+.courses-grid .course-card:nth-child(4){animation-delay:.15s}
+.courses-grid .course-card:nth-child(5){animation-delay:.2s}
+.courses-grid .course-card:nth-child(6){animation-delay:.25s}
+.courses-grid .course-card:nth-child(7){animation-delay:.3s}
+.courses-grid .course-card:nth-child(8){animation-delay:.35s}
+.courses-grid .course-card:nth-child(9){animation-delay:.4s}
+.btn{position:relative;overflow:hidden}
+.btn-primary::before{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.38) 50%,transparent 68%);transform:translateX(-130%);transition:transform .65s ease;pointer-events:none}
+.btn-primary:hover::before{transform:translateX(130%)}
+.ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.45);transform:scale(0);pointer-events:none;animation:nexRipple .55s ease-out forwards}
+@keyframes nexRipple{to{transform:scale(2.4);opacity:0}}
+.to-top{position:fixed;right:18px;bottom:18px;z-index:900;width:52px;height:52px;border-radius:50%;border:2px solid rgba(0,255,136,.4);background:rgba(10,16,12,.9);color:var(--green);display:grid;place-items:center;cursor:pointer;opacity:0;pointer-events:none;transform:translateY(14px);transition:opacity .3s ease,transform .3s ease,background .15s ease;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:inherit}
+.to-top.show{opacity:1;pointer-events:auto;transform:none}
+.to-top:hover{background:rgba(0,255,136,.16)}
+/* Подвал XL */
+.footer-cta{margin-top:42px;border:1px solid rgba(0,255,136,.28);border-radius:28px;padding:26px 28px;display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between;background:radial-gradient(520px 220px at 12% 0%,rgba(0,255,136,.13),transparent 60%),var(--card)}
+.footer-cta h3{margin:0 0 6px;font-size:22px}
+.footer-cta p{margin:0;color:var(--muted);max-width:540px;line-height:1.6}
+.footer-cta-btns{display:flex;gap:12px;flex-wrap:wrap}
+.site-footer .footer-grid{grid-template-columns:1.5fr 1fr 1fr 1fr}
+@media (max-width:1020px){.site-footer .footer-grid{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){.site-footer .footer-grid{grid-template-columns:1fr}}
+.footer-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.footer-chip{padding:7px 14px;border-radius:999px;border:1px solid var(--line-strong);font-size:13px;font-weight:700;color:var(--mint);background:rgba(0,255,136,.06);transition:background .15s ease,transform .12s ease}
+.footer-chip:hover{text-decoration:none;background:rgba(0,255,136,.13);transform:translateY(-1px)}
+.footer-btn::after{content:'→';opacity:0;margin-left:2px;transform:translateX(-3px);transition:opacity .15s ease,transform .15s ease}
+.footer-btn:hover::after{opacity:1;transform:translateX(2px)}
+.footer-top{background:none;border:1px solid var(--line-strong);color:var(--text);border-radius:999px;padding:8px 16px;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;transition:background .15s ease,transform .12s ease}
+.footer-top:hover{background:rgba(0,255,136,.12)}
+.footer-top:active{transform:translateY(2px)}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .reveal{opacity:1;transform:none;transition:none}
+  .courses-grid .course-card,.bundle-card{animation:none}
+  .marquee-track,.bubble{animation:none!important}
+}

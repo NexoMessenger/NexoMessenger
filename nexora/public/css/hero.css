@@ -22,3 +22,21 @@
   .hd-nex-line { transition: none; }
   .nex-arrow, .nex-mascot, .nex-fab { animation: none !important; }
 }
+
+/* ═══ FX ×100: взлетающие пузырьки, бегущая строка, счётчики ═══ */
+.hero{position:relative}
+.bubbles{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.hero>*:not(.bubbles){position:relative;z-index:1}
+.bubble{position:absolute;bottom:-70px;border-radius:50%;background:radial-gradient(circle at 32% 30%,rgba(255,255,255,.4),rgba(0,255,136,.08) 62%);border:1px solid rgba(138,255,203,.28);animation:bubbleRise linear infinite}
+@keyframes bubbleRise{0%{transform:translateY(0) translateX(0);opacity:0}12%{opacity:.9}88%{opacity:.7}100%{transform:translateY(-780px) translateX(36px);opacity:0}}
+.marquee{overflow:hidden;margin:10px 0 6px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+.marquee-track{display:flex;width:max-content;animation:marqueeMove 38s linear infinite}
+.marquee:hover .marquee-track{animation-play-state:paused}
+.marquee-group{display:flex;gap:12px;padding-right:12px;flex:0 0 auto}
+@keyframes marqueeMove{to{transform:translateX(-50%)}}
+.marquee-item{flex:0 0 auto;padding:9px 18px;border-radius:999px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);font-weight:700;font-size:14px;color:var(--text);white-space:nowrap}
+.marquee-item b{color:var(--green);font-weight:800}
+.hero-stats{display:flex;flex-wrap:wrap;gap:14px;margin-top:28px}
+.stat-bubble{border:1px solid var(--line-strong);background:rgba(255,255,255,.03);border-radius:24px;padding:14px 24px;display:flex;flex-direction:column;line-height:1.3}
+.stat-num{font-size:28px;font-weight:800;color:var(--green)}
+.stat-label{color:var(--muted);font-size:13px;font-weight:600}

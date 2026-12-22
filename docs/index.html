@@ -61,6 +61,7 @@
 
   <!-- ═══ Главный экран ═══ -->
   <section class="container hero">
+    <div class="bubbles" aria-hidden="true"><span class="bubble" style="left:4%;width:18px;height:18px;animation-duration:11s;animation-delay:-2s"></span><span class="bubble" style="left:12%;width:34px;height:34px;animation-duration:15s;animation-delay:-7s"></span><span class="bubble" style="left:22%;width:12px;height:12px;animation-duration:9s;animation-delay:-4s"></span><span class="bubble" style="left:30%;width:52px;height:52px;animation-duration:17s;animation-delay:-10s"></span><span class="bubble" style="left:45%;width:16px;height:16px;animation-duration:10s;animation-delay:-3s"></span><span class="bubble" style="left:58%;width:28px;height:28px;animation-duration:14s;animation-delay:-8s"></span><span class="bubble" style="left:68%;width:12px;height:12px;animation-duration:9s;animation-delay:-5s"></span><span class="bubble" style="left:78%;width:44px;height:44px;animation-duration:16s;animation-delay:-11s"></span><span class="bubble" style="left:90%;width:20px;height:20px;animation-duration:12s;animation-delay:-6s"></span></div>
     <div class="hero-copy">
       <span class="badge"><span class="dot"></span> Интерактивная школа программирования</span>
       <h1>Научись программировать<br><span class="accent-word">с нуля.</span></h1>
@@ -107,7 +108,15 @@
       <div class="adv-item"><span class="adv-ico" data-icon="sparkles"></span><span>Помощник NEX<br><small>подсказки по шагам и разбор ошибок</small></span></div>
       <div class="adv-item"><span class="adv-ico" data-icon="graduation"></span><span>С нуля до проектов<br><small>от первой строки до своей игры</small></span></div>
     </div>
+    <div class="hero-stats">
+      <div class="stat-bubble"><span class="stat-num" data-count="27">0</span><span class="stat-label">курсов в академии</span></div>
+      <div class="stat-bubble"><span class="stat-num" data-count="271">0</span><span class="stat-label">интерактивных уроков</span></div>
+      <div class="stat-bubble"><span class="stat-num" data-count="100">0</span><span class="stat-label">уроков Python с нуля</span></div>
+      <div class="stat-bubble"><span class="stat-num" data-count="50">0</span><span class="stat-label">миссий в NEXORA RAIL</span></div>
+    </div>
   </section>
+
+  <div class="marquee" aria-hidden="true"><div class="marquee-track"><div class="marquee-group"><span class="marquee-item"><b>◆</b> Python</span><span class="marquee-item"><b>◆</b> JavaScript</span><span class="marquee-item"><b>◆</b> HTML</span><span class="marquee-item"><b>◆</b> CSS</span><span class="marquee-item"><b>◆</b> React</span><span class="marquee-item"><b>◆</b> Three.js</span><span class="marquee-item"><b>◆</b> Blender</span><span class="marquee-item"><b>◆</b> Unity</span><span class="marquee-item"><b>◆</b> Git и GitHub</span><span class="marquee-item"><b>◆</b> Telegram-боты</span><span class="marquee-item"><b>◆</b> Нейросети</span><span class="marquee-item"><b>◆</b> Алгоритмы</span><span class="marquee-item"><b>◆</b> Типы данных</span><span class="marquee-item"><b>◆</b> Сайты с нуля</span><span class="marquee-item"><b>◆</b> Игры на JS</span><span class="marquee-item"><b>◆</b> 3D-модели</span></div><div class="marquee-group"><span class="marquee-item"><b>◆</b> Python</span><span class="marquee-item"><b>◆</b> JavaScript</span><span class="marquee-item"><b>◆</b> HTML</span><span class="marquee-item"><b>◆</b> CSS</span><span class="marquee-item"><b>◆</b> React</span><span class="marquee-item"><b>◆</b> Three.js</span><span class="marquee-item"><b>◆</b> Blender</span><span class="marquee-item"><b>◆</b> Unity</span><span class="marquee-item"><b>◆</b> Git и GitHub</span><span class="marquee-item"><b>◆</b> Telegram-боты</span><span class="marquee-item"><b>◆</b> Нейросети</span><span class="marquee-item"><b>◆</b> Алгоритмы</span><span class="marquee-item"><b>◆</b> Типы данных</span><span class="marquee-item"><b>◆</b> Сайты с нуля</span><span class="marquee-item"><b>◆</b> Игры на JS</span><span class="marquee-item"><b>◆</b> 3D-модели</span></div></div></div>
 
   <!-- ═══ Языки ═══ -->
   <section class="container" style="padding-top:10px">
@@ -200,6 +209,18 @@
 </main>
 
 <footer class="site-footer">
+  <div class="container">
+    <div class="footer-cta">
+      <div class="footer-cta-text">
+        <h3>Продолжай учиться — ты уже молодец!</h3>
+        <p>Ежедневный бонус +50 NEX, квиз дня и новые уроки уже ждут тебя в кабинете. Прогресс, серия дней и монеты сохраняются прямо в браузере.</p>
+      </div>
+      <div class="footer-cta-btns">
+        <a class="btn btn-primary" href="/NexoMessenger/dashboard.html">Мой кабинет →</a>
+        <a class="btn btn-ghost" href="/NexoMessenger/courses">Все курсы</a>
+      </div>
+    </div>
+  </div>
   <div class="container footer-grid">
     <div class="footer-brand">
       <a class="logo" href="/NexoMessenger/" aria-label="NEXORA ACADEMY — на главную">
@@ -207,25 +228,38 @@
         <span class="logo-text">NEXORA<small>ACADEMY</small></span>
       </a>
       <p class="footer-tag">Учимся программировать играя: курсы, проекты, монеты NEX — и свой первый бот уже на этой неделе.</p>
+      <div class="footer-chips">
+        <a class="footer-chip" href="/NexoMessenger/courses">27 курсов</a>
+        <a class="footer-chip" href="/NexoMessenger/dashboard.html">Бонус +50 NEX каждый день</a>
+        <a class="footer-chip" href="https://github.com/NexoMessenger/NexoMessenger" target="_blank" rel="noopener">GitHub ↗</a>
+      </div>
     </div>
-    <nav class="footer-col" aria-label="Разделы Академии">
+    <nav class="footer-col" aria-label="Учёба">
       <span class="footer-title">Учёба</span>
       <a class="footer-btn" href="/NexoMessenger/courses">Курсы</a>
-      <a class="footer-btn" href="/NexoMessenger/dashboard.html">Кабинет</a>
       <a class="footer-btn" href="/NexoMessenger/videos.html">Видеоуроки</a>
       <a class="footer-btn" href="/NexoMessenger/playground">Песочница</a>
-      <a class="footer-btn" href="/NexoMessenger/donate.html">Донат и PRO-пакеты</a>
+      <a class="footer-btn" href="/NexoMessenger/dashboard.html">Кабинет</a>
+      <a class="footer-btn" href="/events.html">События</a>
     </nav>
-    <nav class="footer-col" aria-label="Правовая информация">
+    <nav class="footer-col" aria-label="Академия">
       <span class="footer-title">Академия</span>
       <a class="footer-btn" href="/NexoMessenger/">Главная</a>
-      <a class="footer-btn" href="/NexoMessenger/legal.html">Правовая информация</a>
+      <a class="footer-btn" href="/NexoMessenger/donate.html">Донат и PRO-пакеты</a>
+      <a class="footer-btn" href="/NexoMessenger/rail">NEXORA RAIL</a>
+      <a class="footer-btn" href="/NexoMessenger/verify.html">Проверка сертификата</a>
+    </nav>
+    <nav class="footer-col" aria-label="Правовая информация">
+      <span class="footer-title">Правовая информация</span>
+      <a class="footer-btn" href="/NexoMessenger/legal.html">Пользовательское соглашение</a>
       <a class="footer-btn" href="/NexoMessenger/legal.html#privacy">Политика конфиденциальности</a>
+      <a class="footer-btn" href="/NexoMessenger/legal.html#support">Поддержка</a>
     </nav>
   </div>
   <div class="container footer-bottom">
     <span>© <span id="yearNow"></span> NEXORA ACADEMY</span>
     <span class="footer-note">Обучение бесплатно · Прогресс хранится в вашем браузере</span>
+    <button type="button" class="footer-top" data-to-top>Наверх ↑</button>
   </div>
 </footer>
 
