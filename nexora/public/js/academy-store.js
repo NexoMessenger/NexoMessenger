@@ -4,7 +4,7 @@
 // В демо-режиме всё хранится локально (localStorage) по ключу пользователя;
 // схема production-БД — database/academy-schema.sql.
 
-import { store, currentUser, icon, esc, uid } from './core.js?v=authfix5';
+import { store, currentUser, icon, esc, uid } from './core.js?v=authfix6';
 
 const KEY = 'nexora_academy_v1';
 

@@ -597,6 +597,14 @@ export function ensureAuthModal() {
             </div>
           </div>
           <label class="auth-agree" id="auth-agree-row"><input type="checkbox" id="auth-agree"> <span>Согласен с <a href="/NexoMessenger/legal.html" target="_blank" rel="noopener">условиями</a> сервиса</span></label>
+          <div class="auth-robot" id="authRobotRow">
+            <button type="button" class="auth-robot-box" id="authRobot" role="checkbox" aria-checked="false" aria-label="Подтвердить, что я не робот">
+              <span class="auth-robot-spin"></span>
+              <svg class="auth-robot-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5 L9.5 18 L20 6.5"/></svg>
+            </button>
+            <span class="auth-robot-text" id="authRobotText">Я не робот</span>
+            <span class="auth-robot-brand"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><path id="authBlade2" d="M32 29 L35.4 10 L28.6 10 Z"/></defs><g fill="currentColor"><use href="#authBlade2"/><use href="#authBlade2" transform="rotate(90 32 32)"/><use href="#authBlade2" transform="rotate(180 32 32)"/><use href="#authBlade2" transform="rotate(270 32 32)"/></g><circle cx="32" cy="32" r="4" fill="var(--card-2)"/></svg><span>nexora·safe</span></span>
+          </div>
           <p class="form-error" id="auth-error" hidden></p>
           <button type="submit" class="btn btn-primary btn-block" id="auth-submit">${icon('lock', 16)} Войти</button>
           <div class="auth-social">
@@ -625,6 +633,20 @@ export function ensureAuthModal() {
           <span>${icon('check', 15)} 271 урок — практика прямо в браузере</span>
           <span>${icon('check', 15)} 27 курсов: от Python до 3D</span>
           <span>${icon('check', 15)} XP, проекты и сертификаты</span>
+        </div>
+        <div class="auth-visual" aria-hidden="true">
+          <div class="auth-tile auth-tile-term">
+            <span>&gt; python3 main.py</span>
+            <span>Привет, мир!<i class="auth-caret"></i></span>
+          </div>
+          <div class="auth-tile auth-tile-xp">
+            <span class="auth-xp-label">ОПЫТ</span>
+            <span class="auth-xp-bar"><i></i></span>
+            <span class="auth-xp-plus">+30 XP</span>
+          </div>
+          <div class="auth-tile auth-tile-wm">
+            <svg class="auth-wm" viewBox="0 0 64 64" aria-hidden="true"><defs><path id="authBlade" d="M32 29 L35.4 10 L28.6 10 Z" fill="currentColor"/></defs><g class="auth-wm-rotor"><use href="#authBlade"/><use href="#authBlade" transform="rotate(45 32 32)"/><use href="#authBlade" transform="rotate(90 32 32)"/><use href="#authBlade" transform="rotate(135 32 32)"/><use href="#authBlade" transform="rotate(180 32 32)"/><use href="#authBlade" transform="rotate(225 32 32)"/><use href="#authBlade" transform="rotate(270 32 32)"/><use href="#authBlade" transform="rotate(315 32 32)"/></g><circle cx="32" cy="32" r="3.4" fill="var(--card-2)"/></svg>
+          </div>
         </div>
       </form>
     </div>`;
@@ -674,12 +696,13 @@ export function ensureAuthModal() {
   pwInput.addEventListener('input', renderMeter);
 
   const render = () => {
-    $('#auth-title').textContent = mode === 'login' ? 'Вход в аккаунт' : 'Создай аккаунт';
+    $('#auth-title').textContent = mode === 'login' ? 'С возвращением' : 'Присоединяйтесь к Nexora';
     $('#auth-name-field').hidden = mode === 'login';
     pwInput.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
     $('#auth-submit').innerHTML = `${icon('lock', 16)} ${mode === 'login' ? 'Войти' : 'Зарегистрироваться'}`;
     $$('.auth-tab').forEach(t => t.classList.toggle('selected', t.dataset.switch === mode));
     const agreeRow = $('#auth-agree-row'); if (agreeRow) agreeRow.hidden = mode !== 'register';
+    const robotRow = $('#authRobotRow'); if (robotRow) robotRow.hidden = mode !== 'register';
     err.hidden = true;
     const pwf = $('#auth-password-field');
     if (pwf) pwf.hidden = !!AUTH_API_URL || mode === 'login';
@@ -887,6 +910,7 @@ export function ensureAuthModal() {
     try {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) throw new Error('Введи корректный email — на него придёт код.');
       if (mode === 'register' && !$('#auth-agree')?.checked) throw new Error('Подтверди согласие с условиями сервиса — поставь галочку.');
+      if (mode === 'register' && !botVerified) throw new Error('Подтверди, что ты не робот — кликни проверку выше.');
       if (!AUTH_API_URL && mode === 'register' && payload.password.length < 6) throw new Error('Пароль должен быть не короче 6 символов.');
       startCodeFlow(payload);
     } catch (ex) {
@@ -917,7 +941,7 @@ export function ensureAuthModal() {
     offerDemoCode();
   });
   $('#auth-code-back').addEventListener('click', () => { showMain(); mode = 'register'; render(); });
-  dlg.addEventListener('close', () => { clearOtpTimers(); showMain(); });
+  dlg.addEventListener('close', () => { clearOtpTimers(); showMain(); resetRobot(); });
 
   // Глаз пароля: показать/скрыть введённое
   const eyeBtn = $('#authEye');
@@ -931,6 +955,31 @@ export function ensureAuthModal() {
   const soon = () => toast('Вход через соцсети скоро появится — пока войди по коду с почты.');
   $('#authGoogle')?.addEventListener('click', soon);
   $('#authApple')?.addEventListener('click', soon);
+  // Проверка на робота: красивая, своя (без сети — для демо и лёгкой защиты формы)
+  let botVerified = false, botBusy = false;
+  const robotBtn = $('#authRobot'), robotText = $('#authRobotText');
+  const ROBOT_PHRASES = ['Я не робот', 'Проверяем, что вы человек…', 'Считаем пиксели…', 'Почти готово…'];
+  function resetRobot() {
+    botVerified = false; botBusy = false;
+    if (robotBtn) { robotBtn.classList.remove('checking', 'done'); robotBtn.setAttribute('aria-checked', 'false'); }
+    if (robotText) robotText.textContent = ROBOT_PHRASES[0];
+  }
+  if (robotBtn) robotBtn.addEventListener('click', () => {
+    if (botVerified || botBusy) return;
+    botBusy = true;
+    robotBtn.classList.add('checking');
+    let pi = 1;
+    if (robotText) robotText.textContent = ROBOT_PHRASES[1];
+    const phraseTimer = setInterval(() => { pi = Math.min(pi + 1, ROBOT_PHRASES.length - 1); if (robotText) robotText.textContent = ROBOT_PHRASES[pi]; }, 420);
+    setTimeout(() => {
+      clearInterval(phraseTimer);
+      botBusy = false; botVerified = true;
+      robotBtn.classList.remove('checking');
+      robotBtn.classList.add('done');
+      robotBtn.setAttribute('aria-checked', 'true');
+      if (robotText) robotText.textContent = 'Вы не робот';
+    }, 1400);
+  });
   // Слайдер слоганов на левой панели
   const slogans = ['Учись кодить.<br>Создавай своё.', 'Первая программа —<br>за пять минут.', 'От первой строки —<br>до своих проектов.'];
   const sloganEl = $('#authSlogan');

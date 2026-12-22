@@ -26,7 +26,7 @@ import { PYTHON_DATA_LESSONS } from './python-data.js';
 import { THREE3D_MODELS_LESSONS } from './threejs-models.js';
 import { BLENDER_LESSONS } from './blender.js';
 import { UNITY_LESSONS } from './unity.js';
-import { store } from '../core.js?v=authfix5';
+import { store } from '../core.js?v=authfix6';
 
 const ADMIN_KEY = 'nexora_admin_lessons_v1';
 
