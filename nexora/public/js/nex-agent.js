@@ -7,6 +7,7 @@
   try {
     var API = 'https://text.pollinations.ai/openai/chat/completions';
     var MODEL = 'gpt-oss-20b';
+    var SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
 
     var COURSES = [
       ['python', 'Python', 'бесплатный'], ['html', 'HTML', 'бесплатный'],
@@ -172,7 +173,7 @@
         return String(txt).trim();
       });
     }
-    function askAI(history) {
+    function askAI(history, onProgress) {
       var attempts = [
         function () { return postChat('https://api.kilo.ai/api/gateway/chat/completions', 'openrouter/free', null, history, 30000); },
         function () { return postChat('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', 'gpt-oss-20b', null, history); },
@@ -187,9 +188,67 @@
       }
       var chain = Promise.reject(new Error('start'));
       attempts.forEach(function (fn) { chain = chain.catch(fn); });
+      chain = chain.catch(function () { return askLocal(history, onProgress); });
       return chain;
     }
 
+    // ── Локальный мозг: модель в браузере (Transformers.js, Web Worker) ──
+    // Последний живой рубеж: сеть и ключи не нужны. Модель скачивается
+    // один раз на устройство ученика и кэшируется браузером.
+    var localWorker = null;
+    var localSeq = 0;
+    var localPending = {};
+    function progressText(p) {
+      if (!p) return 'NEX подключает локальную модель…';
+      if (p.status === 'downloading' || p.status === 'progress') {
+        var s = 'NEX скачивает локальную модель (один раз';
+        if (p.progress != null) s += ': ' + Math.round(p.progress * 100) + '%';
+        if (p.loaded != null && p.total) s += ' · ' + Math.round(p.loaded / 1048576) + ' / ' + Math.round(p.total / 1048576) + ' МБ';
+        return s + ')…';
+      }
+      if (p.status === 'loading') return 'NEX собирает модель в браузере…';
+      if (p.status === 'ready') return 'Модель готова, NEX думает…';
+      return 'NEX думает локально…';
+    }
+    function ensureLocalWorker() {
+      if (localWorker) return localWorker;
+      var workerUrl = SCRIPT_SRC ? SCRIPT_SRC.replace(/nex-agent\.js(\?.*)?$/, 'nex-agent-worker.js') : '/js/nex-agent-worker.js';
+      localWorker = new Worker(workerUrl, { type: 'module' });
+      localWorker.onmessage = function (ev) {
+        var dmsg = ev.data || {};
+        var pend = localPending[dmsg.id];
+        if (dmsg.type === 'progress') { if (pend && pend.onProgress) pend.onProgress(dmsg.progress); return; }
+        if (!pend) return;
+        delete localPending[dmsg.id];
+        if (dmsg.type === 'done' && dmsg.text) pend.resolve(dmsg.text);
+        else pend.reject(new Error(dmsg.message || 'local model failed'));
+      };
+      localWorker.onerror = function () {
+        Object.keys(localPending).forEach(function (k) { var pp = localPending[k]; delete localPending[k]; pp.reject(new Error('worker error')); });
+        localWorker = null;
+      };
+      return localWorker;
+    }
+    function askLocal(history, onProgress) {
+      var msgs = [{ role: 'system', content: SYSTEM }];
+      history.slice(-4).forEach(function (m) {
+        var c = String(m.content).replace(/```[\s\S]*?```/g, function (mm) { return mm.length > 1600 ? '[код скрыт]' : mm; });
+        msgs.push({ role: m.role, content: c });
+      });
+      return new Promise(function (resolve, reject) {
+        var wkr;
+        try { wkr = ensureLocalWorker(); } catch (e) { reject(e); return; }
+        var id = ++localSeq;
+        var timer = setTimeout(function () { delete localPending[id]; reject(new Error('local timeout')); }, 240000);
+        localPending[id] = {
+          onProgress: onProgress,
+          resolve: function (t) { clearTimeout(timer); resolve(t); },
+          reject: function (err) { clearTimeout(timer); reject(err); }
+        };
+        try { wkr.postMessage({ type: 'generate', id: id, messages: msgs }); }
+        catch (e) { delete localPending[id]; clearTimeout(timer); reject(e); }
+      });
+    }
     function ready(fn) {
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
       else fn();
@@ -453,7 +512,12 @@
           input.focus();
         }
         var p;
-        try { p = askAI(history); } catch (e) { p = Promise.reject(e); }
+        try {
+          p = askAI(history, function (prog) {
+            var bub = typing.querySelector('.nex-agent-bubble');
+            if (bub) { bub.textContent = progressText(prog); scrollDown(); }
+          });
+        } catch (e) { p = Promise.reject(e); }
         p.then(function (reply) { finish(reply, true); })
          .catch(function () { finish(localAnswer(text), false); });
       }
