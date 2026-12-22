@@ -563,7 +563,7 @@ export function ensureAuthModal() {
 
       <div id="auth-view-code" hidden>
         <h3>Проверь почту</h3>
-        <p class="muted small">Отправили 6-значный код на <strong id="auth-code-email" style="color:var(--text)"></strong>.<br><span id="auth-code-hint">Демо-режим: код подставится сам — просто смотри, как цифры загораются.</span></p>
+        <p class="muted small">Отправили 6-значный код на <strong id="auth-code-email" style="color:var(--text)"></strong>.<br><span id="auth-code-hint">Демо-режим: введи код вручную.</span></p>
         <div class="otp-row" id="auth-otp">
           ${[0, 1, 2, 3, 4, 5].map(() => '<input class="otp-box" type="text" maxlength="1" inputmode="numeric" autocomplete="one-time-code" aria-label="Цифра кода">').join('')}
         </div>
@@ -717,42 +717,23 @@ export function ensureAuthModal() {
       later(() => finishRegistration(), reducedMotion ? 200 : 750);
     } else {
       otpBoxes.forEach(b => b.classList.add('bad'));
-      codeError.textContent = 'Код не совпал. Демо-режим подставляет верный сам — нажми «Отправить код ещё раз».';
+      codeError.textContent = 'Код не совпал. Сверься с кодом в подсказке выше или нажми «Отправить код ещё раз» — придёт новый.';
       codeError.hidden = false;
       otpStatus.textContent = 'Код не подходит';
       later(() => { resetOtpBoxes(); otpBoxes[0]?.focus(); }, 850);
     }
   }
 
-  function playAutofill() {
+  // Демо-режим без сервера: код не подставляется сам — показываем его в подсказке,
+  // пользователь вводит вручную (так же, как придёт из письма в настоящем режиме).
+  function offerDemoCode() {
     clearOtpTimers();
     resetOtpBoxes();
-    if (!pending) return;
-    otpBoxes.forEach(b => { b.disabled = true; });
-    const code = pending.code;
-    if (reducedMotion) {
-      otpBoxes.forEach((b, i) => { b.value = code[i]; b.classList.add('filled', 'ok'); b.disabled = false; });
-      otpStatus.textContent = 'Код подтверждён';
-      otpStatus.classList.add('good');
-      later(() => finishRegistration(), 300);
-      return;
-    }
-    otpStatus.textContent = 'Вводим код…';
-    code.split('').forEach((digit, i) => {
-      later(() => {
-        const box = otpBoxes[i];
-        if (!box) return;
-        box.value = digit;
-        box.classList.add('filled');
-        later(() => box.classList.add('ok'), 170);
-        if (i === code.length - 1) {
-          later(() => {
-            otpBoxes.forEach(b => { b.disabled = false; });
-            verifyTyped();
-          }, 340);
-        }
-      }, 320 + i * 340);
-    });
+    if (!pending?.code) return;
+    const hint = $('#auth-code-hint');
+    if (hint) hint.textContent = `Демо-режим (сервер почты ещё не подключён): код — ${pending.code}. Введи его вручную.`;
+    otpStatus.textContent = 'Введи код вручную';
+    otpBoxes[0]?.focus();
   }
 
   async function finishRegistration() {
@@ -793,7 +774,7 @@ export function ensureAuthModal() {
     }
     pending = { ...data, code: genCode() };
     showCode();
-    playAutofill();
+    offerDemoCode();
   }
 
   otpBoxes.forEach((box, i) => {
@@ -855,7 +836,7 @@ export function ensureAuthModal() {
       return;
     }
     pending.code = genCode();
-    playAutofill();
+    offerDemoCode();
   });
   $('#auth-code-back').addEventListener('click', () => { showMain(); mode = 'register'; render(); });
   dlg.addEventListener('close', () => { clearOtpTimers(); });
