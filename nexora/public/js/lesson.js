@@ -39,7 +39,7 @@ const course = getCourse(courseSlug);
 const isPython = lesson?.lang === 'python' || (!lesson?.lang && lesson?.course === 'python');
 const isSql = lesson?.lang === 'sql' || lesson?.course === 'sql';
 const isGit = lesson?.lang === 'git';
-const isWeb = !!lesson && !isPython && !isSql && !isGit;
+const isWeb = !!lesson && !isPython && !isSql && !isGit && lesson?.task?.mode !== 'steps';
 const fileLang = (name) =>
   name.endsWith('.py') ? 'python' : name.endsWith('.html') ? 'html' : name.endsWith('.css') ? 'css' : name.endsWith('.sql') ? 'sql' : 'javascript';
 const fileLabel = (name) =>
@@ -390,7 +390,7 @@ function renderVideoPanel() {
     </div>
     <p style="color:var(--muted);margin-top:12px;font-size:14px">Это интерактивное объяснение: код печатается как в живом уроке. Видеоуроки с преподавателем скоро появятся в Академии.</p>`;
 
-  if (isGit) { const b = $('#demoToEditor'); if (b) b.hidden = true; }
+  if (isGit || lesson?.task?.mode === 'steps') { const b = $('#demoToEditor'); if (b) b.hidden = true; }
   $('#demoPlayBtn').addEventListener('click', () => demo.playing ? pauseDemo() : playDemo());
   $('#demoBigPlay')?.addEventListener('click', () => playDemo());
   $('#demoRunBtn')?.addEventListener('click', () => { if (!demo.playing) playDemo(); });
@@ -526,6 +526,7 @@ function demoAfterTyping(step) {
 function demoCommandFor(step) {
   const file = step.file || lesson.fileName || 'main.py';
   if (isGit) return 'выполняем команды в терминале Git';
+  if (lesson?.task?.mode === 'steps') return lesson.task.demoCommand || ('выполняем программу: ' + file);
   if (isSql) return 'sqlite3 academy.db < query.sql';
   if (file.endsWith('.py')) return `python ${file}`;
   if (file.endsWith('.js')) return `node ${file}`;
@@ -682,7 +683,7 @@ const debouncePreview = (() => {
 
 function ensureEditors() {
   if (editors.size) return;
-  if (isGit) { buildGitPractice(); return; }
+  if (isGit || lesson?.task?.mode === 'steps') { buildGitPractice(); return; }
   const host = $('#editorPane');
   const settings = getSettings();
   const files = lessonFiles();
@@ -1081,12 +1082,12 @@ function buildGitPractice() {
   }
   const task = lesson.task || {};
   const scenario = task.scenario ? `<div class="git-scenario">${esc(task.scenario)}</div>` : '';
-  const head = `<div class="editor-pane-head"><span class="pane-label">${task.mode === 'steps' ? 'Практика на GitHub.com' : 'Терминал Git · симулятор'}</span></div>`;
+  const head = `<div class="editor-pane-head"><span class="pane-label">${task.mode === 'steps' ? esc(task.stepsTitle || 'Практика на GitHub.com') : 'Терминал Git · симулятор'}</span></div>`;
   if (task.mode === 'steps') {
     host.innerHTML = head + scenario + `
       <div id="gitStepsWrap" class="git-steps" data-guide="terminal">
         ${(task.steps || []).map((s, i) => `<label class="git-step"><input type="checkbox" class="git-step-check"> <span><strong>Шаг ${i + 1}.</strong> ${formatStepText(s)}</span></label>`).join('')}
-        <p class="git-steps-note">Выполняй шаги на настоящем github.com и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».</p>
+        <p class="git-steps-note">${esc(task.stepsNote || 'Выполняй шаги на настоящем github.com и отмечай галочкой каждый сделанный. Потом нажми «Проверить задание».')}</p>
         <div><button type="button" class="btn btn-ghost btn-sm" id="gitResetBtn">${icon('refresh', 14)} Сбросить отметки</button></div>
       </div>
       <div id="easyGhost" class="easy-ghost" hidden></div>`;
@@ -1147,8 +1148,8 @@ async function checkGit() {
     results = (task.steps || []).map((s, i) => ({
       label: `Шаг ${i + 1}`,
       pass: !!boxes[i]?.checked,
-      expected: 'Шаг выполнен на github.com и отмечен галочкой',
-      actual: boxes[i]?.checked ? 'выполнен' : 'не отмечен — сделай шаг на GitHub и поставь галочку'
+      expected: task.stepsExpected || 'Шаг выполнен на github.com и отмечен галочкой',
+      actual: boxes[i]?.checked ? 'выполнен' : (task.stepsMissing || 'не отмечен — сделай шаг на GitHub и поставь галочку')
     }));
   } else {
     const steps = task.simSteps || [];
@@ -1173,7 +1174,7 @@ function buildPracticeActions() {
     <span class="saved-note" id="draftIndicator"></span>
     <span class="spacer"></span>
     <button type="button" class="check-btn" id="checkBtn">${icon('check', 17)} Проверить задание</button>`;
-  if (isGit) {
+  if (isGit || lesson?.task?.mode === 'steps') {
     for (const id of ['#easyModeBtn', '#resetBtn2', '#saveBtn']) { const b = $(id); if (b) b.hidden = true; }
   }
   $('#easyModeBtn').addEventListener('click', toggleEasyMode);
@@ -1407,7 +1408,7 @@ async function checkTask() {
   if (btn) { btn.disabled = true; }
   hideCheckPanel();
   try {
-    const results = isGit ? await checkGit() : isPython ? await checkPython() : isSql ? await checkSql() : await checkWeb();
+    const results = (isGit || lesson?.task?.mode === 'steps') ? await checkGit() : isPython ? await checkPython() : isSql ? await checkSql() : await checkWeb();
     renderCheckResults(results);
     const allPass = results.length > 0 && results.every(r => r.pass);
     if (allPass) onPracticeSuccess();

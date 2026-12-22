@@ -310,3 +310,12 @@
 - Страница public/videos.html (плееры с постерами-обложками), пункт «Видеоуроки» в шапках всех страниц и в дропдауне Академии (academy-store.js), промо-карточки video-python/video-html в DEFAULT_PROMOS (priority 17/18 + GUEST_ORDER).
 - build-docs.py: ROOTS += videos, EXACT += videos.html — зеркало docs/ корректно префиксует и mp4, и страницу. Стражи check.mjs: секция 23 (видео), счётчик промо 16→18.
 - Проверка: npm run check зелёный; smoke и page-errors по зеркалу — 0 ошибок.
+
+## Стартовые курсы языков: по 5 уроков в каждый (Java, TypeScript, C++, C#, PHP, Go, Rust)
+
+- По просьбе пользователя добавлено по 5 уроков в семь языковых курсов, где их не было: Java, TypeScript, C++, C#, PHP, Go и Rust. Всего стало 186 уроков; реализованных курсов — 17.
+- Каждый урок: теория, гид NEX, практика, демо ×2 и квиз из 5 вопросов. Практика — чек-лист `mode:'steps'` во внешнем онлайн-компиляторе/плейграунде языка (Java/C++/C#/PHP — onecompiler.com, TypeScript — typescriptlang.org/play, Go — go.dev/play, Rust — play.rust-lang.org); шаги проверяются самоотметкой галочками.
+- Движок урока обобщён под steps-практики не только GitHub: `lesson.js` параметризует подписи шагов (`stepsTitle/stepsNote/stepsExpected/stepsMissing`), у steps-уроков скрываются редактор и упрощённый режим, проверка идёт веткой `checkGit()`; GitHub-поведение по умолчанию сохранено.
+- Финальный урок каждого курса — проект (`project:true`): Java FizzBuzz, TypeScript список задач, C++ калькулятор, C# касса со скидкой, PHP страница-визитка, Go FizzBuzz, Rust сумма чисел.
+- Карточки семи курсов в каталоге переведены в `implemented:true` (beginner, «1 ч», бесплатно). Проектные PRO-курсы telegram-bot/ai-python/web-store не тронуты и остаются «скоро».
+- Проверка: `npm run check` зелёный (счётчик 186 + секция 24 стражей); `/tmp/ptest/langs.mjs` — 84/84 (целостность 35 уроков, живые jsdom-прогоны java-001, go-001, rust-005: монтаж чек-листа, своя подпись практики, проверка без/с галочками); smoke и page-errors — 0 ошибок. docs/-зеркало пересинхронизировано.

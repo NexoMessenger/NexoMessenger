@@ -99,27 +99,27 @@ export const COURSES = [
   },
   {
     slug: 'java', name: 'Java', logo: `${DEVICON}/java/java-original.svg`,
-    desc: 'Строгий и мощный язык для приложений, серверов и Android. Курс в разработке.',
-    level: 'intermediate', categories: ['programming', 'games'], hours: 'скоро', xp: 0,
-    projects: 0, implemented: false, color: '#ED8B00'
+    desc: 'Строгий и мощный язык для приложений, серверов и Android. Первые 5 уроков: первая программа, переменные, условия, циклы и проект — код запускается в онлайн-компиляторе.',
+    level: 'beginner', categories: ['programming', 'games'], hours: '1 ч', xp: 0,
+    projects: 0, implemented: true, color: '#ED8B00'
   },
   {
     slug: 'typescript', name: 'TypeScript', logo: `${DEVICON}/typescript/typescript-original.svg`,
-    desc: 'JavaScript с типами: надёжный код для больших веб-приложений. Курс в разработке.',
-    level: 'intermediate', categories: ['web'], hours: 'скоро', xp: 0,
-    projects: 0, implemented: false, color: '#3178C6'
+    desc: 'JavaScript с типами: надёжный код для больших веб-приложений. Первые 5 уроков — типы, массивы, функции, интерфейсы и финальный проект в официальном плейграунде TypeScript.',
+    level: 'beginner', categories: ['web'], hours: '1 ч', xp: 0,
+    projects: 0, implemented: true, color: '#3178C6'
   },
   {
     slug: 'cpp', name: 'C++', logo: `${DEVICON}/cplusplus/cplusplus-original.svg`,
-    desc: 'Язык игр и высокопроизводительных программ. Курс в разработке.',
-    level: 'advanced', categories: ['programming', 'games'], hours: 'скоро', xp: 0,
-    projects: 0, implemented: false, color: '#00599C'
+    desc: 'Язык игр и высокопроизводительных программ. Первые 5 уроков: Hello World, переменные, условия, циклы и проект — код запускается в онлайн-компиляторе.',
+    level: 'beginner', categories: ['programming', 'games'], hours: '1 ч', xp: 0,
+    projects: 0, implemented: true, color: '#00599C'
   },
   {
     slug: 'csharp', name: 'C#', logo: `${DEVICON}/csharp/csharp-original.svg`,
-    desc: 'Язык Unity и .NET: игры, приложения и сервисы. Курс в разработке.',
-    level: 'intermediate', categories: ['programming', 'games'], hours: 'скоро', xp: 0,
-    projects: 0, implemented: false, color: '#68217A'
+    desc: 'Язык Unity и .NET: игры, приложения и сервисы. Первые 5 уроков: первая программа, переменные, условия, циклы и проект — код запускается в онлайн-компиляторе.',
+    level: 'beginner', categories: ['programming', 'games'], hours: '1 ч', xp: 0,
+    projects: 0, implemented: true, color: '#68217A'
   },
   {
     slug: 'sql', name: 'SQL', logo: `${DEVICON}/mysql/mysql-original.svg`,
@@ -129,21 +129,21 @@ export const COURSES = [
   },
   {
     slug: 'php', name: 'PHP', logo: `${DEVICON}/php/php-original.svg`,
-    desc: 'Серверная разработка сайтов и веб-приложений. Курс в разработке.',
-    level: 'intermediate', categories: ['web'], hours: 'скоро', xp: 0,
-    projects: 0, implemented: false, color: '#777BB4'
+    desc: 'Серверная разработка сайтов: PHP собирает страницы на сервере. Первые 5 уроков — вывод, переменные, условия, циклы и страница-визитка.',
+    level: 'beginner', categories: ['web'], hours: '1 ч', xp: 0,
+    projects: 0, implemented: true, color: '#777BB4'
   },
   {
     slug: 'go', name: 'Go', logo: `${DEVICON}/go/go-original-wordmark.svg`,
-    desc: 'Быстрые серверы и микросервисы от Google. Курс в разработке.',
-    level: 'advanced', categories: ['programming'], hours: 'скоро', xp: 0,
-    projects: 0, implemented: false, color: '#00ADD8'
+    desc: 'Быстрые серверы и микросервисы от Google. Первые 5 уроков: пакет main, переменные, условия, единственный цикл for и проект — всё в официальном плейграунде Go.',
+    level: 'beginner', categories: ['programming'], hours: '1 ч', xp: 0,
+    projects: 0, implemented: true, color: '#00ADD8'
   },
   {
     slug: 'rust', name: 'Rust', logo: `${DEVICON}/rust/rust-original.svg`,
-    desc: 'Безопасная системная разработка без сборщика мусора. Курс в разработке.',
-    level: 'advanced', categories: ['programming'], hours: 'скоро', xp: 0,
-    projects: 0, implemented: false, color: '#DEA584'
+    desc: 'Безопасная системная разработка без сборщика мусора. Первые 5 уроков: fn main, let-переменные, условия, циклы и проект — всё в официальном плейграунде Rust.',
+    level: 'beginner', categories: ['programming'], hours: '1 ч', xp: 0,
+    projects: 0, implemented: true, color: '#DEA584'
   }
 ];
 

@@ -9,6 +9,13 @@ import { SQL_LESSONS } from './sql.js';
 import { PYTHON_PRO_LESSONS, JS_GAMES_LESSONS } from './premium.js';
 import { THREEJS_LESSONS, RACING_LESSONS } from './threejs.js';
 import { GITHUB_LESSONS } from './github.js';
+import { JAVA_LESSONS } from './java.js';
+import { TYPESCRIPT_LESSONS } from './typescript.js';
+import { CPP_LESSONS } from './cpp.js';
+import { CSHARP_LESSONS } from './csharp.js';
+import { PHP_LESSONS } from './php.js';
+import { GO_LESSONS } from './go.js';
+import { RUST_LESSONS } from './rust.js';
 import { store } from '../core.js';
 
 const ADMIN_KEY = 'nexora_admin_lessons_v1';
@@ -26,7 +33,7 @@ export function saveAdminLessons(list) {
 
 function buildRegistry(serverAdmin = []) {
   const map = new Map();
-  for (const l of [...PYTHON_LESSONS, ...HTML_LESSONS, ...CSS_LESSONS, ...JS_LESSONS, ...SQL_LESSONS, ...PYTHON_PRO_LESSONS, ...JS_GAMES_LESSONS, ...THREEJS_LESSONS, ...RACING_LESSONS, ...GITHUB_LESSONS]) {
+  for (const l of [...PYTHON_LESSONS, ...HTML_LESSONS, ...CSS_LESSONS, ...JS_LESSONS, ...SQL_LESSONS, ...PYTHON_PRO_LESSONS, ...JS_GAMES_LESSONS, ...THREEJS_LESSONS, ...RACING_LESSONS, ...GITHUB_LESSONS, ...JAVA_LESSONS, ...TYPESCRIPT_LESSONS, ...CPP_LESSONS, ...CSHARP_LESSONS, ...PHP_LESSONS, ...GO_LESSONS, ...RUST_LESSONS]) {
     map.set(l.id, l);
   }
   for (const l of [...adminLessons(), ...(Array.isArray(serverAdmin) ? serverAdmin : [])]) {
