@@ -96,15 +96,20 @@ function initViewer(THREE, gltf) {
   };
   const box1 = preciseBox(root);
   const c1 = box1.getCenter(new THREE.Vector3());
-  const size1 = box1.getSize(new THREE.Vector3());
   root.position.set(-c1.x, -box1.min.y, -c1.z);
   const inner = new THREE.Group(); inner.add(root);
-  inner.scale.setScalar(TARGET_H / Math.max(size1.y || 1, 0.001));
   const spin = new THREE.Group(); spin.add(inner);
   spin.position.y = FEET_Y;
   const wander = new THREE.Group(); wander.add(spin); scene.add(wander);
+  scene.updateMatrixWorld(true);
+  // Размер меряем ПОСЛЕ сборки сцены и один раз поправляем по факту:
+  // замер до сборки у Meshy врал — модель получалась огромной.
+  const fitHeight = () => preciseBox(spin).getSize(new THREE.Vector3()).y || 1;
+  inner.scale.setScalar(TARGET_H / fitHeight());
+  scene.updateMatrixWorld(true);
+  const hAfter = fitHeight();
+  if (Math.abs(hAfter - TARGET_H) > 0.02) inner.scale.multiplyScalar(TARGET_H / hAfter);
   // Контактная тень под ногами: без неё модель выглядит парящей в воздухе.
-  // Живёт в группе прогулки — следует за ней по комнате, но не подпрыгивает.
   const shadow = new THREE.Mesh(
     new THREE.CircleGeometry(0.3, 24),
     new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false })
@@ -117,18 +122,16 @@ function initViewer(THREE, gltf) {
   const dist = (TARGET_H / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.7;
   camera.position.set(0, 0.18, dist);
   camera.lookAt(0, 0, 0);
-  const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  // Клипы из файла: приветствие → покой → прогулка по комнате → домой, как живой человек
+  // Клипы из файла: приветствие один раз, потом спокойная стойка. Без ходьбы.
   const clips = gltf.animations || [];
   // Meshy запекает в кости Hips целое «путешествие» (у ученицы при приветствии
-  //модель уезжает вбок на 42 ед. и назад на 24, в ходьбе подпрыгивает выше позы) —
-  // из-за этого модель скользила и «левитировала». Срезаем только translation у
-  // Hips: вращения тела остаются, перемещением занимается группа прогулки.
+  // модель уезжает вбок на 42 ед. и назад на 24) — из-за этого модель скользила
+  // и «левитировала». Срезаем только translation у Hips: вращения тела остаются,
+  // а модель стоит на месте, пятки всегда на своём уровне.
   for (const c of clips) c.tracks = c.tracks.filter(t => !/hips\.position$/i.test(t.name || ''));
   const findClip = (re) => clips.find(c => re.test(c.name || '')) || null;
   const greetClip = findClip(/wave|hello|greet/i);
   const idleClip = findClip(/idle|rest|stand/i);
-  const walkClip = findClip(/^walking$/i) || findClip(/walk/i);
   const mixer = new THREE.AnimationMixer(root);
   let current = null;
   const playClip = (clip, loop) => {
@@ -144,85 +147,35 @@ function initViewer(THREE, gltf) {
     current = action;
     return action;
   };
+  // Без ходьбы (по запросу владельца): приветствие один раз → спокойная стойка.
   let fsm = 'greet';
-  let pauseEnd = 0, stopsLeft = 3, heading = 0, wentHome = false, bobPhase = 0;
   let greetDeadline = 0;
-  const SPEED = 0.24;
-  const targetPos = new THREE.Vector3(0, 0, 0);
-  const lerpAngle = (a, b, t) => {
-    let d = (b - a) % (Math.PI * 2);
-    if (d > Math.PI) d -= Math.PI * 2;
-    if (d < -Math.PI) d += Math.PI * 2;
-    return a + d * t;
-  };
   const nowMs = () => performance.now();
-  const startPause = (ms) => { fsm = 'pause'; pauseEnd = nowMs() + ms; };
   const endGreeting = () => {
     if (fsm !== 'greet') return;
+    fsm = 'stand';
     if (idleClip) playClip(idleClip, true);
     else if (current) current.fadeOut(0.35); // нет idle: плавно встать в исходную позу, рука не замирает поднятой
-    startPause(1800 + Math.random() * 1200);
   };
   if (greetClip) {
     playClip(greetClip, false);
     greetDeadline = nowMs() + ((greetClip.duration || 3) * 1000) + 500;
   } else {
-    startPause(reduce ? Infinity : 1600);
+    fsm = 'stand';
+    if (idleClip) playClip(idleClip, true);
   }
   mixer.addEventListener('finished', endGreeting);
-  const pickTarget = () => {
-    if (stopsLeft <= 0) { targetPos.set(0, 0, 0); wentHome = true; }
-    else {
-      targetPos.set(Math.random() * 1.1 - 0.55, 0, Math.random() * 0.5 - 0.15);
-      stopsLeft--;
-      wentHome = false;
-    }
-  };
   let raf = 0, disposed = false;
   const el = renderer.domElement;
   // Модель нельзя крутить (по запросу владельца): обработчиков перетаскивания нет
   const clock = new THREE.Clock();
-  const tmp = new THREE.Vector3();
   function tick() {
     if (disposed) return;
     const dt = Math.min(clock.getDelta(), 0.05);
     mixer.update(dt);
-    const t = clock.elapsedTime;
-    // Приветствие обязано завершиться вовремя даже с reduced-motion,
+    // Страховка: приветствие обязано завершиться вовремя,
     // иначе рука навсегда остаётся поднятой («здоровается» без конца).
     if (fsm === 'greet' && greetDeadline && nowMs() > greetDeadline) endGreeting();
-    if (!reduce) {
-      if (fsm === 'pause') {
-        heading = lerpAngle(heading, 0, Math.min(1, dt * 2.2));
-        wander.rotation.y = heading;
-        spin.position.y = FEET_Y + (!walkClip && !idleClip ? Math.sin(t * 1.6) * 0.012 : 0);
-        if (nowMs() >= pauseEnd) {
-          pickTarget();
-          fsm = 'walk';
-          if (walkClip) playClip(walkClip, true);
-        }
-      } else if (fsm === 'walk') {
-        tmp.copy(targetPos).sub(wander.position); tmp.y = 0;
-        const distLeft = tmp.length();
-        if (distLeft < 0.03) {
-          if (wentHome) stopsLeft = 3;
-          if (idleClip) playClip(idleClip, true);
-          spin.position.y = FEET_Y;
-          spin.rotation.z = 0;
-          startPause(wentHome ? 3200 + Math.random() * 1500 : 1400 + Math.random() * 2200);
-        } else {
-          const desired = Math.atan2(tmp.x, tmp.z);
-          heading = lerpAngle(heading, desired, Math.min(1, dt * 4));
-          wander.rotation.y = heading;
-          tmp.normalize();
-          wander.position.addScaledVector(tmp, Math.min(distLeft, SPEED * dt));
-          // Hips-translation срезан — лёгкое покачивание при ходьбе делаем сами
-          bobPhase += dt * 8;
-          spin.position.y = FEET_Y + Math.abs(Math.sin(bobPhase)) * 0.028;
-          spin.rotation.z = Math.sin(bobPhase * 0.5) * 0.02;
-        }
-      }
-    }
     renderer.render(scene, camera);
     raf = requestAnimationFrame(tick);
   }
