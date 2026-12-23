@@ -1,7 +1,7 @@
 // ─── NEXORA ACADEMY · Главная страница ──────────────────────────────────────
 
-import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, currentUser, openAuth, LEVEL_NAMES, ACHIEVEMENTS, computeStreak, recordActivity, dailyQuests, DAILY_BONUS_NEX, claimDailyBonus } from './core-academy.js?v=authfix13';
-import { lessonsOfCourse } from './content/index.js?v=authfix13';
+import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, currentUser, openAuth, LEVEL_NAMES, ACHIEVEMENTS, computeStreak, recordActivity, dailyQuests, DAILY_BONUS_NEX, claimDailyBonus } from './core-academy.js?v=authfix14';
+import { lessonsOfCourse } from './content/index.js?v=authfix14';
 import { COURSES, LEVEL_LABELS } from './content/courses.js';
 import { mountDailyChallenge } from './daily-challenge.js';
 
@@ -305,7 +305,7 @@ window.addEventListener('nexora:auth', mountAcademyHeader);
 // ─── «Что нового»: блок на главной, метка прочтения в localStorage ────────
 try {
   const VIA = [
-    { id: 'mascotpage', t: 'Окно персонажа', d: 'Ученица помогает учиться и задаёт вопросы, а в свободном стиле с ней можно играть вдвоём. Загляните на новую страницу!' },
+    { id: 'mascotpage', t: 'Окно персонажа', d: 'Она встречает сообщением «Отдохнём или повторим темы?»: нажми «Поучимся» — шторка примерочной опустится, и перед тобой уже ученица; «Отдохнём» возвращает её свободный образ и игры вдвоём.' },
     { id: 'dailyhub', t: 'Хаб дня на главной', d: 'Серия дней обучения, ежедневный бонус +50 NEX и кнопка случайного урока — теперь прямо на главной странице.' },
     { id: 'mobile', t: 'Мобильная версия приложения', d: 'На телефоне сайт теперь сам включается в мобильный режим: нижняя навигация, крупные кнопки и выдвижное меню в уроках.' },
     { id: 'nightfix', t: 'Ночной апдейт интерфейса', d: 'Исправили места, где контент не помещался на экран, и добавили конфетти за новые достижения.' },

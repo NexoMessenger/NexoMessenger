@@ -9,7 +9,7 @@
 // Слияние при загрузке из облака: XP — максимум, completed/awarded — объединение.
 
 import { getConfig } from './config.js';
-import { currentUser } from './core.js?v=authfix13';
+import { currentUser } from './core.js?v=authfix14';
 
 let clientP = null;
 let timer = null;

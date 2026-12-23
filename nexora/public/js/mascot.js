@@ -1,9 +1,10 @@
-// ─── Наш персонаж: окно маскота ─────────────────────────────────────────────
-// Ученица учится с тобой: приветствие по серии, совет дня, случайный урок и
-// викторина с вопросами из настоящих уроков. В свободном стиле с ней можно
-// играть вдвоём: «Камень-ножницы-бумага» и проверка реакции.
-// Если в images/mascot лежит model-<стиль>.glb — вместо картинки включается
-// живой 3D-вьювер (three.js): модель центрируется, вращается и тянется пальцем.
+// ─── Наш персонаж: сцена наверху, сообщение и выбор режима ─────────────────
+// Она встречает сообщением «Отдохнём или повторим темы?». По умолчанию —
+// отдыхный (свободный) образ. Кнопка «Поучимся» опускает шторку примерочной:
+// две секунды — и она уже ученица для учёбы; «Отдохнём» возвращает отдыхный
+// образ и игры вдвоём. Если в images/mascot лежит GLB-модель образа
+// (model-casual.glb / model-schoolgirl.glb) — в сцене включается живой
+// 3D-вьювер (three.js): модель центрируется, вращается и тянется пальцем.
 import {
   $, $$, esc, icon, initChrome, mountAcademyHeader,
   loadState, computeStreak, addNex,
@@ -20,11 +21,14 @@ const dayKey = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const confetti = () => { try { window.dispatchEvent(new CustomEvent('nexora:confetti')); } catch { /* noop */ } };
 
-// ─── 3D-вьювер: GLB-модель, если файл на месте; иначе картинка ────────────
-const MODELS = {
-  schoolgirl: 'images/mascot/model-schoolgirl.glb',
-  casual: 'images/mascot/model-casual.glb',
-};
+// ─── Сцена: картинка или живой 3D-вьювер ────────────────────────────────────
+const stageImg = document.getElementById('mascotImg');
+const canvasWrap = document.getElementById('mascotCanvas');
+const stageHint = document.getElementById('mascotHint');
+const curtain = document.getElementById('fittingCurtain');
+const IMGS = { casual: 'images/mascot/mascot-casual.jpg', study: 'images/mascot/mascot-schoolgirl.jpg' };
+const GLBS = { casual: 'images/mascot/model-casual.glb', study: 'images/mascot/model-schoolgirl.glb' };
+
 function loadScript(src) {
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
@@ -42,14 +46,23 @@ function ensureThree() {
   }
   return threePromise;
 }
-function initViewer(wrap, img, hint, THREE, root) {
-  const W = wrap.clientWidth || 360, H = wrap.clientHeight || 440;
+let viewerDisposers = [];
+function disposeViewer() {
+  viewerDisposers.forEach(fn => { try { fn(); } catch { /* noop */ } });
+  viewerDisposers = [];
+  if (canvasWrap) { canvasWrap.innerHTML = ''; canvasWrap.classList.remove('on'); }
+  if (stageImg) stageImg.style.visibility = '';
+  if (stageHint) stageHint.hidden = true;
+}
+function initViewer(THREE, root) {
+  if (!canvasWrap) return null;
+  const W = canvasWrap.clientWidth || 360, H = canvasWrap.clientHeight || 440;
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
-  catch { return; }
+  catch { return null; }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(W, H, false);
-  wrap.appendChild(renderer.domElement);
+  canvasWrap.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, W / H, 0.1, 100);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x1d3325, 0.95));
@@ -69,53 +82,109 @@ function initViewer(wrap, img, hint, THREE, root) {
   camera.position.set(0, 0.15, dist);
   camera.lookAt(0, 0, 0);
   const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  let dragging = false, px = 0, py = 0;
+  let dragging = false, px = 0, py = 0, raf = 0, disposed = false;
   const el = renderer.domElement;
-  el.addEventListener('pointerdown', (e) => { dragging = true; px = e.clientX; py = e.clientY; try { el.setPointerCapture(e.pointerId); } catch { /* noop */ } });
-  el.addEventListener('pointermove', (e) => {
+  const down = (e) => { dragging = true; px = e.clientX; py = e.clientY; try { el.setPointerCapture(e.pointerId); } catch { /* noop */ } };
+  const move = (e) => {
     if (!dragging) return;
     group.rotation.y += (e.clientX - px) * 0.01;
     group.rotation.x = Math.max(-0.6, Math.min(0.6, group.rotation.x + (e.clientY - py) * 0.008));
     px = e.clientX; py = e.clientY;
-  });
+  };
   const stop = () => { dragging = false; };
+  el.addEventListener('pointerdown', down);
+  el.addEventListener('pointermove', move);
   el.addEventListener('pointerup', stop);
   el.addEventListener('pointercancel', stop);
   (function tick() {
-    if (!document.contains(el)) return;
+    if (disposed) return;
     if (!dragging && !reduce) group.rotation.y += 0.008;
     renderer.render(scene, camera);
-    requestAnimationFrame(tick);
+    raf = requestAnimationFrame(tick);
   })();
+  let ro = null;
   if (window.ResizeObserver) {
-    new ResizeObserver(() => {
-      const w2 = wrap.clientWidth, h2 = wrap.clientHeight;
+    ro = new ResizeObserver(() => {
+      const w2 = canvasWrap.clientWidth, h2 = canvasWrap.clientHeight;
       if (w2 && h2) { renderer.setSize(w2, h2, false); camera.aspect = w2 / h2; camera.updateProjectionMatrix(); }
-    }).observe(wrap);
+    });
+    ro.observe(canvasWrap);
   }
-  wrap.classList.add('on');
-  if (img) img.style.visibility = 'hidden';
-  if (hint) hint.hidden = false;
+  canvasWrap.classList.add('on');
+  if (stageImg) stageImg.style.visibility = 'hidden';
+  if (stageHint) stageHint.hidden = false;
+  return () => {
+    disposed = true;
+    cancelAnimationFrame(raf);
+    if (ro) ro.disconnect();
+    el.removeEventListener('pointerdown', down);
+    el.removeEventListener('pointermove', move);
+    el.removeEventListener('pointerup', stop);
+    el.removeEventListener('pointercancel', stop);
+    try { renderer.dispose(); } catch { /* noop */ }
+    if (el.parentNode) el.parentNode.removeChild(el);
+  };
 }
-function mountStage(stage) {
-  const key = stage.getAttribute('data-model');
-  const glb = MODELS[key];
-  const wrap = stage.querySelector('.mascot-canvas');
-  const img = stage.querySelector('img');
-  const hint = stage.querySelector('.mascot-hint');
-  if (!glb || !wrap || typeof fetch !== 'function') return;
+let viewerSeq = 0;
+function loadModel(mode) {
+  viewerSeq++;
+  const my = viewerSeq;
+  disposeViewer();
+  const glb = GLBS[mode];
+  if (!glb || typeof fetch !== 'function' || !canvasWrap) return;
   fetch(glb, { method: 'HEAD' })
     .then((res) => (res && res.ok ? ensureThree() : null))
     .then((THREE) => {
-      if (!THREE || !THREE.GLTFLoader) return null;
+      if (my !== viewerSeq || !THREE || !THREE.GLTFLoader) return null;
       return new Promise((resolve) => {
         new THREE.GLTFLoader().load(glb, (gltf) => resolve(gltf), undefined, () => resolve(null));
       });
     })
-    .then((gltf) => { if (gltf) initViewer(wrap, img, hint, window.THREE, gltf.scene); })
+    .then((gltf) => {
+      if (my !== viewerSeq || !gltf) return;
+      const dispose = initViewer(window.THREE, gltf.scene);
+      if (dispose) viewerDisposers.push(dispose);
+    })
     .catch(() => { /* модели пока нет — остаётся картинка */ });
 }
-$$('.mascot-stage[data-model]').forEach(mountStage);
+
+// ─── Режимы: отдыхный образ по умолчанию, «Поучимся» — за шторкой ученица ───
+let mode = 'casual';
+try { const saved = localStorage.getItem('nexora:mascotMode'); if (saved === 'study' || saved === 'casual') mode = saved; } catch { /* noop */ }
+let transitioning = false;
+function swapVisual(m) {
+  if (stageImg) stageImg.setAttribute('src', IMGS[m]);
+  const speech = document.getElementById('speechText');
+  if (speech) speech.textContent = m === 'study'
+    ? 'Отлично, переоделась! Ну что, повторим темы?'
+    : 'Привет! Отдохнём или повторим темы?';
+  const panelStudy = document.getElementById('panelStudy');
+  if (panelStudy) panelStudy.hidden = m !== 'study';
+  const panelPlay = document.getElementById('panelPlay');
+  if (panelPlay) panelPlay.hidden = m !== 'casual';
+  const bRest = document.getElementById('modeRest');
+  const bStudy = document.getElementById('modeStudy');
+  if (bRest) bRest.classList.toggle('is-on', m === 'casual');
+  if (bStudy) bStudy.classList.toggle('is-on', m === 'study');
+  loadModel(m);
+}
+function setMode(next) {
+  if (next === mode || transitioning) return;
+  mode = next;
+  transitioning = true;
+  try { localStorage.setItem('nexora:mascotMode', next); } catch { /* noop */ }
+  if (curtain) curtain.classList.add('is-down');
+  setTimeout(() => swapVisual(next), 620);
+  setTimeout(() => {
+    if (curtain) curtain.classList.remove('is-down');
+    transitioning = false;
+  }, 2000);
+}
+swapVisual(mode);
+const btnRest = document.getElementById('modeRest');
+const btnStudy = document.getElementById('modeStudy');
+if (btnRest) btnRest.addEventListener('click', () => setMode('casual'));
+if (btnStudy) btnStudy.addEventListener('click', () => setMode('study'));
 
 // ─── Ученица: приветствие, совет дня, случайный урок ───────────────────────
 try {
@@ -281,4 +350,97 @@ try {
       }
     });
   }
+} catch { /* игра не критична */ }
+
+// ─── Свободный стиль: крестики-нолики против неё ────────────────────────────
+try {
+  const cells = $$('.ttt-cell');
+  const tttStatus = document.getElementById('tttStatus');
+  const tttScoreEl = document.getElementById('tttScore');
+  const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  let board = Array(9).fill('');
+  let over = false;
+  let ttt = { you: 0, her: 0, draw: 0 };
+  try { const saved = JSON.parse(localStorage.getItem('nexora:tttScore') || 'null'); if (saved && typeof saved.you === 'number') ttt = saved; } catch { /* noop */ }
+  const winnerOf = (b) => {
+    for (const [a, c, d] of LINES) if (b[a] && b[a] === b[c] && b[a] === b[d]) return { who: b[a], line: [a, c, d] };
+    return null;
+  };
+  const paintTtt = (winLine = null) => {
+    cells.forEach((cell, i) => {
+      cell.textContent = board[i] === 'X' ? '✕' : board[i] === 'O' ? '○' : '';
+      cell.disabled = !!board[i] || over;
+      cell.classList.toggle('win', !!winLine && winLine.includes(i));
+    });
+    if (tttScoreEl) tttScoreEl.textContent = `Ты: ${ttt.you} · Она: ${ttt.her} · Ничьи: ${ttt.draw}`;
+  };
+  const saveTtt = () => { try { localStorage.setItem('nexora:tttScore', JSON.stringify(ttt)); } catch { /* noop */ } };
+  const mascotMove = () => {
+    const tryWin = (mark) => {
+      for (let i = 0; i < 9; i++) {
+        if (board[i]) continue;
+        board[i] = mark;
+        const w = winnerOf(board);
+        board[i] = '';
+        if (w) return i;
+      }
+      return -1;
+    };
+    let i = tryWin('O');
+    if (i < 0) i = tryWin('X');
+    if (i < 0 && !board[4]) i = 4;
+    if (i < 0) {
+      const corners = [0, 2, 6, 8].filter(c => !board[c]);
+      const pool = corners.length ? corners : board.map((v, idx) => v ? -1 : idx).filter(v => v >= 0);
+      i = pool[Math.floor(Math.random() * pool.length)];
+    }
+    if (i >= 0) board[i] = 'O';
+  };
+  const finishIfEnded = () => {
+    const w = winnerOf(board);
+    if (w) {
+      over = true;
+      if (w.who === 'X') {
+        ttt.you++;
+        if (tttStatus) tttStatus.textContent = 'Ты выиграл! Партия за тобой.';
+        confetti();
+        addNex(5, `mascotTtt:${dayKey()}`, 'Победа над маскотом в «Крестики-нолики»', 'bonus');
+      } else {
+        ttt.her++;
+        if (tttStatus) tttStatus.textContent = 'Она выиграла эту партию. Реванш?';
+      }
+      saveTtt(); paintTtt(w.line);
+      return true;
+    }
+    if (!board.includes('')) {
+      over = true;
+      ttt.draw++;
+      if (tttStatus) tttStatus.textContent = 'Ничья! Ещё партию?';
+      saveTtt(); paintTtt();
+      return true;
+    }
+    return false;
+  };
+  cells.forEach((cell, i) => {
+    cell.addEventListener('click', () => {
+      if (over || board[i]) return;
+      board[i] = 'X';
+      if (!finishIfEnded()) {
+        mascotMove();
+        if (!finishIfEnded()) {
+          paintTtt();
+          if (tttStatus) tttStatus.textContent = 'Твой ход — кликай клетки.';
+          return;
+        }
+      }
+    });
+  });
+  const restart = document.getElementById('tttRestart');
+  if (restart) restart.addEventListener('click', () => {
+    board = Array(9).fill('');
+    over = false;
+    if (tttStatus) tttStatus.textContent = 'Твой ход — кликай клетки.';
+    paintTtt();
+  });
+  paintTtt();
 } catch { /* игра не критична */ }

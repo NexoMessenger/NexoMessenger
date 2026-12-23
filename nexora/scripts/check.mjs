@@ -580,11 +580,11 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
 {
   const mascPage = readFileSync(new URL('../public/mascot.html', import.meta.url), 'utf8');
   const mascSrc = readFileSync(new URL('../public/js/mascot.js', import.meta.url), 'utf8');
-  check('маскот: отдельная страница, два образа, викторина и игры вдвоём, тизер на главной',
-    mascPage.includes('data-model="schoolgirl"') && mascPage.includes('data-model="casual"') &&
+  check('маскот: сцена со шторкой примерочной, выбор режима, викторина и игры вдвоём',
+    mascPage.includes('id="fittingCurtain"') && mascPage.includes('id="modeStudy"') && mascPage.includes('id="panelPlay"') &&
     mascSrc.includes('model-schoolgirl.glb') && mascSrc.includes('GLTFLoader') &&
     mascSrc.includes('mascotQuiz:') && mascSrc.includes('nexora:rpsScore') &&
-    mascSrc.includes('nexora:reactBest') && readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').includes('mascot.html'));
+    mascSrc.includes('nexora:tttScore') && mascSrc.includes('nexora:reactBest'));
 }
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);

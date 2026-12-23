@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Наш персонаж — NEXORA ACADEMY</title>
-<meta name="description" content="Маскот Академии NEXORA: ученица помогает учиться и задаёт вопросы, а в свободном стиле с ней можно играть вдвоём.">
+<meta name="description" content="Маскот Академии NEXORA: приветствие «Отдохнём или повторим темы?», шторка примерочной меняет образ — ученица для учёбы, свободный стиль для игр вдвоём.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='3' y='3' width='58' height='58' rx='19' fill='%2300C978'/%3E%3Cellipse cx='21' cy='13' rx='11' ry='5.5' fill='%23FFFFFF' opacity='0.22' transform='rotate(-16 21 13)'/%3E%3Cpath d='M21 46V20L43 46V20' stroke='%23F5FFF9' stroke-width='8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='49' cy='14' r='4' fill='%23F5FFF9'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/NexoMessenger/css/style.css">
 <link rel="stylesheet" href="/NexoMessenger/css/components.css">
-<link rel="stylesheet" href="/NexoMessenger/css/academy.css?v=academy23">
+<link rel="stylesheet" href="/NexoMessenger/css/academy.css?v=academy24">
 <link rel="stylesheet" href="/NexoMessenger/css/responsive.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
@@ -41,65 +41,92 @@
 </header>
 
 <main class="container" style="padding-top:28px;padding-bottom:36px">
-  <h1 style="margin:0 0 6px">Наш персонаж</h1>
-  <p style="color:var(--muted);margin:0 0 6px;max-width:640px">У неё два образа. Ученица учится вместе с тобой: приветствует, даёт совет дня и задаёт вопросы из уроков. В свободном стиле с ней можно играть вдвоём.</p>
+  <h1 style="margin:0 0 6px;text-align:center">Наш персонаж</h1>
+  <p style="color:var(--muted);margin:0 auto;max-width:620px;text-align:center">Она встречает сообщением: отдохнуть или повторить темы? Нажми — и за шторкой примерочной она сменит образ.</p>
 
-  <!-- Ученица: учёба вместе -->
-  <section class="mascot-zone" id="study">
-    <h2>Ученица — учимся вместе</h2>
-    <div class="mascot-grid">
-      <div class="mascot-stage" data-model="schoolgirl">
-        <img src="/NexoMessenger/images/mascot/mascot-schoolgirl.jpg" alt="Маскот Академии — ученица" loading="lazy">
-        <div class="mascot-canvas"></div>
-        <span class="mascot-hint" hidden>Тяни, чтобы вращать</span>
-      </div>
-      <div class="route-card mascot-panel">
-        <p class="mascot-hello" id="studyHello">Привет!</p>
-        <p class="mascot-tip" id="studyTip">Совет дня: маленькие шаги каждый день.</p>
-        <div class="mascot-btns">
-          <a class="btn btn-primary" href="dashboard.html">Продолжить обучение</a>
-          <a class="btn btn-ghost" id="studyLuck" href="/NexoMessenger/learn/python/python-001">Случайный урок</a>
-        </div>
-        <h3 style="margin:22px 0 8px;font-size:17px">Викторина от ученицы</h3>
-        <p class="mascot-sub">Вопросы — из настоящих уроков Академии. Первый верный ответ дня: +10 NEX.</p>
-        <div id="quizBox">
-          <p class="try-q" id="quizQ">Готовим вопрос…</p>
-          <div class="try-opts" id="quizOpts"></div>
-          <p class="mascot-feedback" id="quizFeedback" aria-live="polite"></p>
-          <button type="button" class="btn btn-ghost" id="quizNext" hidden>Следующий вопрос</button>
-        </div>
+  <section class="mascot-top">
+    <div class="mascot-stage" id="mascotStage">
+      <img id="mascotImg" src="/NexoMessenger/images/mascot/mascot-casual.jpg" alt="Наш персонаж" loading="lazy">
+      <div class="mascot-canvas" id="mascotCanvas"></div>
+      <div class="fitting-curtain" id="fittingCurtain" aria-hidden="true"><span class="fitting-glyph">&lt;/&gt;</span></div>
+      <span class="mascot-hint" id="mascotHint" hidden>Тяни, чтобы вращать</span>
+    </div>
+    <div class="speech-bubble">
+      <p id="speechText">Привет! Отдохнём или повторим темы?</p>
+      <div class="speech-btns">
+        <button type="button" class="btn btn-ghost" id="modeRest">Отдохнём</button>
+        <button type="button" class="btn btn-primary" id="modeStudy">Поучимся</button>
       </div>
     </div>
   </section>
 
   <!-- Свободный стиль: игры вдвоём -->
-  <section class="mascot-zone" id="play">
-    <h2>Свободный стиль — играем вдвоём</h2>
-    <div class="mascot-grid">
-      <div class="mascot-stage" data-model="casual">
-        <img src="/NexoMessenger/images/mascot/mascot-casual.jpg" alt="Маскот Академии — свободный стиль" loading="lazy">
-        <div class="mascot-canvas"></div>
-        <span class="mascot-hint" hidden>Тяни, чтобы вращать</span>
+  <section class="mascot-panel-wrap" id="panelPlay">
+    <h2>Играем вдвоём</h2>
+    <div class="mascot-games2">
+      <div class="route-card mascot-panel">
+        <h3 style="margin:0 0 4px;font-size:17px">Камень, ножницы, бумага</h3>
+        <p class="mascot-sub">Ты против неё. Первая победа дня: +5 NEX.</p>
+        <div class="rps-mascot" id="rpsMascot" aria-hidden="true">🤔</div>
+        <p class="rps-result" id="rpsResult" aria-live="polite">Выбери ход ниже — она уже загадала свой.</p>
+        <div class="try-opts">
+          <button type="button" class="try-opt rps-btn" data-move="rock" aria-label="Камень">✊</button>
+          <button type="button" class="try-opt rps-btn" data-move="paper" aria-label="Бумага">🤚</button>
+          <button type="button" class="try-opt rps-btn" data-move="scissors" aria-label="Ножницы">✌️</button>
+        </div>
+        <p class="mascot-sub" id="rpsScore" style="margin-top:10px">Ты: 0 · Она: 0 · Ничьи: 0</p>
       </div>
-      <div class="mascot-games">
-        <div class="route-card mascot-panel">
-          <h3 style="margin:0 0 4px;font-size:17px">Камень, ножницы, бумага</h3>
-          <p class="mascot-sub">Ты против неё. Первая победа дня: +5 NEX.</p>
-          <div class="rps-mascot" id="rpsMascot" aria-hidden="true">🤔</div>
-          <p class="rps-result" id="rpsResult" aria-live="polite">Выбери ход ниже — она уже загадала свой.</p>
-          <div class="try-opts">
-            <button type="button" class="try-opt rps-btn" data-move="rock" aria-label="Камень">✊</button>
-            <button type="button" class="try-opt rps-btn" data-move="paper" aria-label="Бумага">🤚</button>
-            <button type="button" class="try-opt rps-btn" data-move="scissors" aria-label="Ножницы">✌️</button>
-          </div>
-          <p class="mascot-sub" id="rpsScore" style="margin-top:10px">Ты: 0 · Она: 0 · Ничьи: 0</p>
+      <div class="route-card mascot-panel">
+        <h3 style="margin:0 0 4px;font-size:17px">Поймай зелёный</h3>
+        <p class="mascot-sub">Нажми, когда поле позеленеет. Новый рекорд дня: +10 NEX.</p>
+        <button type="button" class="react-box" id="reactBox"><span id="reactStatus">Нажми, чтобы стартовать</span></button>
+        <p class="mascot-sub" id="reactBest" style="margin-top:10px">Рекорд: пока нет</p>
+      </div>
+      <div class="route-card mascot-panel">
+        <h3 style="margin:0 0 4px;font-size:17px">Крестики-нолики</h3>
+        <p class="mascot-sub">Ты — крестики, она — нолики. Первая победа дня: +5 NEX.</p>
+        <div class="ttt-grid" id="tttGrid">
+          <button type="button" class="ttt-cell" data-i="0" aria-label="Клетка 1"></button>
+          <button type="button" class="ttt-cell" data-i="1" aria-label="Клетка 2"></button>
+          <button type="button" class="ttt-cell" data-i="2" aria-label="Клетка 3"></button>
+          <button type="button" class="ttt-cell" data-i="3" aria-label="Клетка 4"></button>
+          <button type="button" class="ttt-cell" data-i="4" aria-label="Клетка 5"></button>
+          <button type="button" class="ttt-cell" data-i="5" aria-label="Клетка 6"></button>
+          <button type="button" class="ttt-cell" data-i="6" aria-label="Клетка 7"></button>
+          <button type="button" class="ttt-cell" data-i="7" aria-label="Клетка 8"></button>
+          <button type="button" class="ttt-cell" data-i="8" aria-label="Клетка 9"></button>
         </div>
-        <div class="route-card mascot-panel">
-          <h3 style="margin:0 0 4px;font-size:17px">Поймай зелёный</h3>
-          <p class="mascot-sub">Нажми, когда поле позеленеет. Новый рекорд дня: +10 NEX.</p>
-          <button type="button" class="react-box" id="reactBox"><span id="reactStatus">Нажми, чтобы стартовать</span></button>
-          <p class="mascot-sub" id="reactBest" style="margin-top:10px">Рекорд: пока нет</p>
+        <p class="rps-result" id="tttStatus" aria-live="polite">Твой ход — кликай клетки.</p>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button type="button" class="btn btn-ghost" id="tttRestart">Ещё партию</button>
+          <span class="mascot-sub" id="tttScore" style="margin:0">Ты: 0 · Она: 0 · Ничьи: 0</span>
         </div>
+      </div>
+      <div class="route-card mascot-panel chess-soon">
+        <h3 style="margin:0 0 4px;font-size:17px">♞ Шахматы</h3>
+        <p class="mascot-sub">Классика для двоих — появится здесь следом за крестиками-ноликами. Пока сыграй в КНБ или реакцию.</p>
+        <button type="button" class="btn btn-ghost" disabled>Скоро</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Ученица: учёба вместе -->
+  <section class="mascot-panel-wrap" id="panelStudy" hidden>
+    <h2>Учимся вместе</h2>
+    <div class="route-card mascot-panel">
+      <p class="mascot-hello" id="studyHello">Привет!</p>
+      <p class="mascot-tip" id="studyTip">Совет дня: маленькие шаги каждый день.</p>
+      <div class="mascot-btns">
+        <a class="btn btn-primary" href="dashboard.html">Продолжить обучение</a>
+        <a class="btn btn-ghost" id="studyLuck" href="/NexoMessenger/learn/python/python-001">Случайный урок</a>
+      </div>
+      <h3 style="margin:22px 0 8px;font-size:17px">Викторина от ученицы</h3>
+      <p class="mascot-sub">Вопросы — из настоящих уроков Академии. Первый верный ответ дня: +10 NEX.</p>
+      <div id="quizBox">
+        <p class="try-q" id="quizQ">Готовим вопрос…</p>
+        <div class="try-opts" id="quizOpts"></div>
+        <p class="mascot-feedback" id="quizFeedback" aria-live="polite"></p>
+        <button type="button" class="btn btn-ghost" id="quizNext" hidden>Следующий вопрос</button>
       </div>
     </div>
   </section>
@@ -113,6 +140,6 @@
   </div>
 </footer>
 
-<script type="module" src="/NexoMessenger/js/mascot.js?v=authfix13"></script>
+<script type="module" src="/NexoMessenger/js/mascot.js?v=authfix14"></script>
 </body>
 </html>

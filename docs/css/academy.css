@@ -2120,3 +2120,22 @@ html { overflow-x: clip; }
 .mascot-teaser-text { flex: 1; min-width: min(190px, 100%); }
 .mascot-teaser-text p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 @media (max-width: 900px) { .mascot-grid { grid-template-columns: 1fr; } }
+
+/* ─── Маскот: сцена наверху, шторка примерочной, пузырь речи ──────────────── */
+.mascot-top { display: flex; flex-direction: column; align-items: center; gap: 18px; margin-top: 20px; }
+.mascot-top .mascot-stage { width: min(460px, 100%); }
+.fitting-curtain { position: absolute; inset: 0; z-index: 3; transform: translateY(-103%); transition: transform .55s cubic-bezier(.4,0,.2,1); background: repeating-linear-gradient(90deg, #0c3020 0 26px, #06231a 26px 52px); border-bottom: 3px solid rgba(var(--green-rgb),.55); display: grid; place-items: center; box-shadow: 0 14px 34px rgba(0,0,0,.5); }
+.fitting-curtain.is-down { transform: translateY(0); }
+.fitting-glyph { font-family: 'JetBrains Mono', Consolas, monospace; font-weight: 800; color: var(--green); background: rgba(0,0,0,.4); padding: 8px 16px; border-radius: 99px; border: 1px solid rgba(var(--green-rgb),.45); }
+.speech-bubble { position: relative; background: var(--card); border: 1px solid rgba(var(--green-rgb),.32); border-radius: 20px; padding: 18px 20px 16px; max-width: 540px; width: 100%; text-align: center; box-shadow: 0 14px 36px rgba(0,0,0,.35); }
+.speech-bubble::before { content: ''; position: absolute; top: -10px; left: 50%; width: 18px; height: 18px; transform: translateX(-50%) rotate(45deg); background: var(--card); border-left: 1px solid rgba(var(--green-rgb),.32); border-top: 1px solid rgba(var(--green-rgb),.32); }
+.speech-bubble p { margin: 0 0 12px; font-weight: 800; font-size: 17px; line-height: 1.4; }
+.speech-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.speech-btns button.is-on { box-shadow: 0 0 0 2px rgba(var(--green-rgb),.6), 0 8px 20px rgba(var(--green-rgb),.25); }
+.mascot-panel-wrap { max-width: 900px; margin: 26px auto 0; width: 100%; }
+.mascot-games2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 18px; }
+.ttt-grid { display: grid; grid-template-columns: repeat(3, 72px); gap: 8px; justify-content: center; margin: 10px 0 12px; }
+.ttt-cell { width: 72px; height: 72px; font-size: 30px; font-weight: 800; border-radius: 16px; border: 1px solid var(--line); background: rgba(255,255,255,.03); color: var(--text); cursor: pointer; }
+.ttt-cell:disabled { cursor: default; }
+.ttt-cell.win { border-color: var(--green); background: rgba(var(--green-rgb),.18); }
+.chess-soon { opacity: .78; }
