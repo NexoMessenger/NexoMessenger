@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Портфолио — NEXORA CLOUD (пример шаблона)</title>
+<meta name="description" content="Пример статического шаблона «Портфолио» из конструктора NEXORA CLOUD.">
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#070b09; color:#f5fff9; }
+  .wrap { max-width:1080px; margin:0 auto; padding:0 20px; }
+  .hero { text-align:center; padding:84px 20px; }
+  h1 { font-size:clamp(30px,5vw,50px); }
+  .btn { display:inline-block; background:#00c978; color:#fff; font-weight:800; padding:14px 28px; border-radius:12px; text-decoration:none; }
+  section { padding:52px 0; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:16px; }
+  .tile { min-height:150px; border-radius:16px; padding:16px; display:flex; align-items:flex-end; background:linear-gradient(140deg,#00c97855,#0d1712);border:1px solid rgba(255,255,255,.12);margin:0 }
+  footer { border-top:1px solid rgba(255,255,255,.1); padding:24px; text-align:center; opacity:.7; font-size:13px; }
+</style>
+</head>
+<body>
+<section class="hero">
+  <h1>Имя Фамилия</h1>
+  <p>Дизайнер интерфейсов · создаю продукты, которыми пользуются каждый день</p>
+  <a class="btn" href="#">Связаться</a>
+</section>
+<section><div class="wrap">
+  <h2>Избранные работы</h2>
+  <div class="grid">
+    <figure class="tile"><figcaption>Мобильное приложение для банка</figcaption></figure>
+    <figure class="tile"><figcaption>Лендинг для медицинского стартапа</figcaption></figure>
+    <figure class="tile"><figcaption>Дашборд аналитики SaaS</figcaption></figure>
+  </div>
+</div></section>
+<footer>Сгенерировано конструктором NEXORA CLOUD</footer>
+</body>
+</html>

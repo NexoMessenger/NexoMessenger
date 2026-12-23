@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Наш персонаж — NEXORA ACADEMY</title>
+<meta name="description" content="Маскот Академии NEXORA: приветствие «Отдохнём или повторим темы?», шторка примерочной меняет образ — ученица для учёбы, свободный стиль для игр вдвоём.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='3' y='3' width='58' height='58' rx='19' fill='%2300C978'/%3E%3Cellipse cx='21' cy='13' rx='11' ry='5.5' fill='%23FFFFFF' opacity='0.22' transform='rotate(-16 21 13)'/%3E%3Cpath d='M21 46V20L43 46V20' stroke='%23F5FFF9' stroke-width='8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='49' cy='14' r='4' fill='%23F5FFF9'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/components.css">
+<link rel="stylesheet" href="/css/academy.css?v=academy25">
+<link rel="stylesheet" href="/css/responsive.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="/js/preloader.js?v=tile6"></script>
+<script src="/js/nex-agent.js"></script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="logo" href="/" aria-label="NEXORA ACADEMY — на главную">
+      <span class="logo-mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="19" style="fill:var(--emerald)"/><ellipse cx="21" cy="13" rx="11" ry="5.5" fill="#FFFFFF" opacity="0.22" transform="rotate(-16 21 13)"/><path d="M21 46V20L43 46V20" stroke="#F5FFF9" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49" cy="14" r="4" fill="#F5FFF9"/></svg></span>
+      <span class="logo-text">NEXORA<small style="display:block">ACADEMY</small></span>
+    </a>
+    <span class="demo-badge">Демо-режим</span>
+    <nav class="main-nav" id="main-nav" aria-label="Основная навигация">
+      <a href="/">Главная</a>
+      <a href="/courses">Курсы</a>
+      <a href="/videos.html">Видеоуроки</a><a href="/donate.html">Донат</a>
+      <a href="/playground">Практика</a>
+      <a href="/dashboard.html#projects">Проекты</a>
+      <a href="/playground">Песочница</a>
+      <a href="/dashboard.html#rating">Рейтинг</a>
+    </nav>
+    <div class="header-actions" data-auth-area></div>
+    <button class="burger" id="burger" aria-label="Меню" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 18h16"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="container" style="padding-top:28px;padding-bottom:36px">
+  <h1 style="margin:0 0 6px;text-align:center">Наш персонаж</h1>
+  <p style="color:var(--muted);margin:0 auto;max-width:620px;text-align:center">Она встречает сообщением: отдохнуть или повторить темы? Нажми — и за шторкой примерочной она сменит образ.</p>
+
+  <section class="mascot-top">
+    <div class="mascot-stage mode-rest" id="mascotStage">
+      <svg class="room-bg room-study" viewBox="0 0 800 920" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs><linearGradient id="studyWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16382a"/><stop offset="1" stop-color="#0a1f16"/></linearGradient></defs>
+        <rect width="800" height="920" fill="url(#studyWall)"/>
+        <rect y="810" width="800" height="110" fill="#08130d"/>
+        <rect x="520" y="80" width="210" height="280" rx="10" fill="#dff5e9" opacity="0.28"/>
+        <circle cx="680" cy="132" r="26" fill="#fff7d6" opacity="0.85"/>
+        <rect x="520" y="80" width="210" height="280" rx="10" fill="none" stroke="#0d2a1c" stroke-width="10"/>
+        <line x1="625" y1="80" x2="625" y2="360" stroke="#0d2a1c" stroke-width="8"/>
+        <line x1="520" y1="220" x2="730" y2="220" stroke="#0d2a1c" stroke-width="8"/>
+        <rect x="64" y="104" width="310" height="200" rx="12" fill="#0e2a1e" stroke="#2c5a43" stroke-width="6"/>
+        <text x="92" y="186" font-family="monospace" font-size="46" fill="#9fd8bb" opacity="0.85">&lt;/&gt;</text>
+        <rect x="92" y="214" width="220" height="10" rx="5" fill="#9fd8bb" opacity="0.4"/>
+        <rect x="92" y="238" width="170" height="10" rx="5" fill="#9fd8bb" opacity="0.3"/>
+        <rect x="92" y="262" width="200" height="10" rx="5" fill="#9fd8bb" opacity="0.25"/>
+        <rect x="56" y="348" width="360" height="14" rx="4" fill="#1d3b2a"/>
+        <rect x="76" y="296" width="26" height="52" fill="#2e6b4f"/><rect x="106" y="286" width="22" height="62" fill="#3f7d5c"/><rect x="132" y="302" width="28" height="46" fill="#256b5e"/><rect x="164" y="292" width="20" height="56" fill="#4a8a66"/><rect x="190" y="300" width="24" height="48" fill="#2e6b4f"/><rect x="240" y="298" width="26" height="50" fill="#356f57"/><rect x="272" y="308" width="20" height="40" fill="#22805f"/>
+        <line x1="400" y1="0" x2="400" y2="86" stroke="#0d2a1c" stroke-width="6"/>
+        <polygon points="352,140 448,140 424,84 376,84" fill="#ffd9a0" opacity="0.9"/>
+        <ellipse cx="400" cy="152" rx="120" ry="52" fill="#ffd9a0" opacity="0.14"/>
+        <rect x="36" y="706" width="728" height="18" rx="6" fill="#16382a"/>
+        <rect x="70" y="724" width="16" height="120" fill="#102a1f"/><rect x="714" y="724" width="16" height="120" fill="#102a1f"/>
+        <rect x="566" y="618" width="150" height="90" rx="8" fill="#0d2a1c"/><rect x="578" y="630" width="126" height="66" rx="4" fill="#14532d"/>
+        <rect x="590" y="642" width="80" height="8" rx="4" fill="#7dffb0" opacity="0.8"/><rect x="590" y="658" width="104" height="8" rx="4" fill="#55dcff" opacity="0.7"/><rect x="590" y="674" width="64" height="8" rx="4" fill="#ffc24d" opacity="0.7"/>
+        <rect x="556" y="702" width="170" height="10" rx="5" fill="#0d2a1c"/>
+        <rect x="120" y="676" width="90" height="26" rx="4" fill="#dff5e9" opacity="0.75" transform="rotate(-4 165 689)"/>
+        <rect x="470" y="678" width="54" height="28" rx="6" fill="#256b5e"/>
+        <path d="M96 706 q-8 -70 26 -104 M104 706 q6 -80 -18 -118 M112 706 q22 -64 6 -110" stroke="#2e7d52" stroke-width="10" fill="none" stroke-linecap="round"/>
+        <rect x="78" y="706" width="52" height="46" rx="8" fill="#1d3b2a"/>
+        <ellipse cx="400" cy="852" rx="190" ry="24" fill="#000000" opacity="0.35"/>
+      </svg>
+      <svg class="room-bg room-rest" viewBox="0 0 800 920" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs><linearGradient id="restWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#241a33"/><stop offset="1" stop-color="#120d1f"/></linearGradient></defs>
+        <rect width="800" height="920" fill="url(#restWall)"/>
+        <rect y="800" width="800" height="120" fill="#0d0918"/>
+        <rect x="516" y="78" width="214" height="280" rx="10" fill="#2b3a67"/>
+        <circle cx="588" cy="140" r="30" fill="#f4f1de"/>
+        <circle cx="660" cy="120" r="3" fill="#ffffff" opacity="0.9"/><circle cx="700" cy="170" r="2.5" fill="#ffffff" opacity="0.7"/><circle cx="560" cy="200" r="2.5" fill="#ffffff" opacity="0.8"/><circle cx="690" cy="250" r="2" fill="#ffffff" opacity="0.6"/>
+        <rect x="540" y="290" width="46" height="68" fill="#1b2547"/><rect x="596" y="268" width="52" height="90" fill="#1b2547"/><rect x="656" y="298" width="44" height="60" fill="#1b2547"/>
+        <rect x="516" y="78" width="214" height="280" rx="10" fill="none" stroke="#0d0918" stroke-width="10"/>
+        <path d="M40 60 Q 400 170 760 56" stroke="#0d0918" stroke-width="4" fill="none"/>
+        <circle cx="120" cy="86" r="9" fill="#ffd9a0"/><circle cx="220" cy="112" r="9" fill="#ffb3e2"/><circle cx="320" cy="126" r="9" fill="#a0e7ff"/><circle cx="420" cy="126" r="9" fill="#ffd9a0"/><circle cx="520" cy="112" r="9" fill="#b3ffd9"/><circle cx="620" cy="94" r="9" fill="#ffd9a0"/><circle cx="710" cy="76" r="9" fill="#ffb3e2"/>
+        <rect x="88" y="120" width="190" height="140" rx="10" fill="#171126" stroke="#4a3260" stroke-width="6"/>
+        <text x="116" y="202" font-family="monospace" font-size="40" fill="#9fd8bb" opacity="0.85">&lt;/&gt;</text>
+        <rect x="180" y="560" width="440" height="190" rx="44" fill="#3a2440"/>
+        <rect x="150" y="630" width="90" height="150" rx="36" fill="#463054"/>
+        <rect x="560" y="630" width="90" height="150" rx="36" fill="#463054"/>
+        <rect x="255" y="600" width="130" height="100" rx="24" fill="#4d3a5c"/>
+        <rect x="415" y="600" width="130" height="100" rx="24" fill="#4d3a5c"/>
+        <rect x="300" y="690" width="200" height="70" rx="18" fill="#5a436e"/>
+        <line x1="688" y1="430" x2="688" y2="760" stroke="#0d0918" stroke-width="8"/>
+        <polygon points="640,500 736,500 716,416 660,416" fill="#ffcf8a"/>
+        <ellipse cx="688" cy="502" rx="110" ry="70" fill="#ffcf8a" opacity="0.15"/>
+        <ellipse cx="400" cy="852" rx="290" ry="36" fill="#2c1e3a"/>
+        <ellipse cx="400" cy="852" rx="290" ry="36" fill="none" stroke="#4a3260" stroke-width="4"/>
+        <path d="M96 780 q-8 -70 26 -104 M104 780 q6 -80 -18 -118" stroke="#2e7d52" stroke-width="10" fill="none" stroke-linecap="round"/>
+        <rect x="78" y="776" width="52" height="48" rx="8" fill="#241433"/>
+        <ellipse cx="400" cy="828" rx="180" ry="20" fill="#000000" opacity="0.35"/>
+      </svg>
+      <img id="mascotImg" src="/images/mascot/mascot-casual.jpg" alt="Наш персонаж" loading="lazy">
+      <div class="mascot-canvas" id="mascotCanvas"></div>
+      <div class="fitting-curtain" id="fittingCurtain" aria-hidden="true"><span class="fitting-glyph">&lt;/&gt;</span></div>
+      <span class="mascot-hint" id="mascotHint" hidden>Тяни, чтобы вращать</span>
+    </div>
+    <div class="speech-bubble">
+      <p id="speechText">Привет! Отдохнём или повторим темы?</p>
+      <div class="speech-btns">
+        <button type="button" class="btn btn-ghost" id="modeRest">Отдохнём</button>
+        <button type="button" class="btn btn-primary" id="modeStudy">Поучимся</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Свободный стиль: игры вдвоём -->
+  <section class="mascot-panel-wrap" id="panelPlay">
+    <h2>Играем вдвоём</h2>
+    <div class="mascot-games2">
+      <div class="route-card mascot-panel">
+        <h3 style="margin:0 0 4px;font-size:17px">Камень, ножницы, бумага</h3>
+        <p class="mascot-sub">Ты против неё. Первая победа дня: +5 NEX.</p>
+        <div class="rps-mascot" id="rpsMascot" aria-hidden="true">🤔</div>
+        <p class="rps-result" id="rpsResult" aria-live="polite">Выбери ход ниже — она уже загадала свой.</p>
+        <div class="try-opts">
+          <button type="button" class="try-opt rps-btn" data-move="rock" aria-label="Камень">✊</button>
+          <button type="button" class="try-opt rps-btn" data-move="paper" aria-label="Бумага">🤚</button>
+          <button type="button" class="try-opt rps-btn" data-move="scissors" aria-label="Ножницы">✌️</button>
+        </div>
+        <p class="mascot-sub" id="rpsScore" style="margin-top:10px">Ты: 0 · Она: 0 · Ничьи: 0</p>
+      </div>
+      <div class="route-card mascot-panel">
+        <h3 style="margin:0 0 4px;font-size:17px">Поймай зелёный</h3>
+        <p class="mascot-sub">Нажми, когда поле позеленеет. Новый рекорд дня: +10 NEX.</p>
+        <button type="button" class="react-box" id="reactBox"><span id="reactStatus">Нажми, чтобы стартовать</span></button>
+        <p class="mascot-sub" id="reactBest" style="margin-top:10px">Рекорд: пока нет</p>
+      </div>
+      <div class="route-card mascot-panel">
+        <h3 style="margin:0 0 4px;font-size:17px">Крестики-нолики</h3>
+        <p class="mascot-sub">Ты — крестики, она — нолики. Первая победа дня: +5 NEX.</p>
+        <div class="ttt-grid" id="tttGrid">
+          <button type="button" class="ttt-cell" data-i="0" aria-label="Клетка 1"></button>
+          <button type="button" class="ttt-cell" data-i="1" aria-label="Клетка 2"></button>
+          <button type="button" class="ttt-cell" data-i="2" aria-label="Клетка 3"></button>
+          <button type="button" class="ttt-cell" data-i="3" aria-label="Клетка 4"></button>
+          <button type="button" class="ttt-cell" data-i="4" aria-label="Клетка 5"></button>
+          <button type="button" class="ttt-cell" data-i="5" aria-label="Клетка 6"></button>
+          <button type="button" class="ttt-cell" data-i="6" aria-label="Клетка 7"></button>
+          <button type="button" class="ttt-cell" data-i="7" aria-label="Клетка 8"></button>
+          <button type="button" class="ttt-cell" data-i="8" aria-label="Клетка 9"></button>
+        </div>
+        <p class="rps-result" id="tttStatus" aria-live="polite">Твой ход — кликай клетки.</p>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button type="button" class="btn btn-ghost" id="tttRestart">Ещё партию</button>
+          <span class="mascot-sub" id="tttScore" style="margin:0">Ты: 0 · Она: 0 · Ничьи: 0</span>
+        </div>
+      </div>
+      <div class="route-card mascot-panel chess-soon">
+        <h3 style="margin:0 0 4px;font-size:17px">♞ Шахматы</h3>
+        <p class="mascot-sub">Классика для двоих — появится здесь следом за крестиками-ноликами. Пока сыграй в КНБ или реакцию.</p>
+        <button type="button" class="btn btn-ghost" disabled>Скоро</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Ученица: учёба вместе -->
+  <section class="mascot-panel-wrap" id="panelStudy" hidden>
+    <h2>Учимся вместе</h2>
+    <div class="route-card mascot-panel">
+      <p class="mascot-hello" id="studyHello">Привет!</p>
+      <p class="mascot-tip" id="studyTip">Совет дня: маленькие шаги каждый день.</p>
+      <div class="mascot-btns">
+        <a class="btn btn-primary" href="dashboard.html">Продолжить обучение</a>
+        <a class="btn btn-ghost" id="studyLuck" href="/learn/python/python-001">Случайный урок</a>
+      </div>
+      <h3 style="margin:22px 0 8px;font-size:17px">Песочница внутри</h3>
+      <p class="mascot-sub">Пиши код прямо здесь — ученица рядом. Запускай и смотри результат.</p>
+      <iframe class="sandbox-frame" id="sandboxFrame" src="playground.html" title="Песочница Академии" loading="lazy"></iframe>
+      <h3 style="margin:26px 0 8px;font-size:17px">Викторина от ученицы</h3>
+      <p class="mascot-sub">Вопросы — из настоящих уроков Академии. Первый верный ответ дня: +10 NEX.</p>
+      <div id="quizBox">
+        <p class="try-q" id="quizQ">Готовим вопрос…</p>
+        <div class="try-opts" id="quizOpts"></div>
+        <p class="mascot-feedback" id="quizFeedback" aria-live="polite"></p>
+        <button type="button" class="btn btn-ghost" id="quizNext" hidden>Следующий вопрос</button>
+      </div>
+      <h3 style="margin:26px 0 8px;font-size:17px">Поговори с ученицей</h3>
+      <div class="chat-log" id="chatLog" aria-live="polite">
+        <div class="chat-msg chat-her">Привет! Спрашивай про учёбу, викторину или песочницу — или нажми подсказку ниже.</div>
+      </div>
+      <div class="chat-chips">
+        <button type="button" class="try-opt chat-chip" data-q="викторина">Викторина</button>
+        <button type="button" class="try-opt chat-chip" data-q="песочница">Песочница</button>
+        <button type="button" class="try-opt chat-chip" data-q="совет">Совет дня</button>
+        <button type="button" class="try-opt chat-chip" data-q="поиграем">Поиграем?</button>
+        <button type="button" class="try-opt chat-chip" data-q="случайный урок">Случайный урок</button>
+      </div>
+      <form class="chat-form" id="chatForm">
+        <input id="chatInput" type="text" placeholder="Напиши ученице…" autocomplete="off" maxlength="240" aria-label="Сообщение ученице">
+        <button type="submit" class="btn btn-primary">Сказать</button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-bottom">
+    <span>© <span id="yearNow"></span> NEXORA ACADEMY</span>
+    <span class="footer-note">Наш персонаж · Ученица и свободный стиль</span>
+    <a class="footer-top" href="/">На главную</a>
+  </div>
+</footer>
+
+<script type="module" src="/js/mascot.js?v=authfix15"></script>
+</body>
+</html>

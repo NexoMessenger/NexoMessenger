@@ -1,0 +1,12 @@
+{
+  "name": "nexora-auth-server",
+  "private": true,
+  "type": "module",
+  "description": "NEXORA ACADEMY: вход по 6-значному коду на почту (без Supabase, ноль зависимостей)",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

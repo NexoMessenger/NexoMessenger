@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>NEXORA ACADEMY — научись программировать с нуля бесплатно</title>
+<meta name="description" content="NEXORA ACADEMY — бесплатная интерактивная школа программирования: настоящий код в браузере, запуск Python и веб-страниц, наставник NEX, XP за каждый урок.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='3' y='3' width='58' height='58' rx='19' fill='%2300C978'/%3E%3Cellipse cx='21' cy='13' rx='11' ry='5.5' fill='%23FFFFFF' opacity='0.22' transform='rotate(-16 21 13)'/%3E%3Cpath d='M21 46V20L43 46V20' stroke='%23F5FFF9' stroke-width='8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='49' cy='14' r='4' fill='%23F5FFF9'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css?v=deskfix1">
+<link rel="stylesheet" href="/css/components.css?v=academy9">
+<link rel="stylesheet" href="/css/academy.css?v=academy25">
+<link rel="stylesheet" href="/css/hero.css?v=hero5">
+<link rel="stylesheet" href="/css/promo.css?v=promo1">
+<link rel="stylesheet" href="/css/responsive.css?v=deskfix1">
+<script src="/js/preloader.js?v=tile6"></script>
+<script src="/js/nex-agent.js"></script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="logo" href="/" aria-label="NEXORA ACADEMY — на главную">
+      <span class="logo-mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="19" style="fill:var(--emerald)"/><ellipse cx="21" cy="13" rx="11" ry="5.5" fill="#FFFFFF" opacity="0.22" transform="rotate(-16 21 13)"/><path d="M21 46V20L43 46V20" stroke="#F5FFF9" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49" cy="14" r="4" fill="#F5FFF9"/></svg></span>
+      <span class="logo-text">NEXORA<small style="display:block">ACADEMY</small></span>
+    </a>
+    <span class="demo-badge">Демо-режим</span>
+    <nav class="main-nav" id="main-nav" aria-label="Основная навигация">
+      <a href="/" class="active">Главная</a>
+      <a href="/courses">Курсы</a>
+      <a href="/videos.html">Видеоуроки</a><a href="/donate.html">Донат</a>
+      <a href="/events">События</a>
+      <a href="/playground">Практика</a>
+      <a href="/dashboard.html#projects">Проекты</a>
+      <a href="/rail" class="rail-link">NEXORA RAIL<span class="nav-new">NEW</span></a><a href="/playground">Песочница</a>
+      <a href="/dashboard.html#rating">Рейтинг</a>
+    </nav>
+    <div class="header-actions" data-auth-area></div>
+    <button class="burger" id="burger" aria-label="Меню" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 18h16"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <!-- ═══ Промо-карусель (под шапкой и категорией, перед главным экраном) ═══ -->
+  <nav class="promo-cats container" aria-label="Категории">
+    <a href="/courses">Все курсы</a>
+    <a href="/course/python">Python</a>
+    <a href="/course/html">HTML</a>
+    <a href="/course/css">CSS</a>
+    <a href="/course/javascript">JavaScript</a>
+    <a href="/course/sql">SQL</a>
+    <a href="/rail">NEXORA RAIL</a>
+    <a href="/events">События</a>
+    <a href="/playground">Песочница</a>
+  </nav>
+  <section class="academy-promos" id="academyPromos" aria-label="Новинки и события академии"></section>
+
+  <!-- ═══ Главный экран ═══ -->
+  <section class="container hero">
+    <div class="bubbles" aria-hidden="true"><span class="bubble" style="left:4%;width:18px;height:18px;animation-duration:11s;animation-delay:-2s"></span><span class="bubble" style="left:12%;width:34px;height:34px;animation-duration:15s;animation-delay:-7s"></span><span class="bubble" style="left:22%;width:12px;height:12px;animation-duration:9s;animation-delay:-4s"></span><span class="bubble" style="left:30%;width:52px;height:52px;animation-duration:17s;animation-delay:-10s"></span><span class="bubble" style="left:45%;width:16px;height:16px;animation-duration:10s;animation-delay:-3s"></span><span class="bubble" style="left:58%;width:28px;height:28px;animation-duration:14s;animation-delay:-8s"></span><span class="bubble" style="left:68%;width:12px;height:12px;animation-duration:9s;animation-delay:-5s"></span><span class="bubble" style="left:78%;width:44px;height:44px;animation-duration:16s;animation-delay:-11s"></span><span class="bubble" style="left:90%;width:20px;height:20px;animation-duration:12s;animation-delay:-6s"></span></div>
+    <div class="hero-copy">
+      <span class="badge"><span class="dot"></span> Интерактивная школа программирования</span>
+      <span class="windmill" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none">
+        <defs><path id="wmBlade" d="M32 27 L35.6 8.5 L28.4 8.5 Z"/></defs>
+        <line class="wm-pole" x1="32" y1="30" x2="32" y2="58"/>
+        <line class="wm-pole" x1="23" y1="60" x2="41" y2="60"/>
+        <circle class="wm-ring" cx="32" cy="27" r="22"/>
+        <g class="wm-rotor">
+          <use href="#wmBlade" class="wm-blade"/>
+          <use href="#wmBlade" class="wm-blade" transform="rotate(30 32 27)"/>
+          <use href="#wmBlade" class="wm-blade" transform="rotate(60 32 27)"/>
+          <use href="#wmBlade" class="wm-blade" transform="rotate(90 32 27)"/>
+          <use href="#wmBlade" class="wm-blade" transform="rotate(120 32 27)"/>
+          <use href="#wmBlade" class="wm-blade" transform="rotate(150 32 27)"/>
+          <use href="#wmBlade" class="wm-blade" transform="rotate(180 32 27)"/>
+          <use href="#wmBlade" class="wm-blade" transform="rotate(210 32 27)"/>
+          <use href="#wmBlade" class="wm-blade" transform="rotate(240 32 27)"/>
+          <use href="#wmBlade" class="wm-blade" transform="rotate(270 32 27)"/>
+          <use href="#wmBlade" class="wm-blade" transform="rotate(300 32 27)"/>
+          <use href="#wmBlade" class="wm-blade" transform="rotate(330 32 27)"/>
+        </g>
+        <circle class="wm-hub" cx="32" cy="27" r="3.2"/>
+      </svg></span>
+      <h1><span class="hw">Научись</span> <span class="hw">программировать</span><br><span class="accent-word"><span class="hw">с</span> <span class="hw">нуля.</span></span></h1>
+      <p class="lead">Пиши настоящий код прямо в браузере, запускай программы и создавай сайты с нуля. Без установки программ и оплаты — первый урок уже ждёт тебя, а наставник NEX проведёт по шагам.</p>
+    </div>
+
+    <!-- Визуальная демонстрация (не выполняет код посетителя) -->
+    <div class="hero-demo-ac" id="heroDemo" aria-hidden="true">
+      <div class="hd-windows">
+        <div class="hd-window">
+          <div class="hd-win-head">
+            <span class="hd-dots"><i></i><i></i><i></i></span>
+            <span class="hd-file" id="hdFile"><img id="hdFileIcon" src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.15.1/icons/python/python-original.svg" alt="">main.py</span>
+            <span class="hd-run" id="hdRun">▶ Запустить</span>
+          </div>
+          <div class="hd-code" id="hdCode"></div>
+        </div>
+        <div class="hd-window">
+          <div class="hd-win-head">
+            <span class="hd-dots"><i></i><i></i><i></i></span>
+            <span id="hdTermTitle">Терминал</span>
+          </div>
+          <div class="hd-term-body" id="hdTerm"></div>
+          <div class="hd-preview-card" id="hdPreview">
+            <h3>Мой первый сайт</h3>
+            <p>Так выглядит страница, которую ты только что написал.</p>
+            <span class="hd-preview-btn">Крутая кнопка</span>
+          </div>
+        </div>
+      </div>
+      <div class="hd-captions"><span>1 · Пишем код</span><span>2 · Запускаем — и видим результат</span></div>
+      <div class="hd-nex-line" id="hdNex">
+        <span style="color:var(--green)">◆</span><span id="hdNexText">Отлично! Первая программа готова!</span>
+      </div>
+    </div>
+
+    <div class="hero-actions">
+      <a class="btn btn-primary btn-lg" href="/courses">Начать обучение бесплатно →</a>
+      <a class="btn btn-ghost btn-lg" href="/learn/python/python-001">Попробовать первый урок</a>
+    </div>
+    <div class="continue-card" id="continueCard" hidden>
+      <div class="continue-text">
+        <span class="continue-title" id="continueTitle">Продолжим?</span>
+        <span class="continue-sub" id="continueSub"></span>
+        <span class="continue-bar" id="continueBar" hidden><i id="continueFill"></i></span>
+      </div>
+      <div class="continue-btns">
+        <a class="btn btn-primary" id="continueBtn" href="/learn/python/python-001">Продолжить урок</a>
+        <a class="btn btn-ghost" id="randomBtn" href="/courses">Случайный урок</a>
+      </div>
+    </div>
+    <div class="hero-advantages" id="advantages">
+      <div class="adv-item"><span class="adv-ico">₽0</span><span>Бесплатное обучение<br><small>все уроки, практика и XP без оплаты</small></span></div>
+      <div class="adv-item"><span class="adv-ico" data-icon="terminal"></span><span>Практика в браузере<br><small>настоящий запуск кода, без установки</small></span></div>
+      <div class="adv-item"><span class="adv-ico" data-icon="sparkles"></span><span>Помощник NEX<br><small>подсказки по шагам и разбор ошибок</small></span></div>
+      <div class="adv-item"><span class="adv-ico" data-icon="graduation"></span><span>С нуля до проектов<br><small>от первой строки до своей игры</small></span></div>
+    </div>
+    <div class="hero-stats">
+      <div class="stat-bubble"><span class="stat-num" data-count="28">0</span><span class="stat-label">курсов в академии</span></div>
+      <div class="stat-bubble"><span class="stat-num" data-count="276">0</span><span class="stat-label">интерактивных уроков</span></div>
+      <div class="stat-bubble"><span class="stat-num" data-count="100">0</span><span class="stat-label">уроков Python с нуля</span></div>
+      <div class="stat-bubble"><span class="stat-num" data-count="50">0</span><span class="stat-label">миссий в NEXORA RAIL</span></div>
+    </div>
+  </section>
+
+  <div class="marquee" aria-hidden="true"><div class="marquee-track"><div class="marquee-group"><span class="marquee-item"><b>◆</b> Python</span><span class="marquee-item"><b>◆</b> JavaScript</span><span class="marquee-item"><b>◆</b> HTML</span><span class="marquee-item"><b>◆</b> CSS</span><span class="marquee-item"><b>◆</b> React</span><span class="marquee-item"><b>◆</b> Three.js</span><span class="marquee-item"><b>◆</b> Blender</span><span class="marquee-item"><b>◆</b> Unity</span><span class="marquee-item"><b>◆</b> Git и GitHub</span><span class="marquee-item"><b>◆</b> Telegram-боты</span><span class="marquee-item"><b>◆</b> Нейросети</span><span class="marquee-item"><b>◆</b> Алгоритмы</span><span class="marquee-item"><b>◆</b> Типы данных</span><span class="marquee-item"><b>◆</b> Сайты с нуля</span><span class="marquee-item"><b>◆</b> Игры на JS</span><span class="marquee-item"><b>◆</b> 3D-модели</span></div><div class="marquee-group"><span class="marquee-item"><b>◆</b> Python</span><span class="marquee-item"><b>◆</b> JavaScript</span><span class="marquee-item"><b>◆</b> HTML</span><span class="marquee-item"><b>◆</b> CSS</span><span class="marquee-item"><b>◆</b> React</span><span class="marquee-item"><b>◆</b> Three.js</span><span class="marquee-item"><b>◆</b> Blender</span><span class="marquee-item"><b>◆</b> Unity</span><span class="marquee-item"><b>◆</b> Git и GitHub</span><span class="marquee-item"><b>◆</b> Telegram-боты</span><span class="marquee-item"><b>◆</b> Нейросети</span><span class="marquee-item"><b>◆</b> Алгоритмы</span><span class="marquee-item"><b>◆</b> Типы данных</span><span class="marquee-item"><b>◆</b> Сайты с нуля</span><span class="marquee-item"><b>◆</b> Игры на JS</span><span class="marquee-item"><b>◆</b> 3D-модели</span></div></div></div>
+
+  <!-- ═══ Языки ═══ -->
+  <section class="brand-ticker" aria-label="Бренды железа: MSI, NVIDIA, ASUS, Razer, AMD, Intel">
+  <div class="brand-ticker-viewport">
+    <div class="brand-ticker-track">
+      <div class="brand-ticker-group"><span class="brand-ticker-item"><img src="/images/brands/msi.svg" alt="MSI" loading="lazy" decoding="async"></span><span class="brand-ticker-item"><img src="/images/brands/nvidia.svg" alt="NVIDIA" loading="lazy" decoding="async"></span><span class="brand-ticker-item"><img src="/images/brands/asus.svg" alt="ASUS" loading="lazy" decoding="async"></span><span class="brand-ticker-item"><img src="/images/brands/razer.svg" alt="Razer" loading="lazy" decoding="async"></span><span class="brand-ticker-item"><img src="/images/brands/amd.svg" alt="AMD" loading="lazy" decoding="async"></span><span class="brand-ticker-item"><img src="/images/brands/intel.svg" alt="Intel" loading="lazy" decoding="async"></span></div>
+      <div class="brand-ticker-group" aria-hidden="true"><span class="brand-ticker-item"><img src="/images/brands/msi.svg" alt="MSI" loading="lazy" decoding="async"></span><span class="brand-ticker-item"><img src="/images/brands/nvidia.svg" alt="NVIDIA" loading="lazy" decoding="async"></span><span class="brand-ticker-item"><img src="/images/brands/asus.svg" alt="ASUS" loading="lazy" decoding="async"></span><span class="brand-ticker-item"><img src="/images/brands/razer.svg" alt="Razer" loading="lazy" decoding="async"></span><span class="brand-ticker-item"><img src="/images/brands/amd.svg" alt="AMD" loading="lazy" decoding="async"></span><span class="brand-ticker-item"><img src="/images/brands/intel.svg" alt="Intel" loading="lazy" decoding="async"></span></div>
+    </div>
+  </div>
+</section>
+<section class="container" style="padding-top:10px">
+    <h2 style="margin:0 0 4px">Популярные языки</h2>
+    <p style="color:var(--muted);margin:0">Python, HTML, CSS и JavaScript доступны полностью уже сейчас. Остальные курсы честно помечены «скоро».</p>
+    <div class="lang-strip" id="langStrip"></div>
+  </section>
+
+  <!-- ═=\u200b═ Доступные курсы ═══ -->
+  <!-- ═══ Задача дня ═══ -->
+  <section class="container" style="padding-top:36px">
+    <div id="dailyChallenge"></div>
+  </section>
+
+  <!-- ═══ Пример урока: попробовать до регистрации ═══ -->
+  <section class="container" style="padding-top:36px" id="tryLesson">
+    <div class="try-card glass">
+      <span class="try-badge">Пример урока · Python</span>
+      <h2 style="margin:0">Попробуй прямо сейчас</h2>
+      <p class="muted" style="margin:6px 0 0">Так выглядят задания в академии: код, варианты ответа — и проверка сразу. Без регистрации и установки программ.</p>
+      <div class="try-body">
+        <div class="try-code" aria-label="Код на Python"><pre><code>name = "NEX"
+print("Привет, " + name + "!")</code></pre></div>
+        <p class="try-q">Что выведет этот код?</p>
+        <div class="try-opts" id="tryOpts">
+          <button type="button" class="try-opt" data-try="fake1">Привет, name!</button>
+          <button type="button" class="try-opt" data-try="ok">Привет, NEX!</button>
+          <button type="button" class="try-opt" data-try="fake2">Ошибка</button>
+        </div>
+        <p class="try-hint" id="tryHint" hidden>Подсказка: код склеивает строки через «+», а вместо name подставляется её значение.</p>
+        <div class="try-success" id="trySuccess" hidden>
+          <p><strong>Верно!</strong> В настоящих уроках так же: теория коротко — и сразу практика с проверкой.</p>
+          <div class="try-cta">
+            <button type="button" class="btn btn-primary" id="tryRegister">Зарегистрироваться бесплатно</button>
+            <a class="btn btn-ghost" id="tryFirst" href="/learn/python/python-001">Первый урок Python →</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ Собери свой маршрут ═══ -->
+  <section class="container" style="padding-top:36px" id="routeBuilder">
+    <div class="route-card glass">
+      <span class="try-badge">Твой план</span>
+      <h2 style="margin:0">Собери свой маршрут</h2>
+      <p class="muted" style="margin:6px 0 0">Ответь на два вопроса — соберём порядок курсов под твою цель. Маршрут сохраняется прямо в браузере.</p>
+      <div class="route-goals" id="routeGoals" role="group" aria-label="Твоя цель">
+        <button type="button" class="route-goal" data-goal="sites"><span class="route-goal-ico" data-icon="globe"></span><b>Делать сайты</b><span>От первой страницы — до своего магазина</span></button>
+        <button type="button" class="route-goal" data-goal="games"><span class="route-goal-ico" data-icon="gamepad"></span><b>Делать игры</b><span>От «Угадай число» — до 3D-миров</span></button>
+        <button type="button" class="route-goal" data-goal="bots"><span class="route-goal-ico" data-icon="bot"></span><b>Telegram-боты</b><span>Автоматизация и свои помощники</span></button>
+        <button type="button" class="route-goal" data-goal="d3"><span class="route-goal-ico" data-icon="layers"></span><b>3D и графика</b><span>Миры, модели и анимация</span></button>
+        <button type="button" class="route-goal" data-goal="dev"><span class="route-goal-ico" data-icon="rocket"></span><b>Стать разработчиком</b><span>Прочная база и два языка</span></button>
+      </div>
+      <div class="route-levels" id="routeLevels" role="group" aria-label="Твой уровень" hidden>
+        <span class="route-step-label">А сейчас ты…</span>
+        <div class="route-level-chips">
+          <button type="button" class="route-chip" data-level="new">С нуля</button>
+          <button type="button" class="route-chip" data-level="some">Что-то пробовал</button>
+          <button type="button" class="route-chip" data-level="pro">Пишу уверенно</button>
+        </div>
+      </div>
+      <div class="route-result" id="routeResult" hidden>
+        <p class="route-title" id="routeTitle"></p>
+        <p class="route-sub" id="routeSub"></p>
+        <ol class="route-steps" id="routeSteps"></ol>
+        <div class="route-actions">
+          <a class="btn btn-primary" id="routeStart" href="/course/python">Начать с первого шага</a>
+          <button type="button" class="btn btn-ghost" id="routeRedo">Выбрать другую цель</button>
+        </div>
+      </div>
+      <div class="route-card via-card" id="viaCard" hidden>
+        <div class="via-head">
+          <h3>Что&nbsp;нового</h3>
+          <span class="via-badge" id="viaBadge" hidden></span>
+        </div>
+        <ul class="via-list" id="viaList"></ul>
+        <button type="button" class="btn btn-ghost via-clear" id="viaClear">Понятно, скрыть блок</button>
+      </div>
+      <div class="route-card daily-card" id="dailyCard" hidden>
+        <div class="daily-row">
+          <span class="daily-flame" id="dailyFlame" aria-hidden="true"></span>
+          <div class="daily-main">
+            <div class="daily-title" id="dailyStreak">Серия: 0 дн.</div>
+            <div class="daily-sub" id="dailyQuestsLine">Задания дня — в кабинете</div>
+          </div>
+          <button type="button" class="btn btn-primary" id="dailyBonusBtn">+50 NEX</button>
+        </div>
+        <div class="daily-row daily-row-2">
+          <a class="btn btn-ghost" id="luckBtn" href="/learn/python/python-001">Случайный урок</a>
+          <a class="btn btn-ghost" href="dashboard.html">Задания дня в кабинете</a>
+        </div>
+      </div>
+      <div class="route-card mascot-teaser">
+        <img class="mascot-teaser-img" src="/images/mascot/mascot-casual.jpg" alt="" loading="lazy">
+        <div class="mascot-teaser-text">
+          <strong>Наш персонаж</strong>
+          <p>Ученица помогает учиться и задаёт вопросы, а в свободном стиле с ней можно играть вдвоём.</p>
+        </div>
+        <a class="btn btn-primary" href="mascot.html">Открыть окно персонажа</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="container" style="padding-top:36px">
+    <div style="display:flex;align-items:baseline;gap:16px;flex-wrap:wrap">
+      <h2 style="margin:0">Доступные курсы</h2>
+      <a href="/courses" style="color:var(--mint);font-weight:700">Весь каталог →</a>
+    </div>
+    <div class="courses-grid" id="homeCourses" style="margin-top:20px">
+    <div class="skel-card" aria-hidden="true"><div class="skel-line" style="height:14px;width:45%"></div><div class="skel-line" style="height:22px;width:75%;margin-top:14px"></div><div class="skel-line" style="height:12px;width:90%;margin-top:12px"></div><div class="skel-line" style="height:12px;width:60%;margin-top:8px"></div><div class="skel-line" style="height:34px;width:120px;margin-top:18px"></div></div><div class="skel-card" aria-hidden="true"><div class="skel-line" style="height:14px;width:45%"></div><div class="skel-line" style="height:22px;width:75%;margin-top:14px"></div><div class="skel-line" style="height:12px;width:90%;margin-top:12px"></div><div class="skel-line" style="height:12px;width:60%;margin-top:8px"></div><div class="skel-line" style="height:34px;width:120px;margin-top:18px"></div></div><div class="skel-card" aria-hidden="true"><div class="skel-line" style="height:14px;width:45%"></div><div class="skel-line" style="height:22px;width:75%;margin-top:14px"></div><div class="skel-line" style="height:12px;width:90%;margin-top:12px"></div><div class="skel-line" style="height:12px;width:60%;margin-top:8px"></div><div class="skel-line" style="height:34px;width:120px;margin-top:18px"></div></div><div class="skel-card" aria-hidden="true"><div class="skel-line" style="height:14px;width:45%"></div><div class="skel-line" style="height:22px;width:75%;margin-top:14px"></div><div class="skel-line" style="height:12px;width:90%;margin-top:12px"></div><div class="skel-line" style="height:12px;width:60%;margin-top:8px"></div><div class="skel-line" style="height:34px;width:120px;margin-top:18px"></div></div><div class="skel-card" aria-hidden="true"><div class="skel-line" style="height:14px;width:45%"></div><div class="skel-line" style="height:22px;width:75%;margin-top:14px"></div><div class="skel-line" style="height:12px;width:90%;margin-top:12px"></div><div class="skel-line" style="height:12px;width:60%;margin-top:8px"></div><div class="skel-line" style="height:34px;width:120px;margin-top:18px"></div></div><div class="skel-card" aria-hidden="true"><div class="skel-line" style="height:14px;width:45%"></div><div class="skel-line" style="height:22px;width:75%;margin-top:14px"></div><div class="skel-line" style="height:12px;width:90%;margin-top:12px"></div><div class="skel-line" style="height:12px;width:60%;margin-top:8px"></div><div class="skel-line" style="height:34px;width:120px;margin-top:18px"></div></div>
+    </div>
+  </section>
+
+  <!-- ═══ Как проходит обучение ═══ -->
+  <section class="container" style="padding-top:54px">
+    <h2 style="margin:0 0 8px">Как проходит обучение</h2>
+    <p style="color:var(--muted);margin:0 0 24px;max-width:640px;line-height:1.65">Никакой пассивной теории: каждый урок — это твой код, настоящий запуск и проверка. NEX рядом на каждом шаге.</p>
+    <div class="dash-grid" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">
+      <div class="glass module-card" style="margin:0"><span class="module-num">1</span><h3 style="margin:12px 0 8px">Короткий конспект</h3><p style="color:var(--muted);line-height:1.6;margin:0">Простыми словами и с примерами: что такое переменная, условия и циклы — за 5–10 минут.</p></div>
+      <div class="glass module-card" style="margin:0"><span class="module-num">2</span><h3 style="margin:12px 0 8px">Код в редакторе</h3><p style="color:var(--muted);line-height:1.6;margin:0">Подсветка синтаксиса, автодополнение и подсказки NEX прямо поверх редактора.</p></div>
+      <div class="glass module-card" style="margin:0"><span class="module-num">3</span><h3 style="margin:12px 0 8px">Настоящий запуск</h3><p style="color:var(--muted);line-height:1.6;margin:0">Python работает в изолированном воркере, сайты — в песочнице превью. Результат не рисуется — он выполняется.</p></div>
+      <div class="glass module-card" style="margin:0"><span class="module-num">4</span><h3 style="margin:12px 0 8px">XP и следующий уровень</h3><p style="color:var(--muted);line-height:1.6;margin:0">Задания проверяет автомат, XP качает уровень от «Новичок» до «Легенда NEXORA», а серия дней держит в тонусе.</p></div>
+    </div>
+  </section>
+
+  <!-- ═══ Пример урока ═══ -->
+  <section class="container" style="padding-top:54px">
+    <h2 style="margin:0 0 20px">Так выглядит урок изнутри</h2>
+    <div class="glass" style="padding:22px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px">
+        <span class="meta-chip" data-icon="code"></span><span>main.py</span>
+        <span class="meta-chip">Задание: выведи «Привет, мир!»</span>
+        <span style="flex:1"></span>
+        <span class="meta-chip" data-icon="zap"></span><span>+60 XP за урок</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px">
+        <div class="hd-window" style="min-height:170px">
+          <div class="hd-win-head"><span class="hd-file">Код ученика</span><span class="hd-run hot" style="margin-left:auto">▶ Запустить</span></div>
+          <div class="hd-code"><span class="tk-f">print</span>(<span class="tk-s">"Привет, мир!"</span>)</div>
+        </div>
+        <div class="hd-window" style="min-height:170px">
+          <div class="hd-win-head"><span>Терминал · настоящий вывод программы</span></div>
+          <div class="hd-term-body">Привет, мир!</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:18px;align-items:center">
+        <a class="btn btn-primary" href="/learn/python/python-001">Открыть первый урок</a>
+        <span style="color:var(--muted)">NEX встретит тебя прямо в редакторе и проведёт по шагам.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ Проекты ═══ -->
+  <section class="container" style="padding-top:54px">
+    <h2 style="margin:0 0 8px">Проекты, которые ты создашь</h2>
+    <p style="color:var(--muted);margin:0 0 20px;max-width:680px;line-height:1.65">Каждый курс заканчивается настоящим проектом, а в песочнице можно собирать своё с первого дня.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px" id="projectIdeas"></div>
+    <div style="margin-top:18px"><a class="btn btn-ghost" href="/playground">Попробовать в песочнице →</a></div>
+  </section>
+
+  <!-- ═══ Уровни и достижения ═══ -->
+  <section class="container" style="padding-top:54px">
+    <h2 style="margin:0 0 8px">Уровни и достижения</h2>
+    <p style="color:var(--muted);margin:0 0 18px;max-width:680px;line-height:1.65">XP начисляется за теорию, практику, тесты и проекты — и никогда дважды за одно и то же. Десять уровней ведут от «Новичок» до «Легенда NEXORA».</p>
+    <div class="chip-row" id="levelLadder"></div>
+    <div class="chip-row" style="margin-top:14px" id="achPreview"></div>
+  </section>
+
+  <!-- ═══ FAQ ═══ -->
+  <section class="container" style="padding-top:54px;padding-bottom:70px">
+    <h2 style="margin:0 0 20px">Частые вопросы</h2>
+    <div id="faqList"></div>
+    <div class="glass" style="padding:28px;margin-top:30px;text-align:center">
+      <h2 style="margin:0 0 8px">Готов написать первую программу?</h2>
+      <p style="color:var(--muted);margin:0 0 18px">Первый урок займёт пять минут — и ты запустишь настоящий Python прямо здесь.</p>
+      <a class="btn btn-primary btn-lg" href="/learn/python/python-001">Начать бесплатно →</a>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-cta">
+      <div class="footer-cta-text">
+        <h3>Продолжай учиться — ты уже молодец!</h3>
+        <p>Ежедневный бонус +50 NEX, квиз дня и новые уроки уже ждут тебя в кабинете. Прогресс, серия дней и монеты сохраняются прямо в браузере.</p>
+      </div>
+      <div class="footer-cta-btns">
+        <a class="btn btn-primary" href="/dashboard.html">Мой кабинет →</a>
+        <a class="btn btn-ghost" href="/courses">Все курсы</a>
+      </div>
+    </div>
+  </div>
+  <div class="container footer-grid">
+    <div class="footer-brand">
+      <a class="logo" href="/" aria-label="NEXORA ACADEMY — на главную">
+        <span class="logo-mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="19" style="fill:var(--emerald)"/><ellipse cx="21" cy="13" rx="11" ry="5.5" fill="#FFFFFF" opacity="0.22" transform="rotate(-16 21 13)"/><path d="M21 46V20L43 46V20" stroke="#F5FFF9" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49" cy="14" r="4" fill="#F5FFF9"/></svg></span>
+        <span class="logo-text"><small class="footer-over">ACADEMY</small>NEXORA</span>
+      </a>
+      <p class="footer-tag">Платформа для изучения программирования: интерактивные уроки, настоящий код в браузере и проекты. Прогресс и настройки сохраняются в браузере на этом устройстве.</p>
+      <div class="footer-socials">
+        <a class="soc-btn" href="https://github.com/NexoMessenger/NexoMessenger" target="_blank" rel="noopener" aria-label="GitHub NEXORA"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg></a>
+        <a class="soc-btn" href="https://t.me/nexomessenger" target="_blank" rel="noopener" aria-label="Telegram NEXORA"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></a>
+        <a class="soc-btn" href="https://youtube.com/@nexomessenger" target="_blank" rel="noopener" aria-label="YouTube NEXORA"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z"/><polygon points="9.75 15.02 15.5 11.75 9.75 8.48"/></svg></a>
+        <a class="soc-btn" href="https://www.tiktok.com/@nexomessenger" target="_blank" rel="noopener" aria-label="TikTok NEXORA"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.6 3c.4 2 1.8 3.6 3.9 3.9v3.2c-1.5 0-2.9-.5-3.9-1.3v6.4c0 3.4-2.5 5.8-5.8 5.8A5.7 5.7 0 0 1 5 15.2c0-3.1 2.5-5.6 5.7-5.6l1 .1v3.4a2.4 2.4 0 0 0-1-.3 2.3 2.3 0 0 0-2.3 2.3c0 1.3 1 2.3 2.3 2.3 1.4 0 2.5-1.1 2.5-2.9V3h3.4Z"/></svg></a>
+      </div>
+    </div>
+    <nav class="footer-col" aria-label="Платформа">
+      <span class="footer-title">Платформа</span>
+      <a href="/">Главная</a>
+      <a href="/courses">Курсы</a>
+      <a href="/videos.html">Видеоуроки</a>
+      <a href="/playground">Песочница</a>
+      <a href="/events.html">События</a>
+    </nav>
+    <nav class="footer-col" aria-label="Практика">
+      <span class="footer-title">Практика</span>
+      <a href="/rail">NEXORA RAIL</a>
+      <a href="/dashboard.html#rating">Рейтинг</a>
+      <a href="/dashboard.html#achievements">Награды</a>
+      <a href="/dashboard.html#certificates">Сертификаты</a>
+      <a href="/verify.html">Проверка сертификата</a>
+    </nav>
+    <nav class="footer-col" aria-label="Аккаунт">
+      <span class="footer-title">Аккаунт</span>
+      <a href="/dashboard.html">Кабинет</a>
+      <a href="/dashboard.html#profile">Профиль</a>
+      <a href="/dashboard.html#bookmarks">Закладки</a>
+      <a href="/dashboard.html#history">История</a>
+      <a href="/donate.html">Магазин PRO</a>
+    </nav>
+    <nav class="footer-col" aria-label="Проект">
+      <span class="footer-title">Проект</span>
+      <a href="/legal.html">Пользовательское соглашение</a>
+      <a href="/legal.html#privacy">Политика конфиденциальности</a>
+      <a href="/legal.html#support">Поддержка</a>
+      <a href="/events.html">Обновления</a>
+      <a href="/courses">Поиск по курсам</a>
+    </nav>
+  </div>
+    <div class="container footer-bottom">
+    <span>© <span id="yearNow"></span> NEXORA ACADEMY</span>
+    <span class="footer-note">Обучение бесплатно · Прогресс хранится в вашем браузере</span>
+    <button type="button" class="footer-top" data-to-top>Наверх ↑</button>
+  </div>
+</footer>
+
+<script type="module" src="/js/home.js?v=authfix15"></script>
+<script type="module" src="/js/promo-carousel.js?v=authfix15"></script>
+<script type="module" src="/js/hero-demo.js?v=authfix15"></script>
+<script>
+(function () {
+  // Страховка запуска анимации заголовка: как только прелоадер реально ушёл из DOM —
+  // включаем hero-go. Работает даже со старым кэшем preloader.js.
+  var saw = !!document.querySelector('.preloader'), done = false;
+  function go() { if (done) return; done = true; document.documentElement.classList.add('hero-go', 'hero-play'); }
+  if (!saw) { go(); return; } // прелоадера нет (уже ушёл или JS не загрузился) — играем сразу, на виду
+  var mo = new MutationObserver(function () {
+    if (!document.querySelector('.preloader')) { go(); mo.disconnect(); }
+  });
+  mo.observe(document.documentElement, { childList: true });
+  setTimeout(function () { mo.disconnect(); if (!document.querySelector('.preloader')) go(); }, 5000);
+})();
+</script>
+</body>
+</html>

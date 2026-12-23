@@ -1,0 +1,56 @@
+# ─── NEXORA CLOUD · Конфигурация Cloudflare Workers ─────────────────────────
+# Идентификаторы ниже — заглушки с пометкой REPLACE. Создайте ресурсы
+# командами из DEPLOY.md и подставьте настоящие ID. Не коммитьте секреты:
+# секреты задаются через `wrangler secret put` (см. .env.example).
+
+name = "nexora-cloud-api"
+main = "workers/api.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# Публичные (не секретные) переменные окружения подставляются при деплое.
+[vars]
+ENVIRONMENT = "production"
+API_PUBLIC_URL = "https://api.example.com"   # REPLACE: ваш API-домен
+PUBLIC_RETURN_URL = "https://example.com/result.html"  # REPLACE: возврат после оплаты
+PAY_DOMAIN = "pay.example.com"               # REPLACE: поддомены платёжных страниц
+SITES_DOMAIN = "sites.example.com"           # REPLACE: поддомены сайтов
+ALLOWED_ORIGIN = "https://example.com"       # REPLACE: домен основного сайта
+
+# База данных D1: состояние ботов, заказы, проекты, обращения.
+# Создать: npx wrangler d1 create nexora
+[[d1_databases]]
+binding = "DB"
+database_name = "nexora"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "database"
+
+# KV: публичная конфигурация платформы (цены, промокоды, услуги, донат-ссылки)
+# и запасное хранилище состояний ботов.
+# Создать: npx wrangler kv namespace create NEXORA_KV
+[[kv_namespaces]]
+binding = "KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# R2: опубликованные HTML платёжных страниц и сайтов.
+# Создать: npx wrangler r2 bucket create nexora-assets
+[[r2_buckets]]
+binding = "ASSETS"
+bucket_name = "nexora-assets"
+
+# Маршруты (раскомментировать после подключения домена в Cloudflare):
+# [[routes]] pattern = "api.example.com/*" zone_name = "example.com"
+# [[routes]] pattern = "*.pay.example.com/*" zone_name = "example.com"
+# [[routes]] pattern = "*.sites.example.com/*" zone_name = "example.com"
+
+# Секреты (НЕ писать здесь!): задаются так:
+#   npx wrangler secret put BOT_ENCRYPTION_KEY      # base64, 32 случайных байта
+#   npx wrangler secret put ADMIN_TOKEN             # токен админ-панели API
+#   npx wrangler secret put YOOKASSA_SHOP_ID
+#   npx wrangler secret put YOOKASSA_SECRET_KEY
+#   npx wrangler secret put TBANK_TERMINAL_KEY
+#   npx wrangler secret put TBANK_PASSWORD
+#   npx wrangler secret put ROBOKASSA_LOGIN
+#   npx wrangler secret put ROBOKASSA_PASSWORD1
+#   npx wrangler secret put ROBOKASSA_PASSWORD2
+#   npx wrangler secret put SBP_PAYMENT_URL_TEMPLATE  # необязательно, шаблон {amount}/{orderId}
