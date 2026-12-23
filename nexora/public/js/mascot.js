@@ -87,27 +87,44 @@ function initViewer(THREE, gltf) {
   // preciseBox: Box3 по сырым вершинам × матрицам мира. У Meshy корень Armature
   // со scale 0.01, и обычный Box3 по скину мерит неверно (модель была огромной).
   const TARGET_H = 1.45;
+  // Пятки (низ исходной позы) — точно в ноль группы: модель СТОИТ на полу.
+  // FEET_Y — уровень пола в кадре (~80% высоты сцены, у линии пола комнаты).
+  const FEET_Y = -0.74;
   const preciseBox = (obj) => {
     obj.updateWorldMatrix(true, true);
     return new THREE.Box3().setFromObject(obj, true);
   };
   const box1 = preciseBox(root);
   const c1 = box1.getCenter(new THREE.Vector3());
-  root.position.set(-c1.x, -c1.y, -c1.z);
+  const size1 = box1.getSize(new THREE.Vector3());
+  root.position.set(-c1.x, -box1.min.y, -c1.z);
   const inner = new THREE.Group(); inner.add(root);
+  inner.scale.setScalar(TARGET_H / Math.max(size1.y || 1, 0.001));
   const spin = new THREE.Group(); spin.add(inner);
-  spin.position.y = -0.14;
+  spin.position.y = FEET_Y;
   const wander = new THREE.Group(); wander.add(spin); scene.add(wander);
-  scene.updateMatrixWorld(true);
-  const box2 = preciseBox(spin);
-  const h2 = box2.getSize(new THREE.Vector3()).y;
-  inner.scale.setScalar(TARGET_H / Math.max(h2 || 1, 0.001));
+  // Контактная тень под ногами: без неё модель выглядит парящей в воздухе.
+  // Живёт в группе прогулки — следует за ней по комнате, но не подпрыгивает.
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.3, 24),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.scale.set(1, 0.5, 1);
+  shadow.position.set(0, FEET_Y + 0.012, 0.02);
+  shadow.renderOrder = 2;
+  wander.add(shadow);
   const dist = (TARGET_H / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.7;
   camera.position.set(0, 0.18, dist);
   camera.lookAt(0, 0, 0);
   const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   // Клипы из файла: приветствие → покой → прогулка по комнате → домой, как живой человек
   const clips = gltf.animations || [];
+  // Meshy запекает в кости Hips целое «путешествие» (у ученицы при приветствии
+  //модель уезжает вбок на 42 ед. и назад на 24, в ходьбе подпрыгивает выше позы) —
+  // из-за этого модель скользила и «левитировала». Срезаем только translation у
+  // Hips: вращения тела остаются, перемещением занимается группа прогулки.
+  for (const c of clips) c.tracks = c.tracks.filter(t => !/hips\.position$/i.test(t.name || ''));
   const findClip = (re) => clips.find(c => re.test(c.name || '')) || null;
   const greetClip = findClip(/wave|hello|greet/i);
   const idleClip = findClip(/idle|rest|stand/i);
@@ -130,7 +147,7 @@ function initViewer(THREE, gltf) {
   let fsm = 'greet';
   let pauseEnd = 0, stopsLeft = 3, heading = 0, wentHome = false, bobPhase = 0;
   let greetDeadline = 0;
-  const SPEED = 0.32;
+  const SPEED = 0.24;
   const targetPos = new THREE.Vector3(0, 0, 0);
   const lerpAngle = (a, b, t) => {
     let d = (b - a) % (Math.PI * 2);
@@ -143,6 +160,7 @@ function initViewer(THREE, gltf) {
   const endGreeting = () => {
     if (fsm !== 'greet') return;
     if (idleClip) playClip(idleClip, true);
+    else if (current) current.fadeOut(0.35); // нет idle: плавно встать в исходную позу, рука не замирает поднятой
     startPause(1800 + Math.random() * 1200);
   };
   if (greetClip) {
@@ -170,12 +188,14 @@ function initViewer(THREE, gltf) {
     const dt = Math.min(clock.getDelta(), 0.05);
     mixer.update(dt);
     const t = clock.elapsedTime;
+    // Приветствие обязано завершиться вовремя даже с reduced-motion,
+    // иначе рука навсегда остаётся поднятой («здоровается» без конца).
+    if (fsm === 'greet' && greetDeadline && nowMs() > greetDeadline) endGreeting();
     if (!reduce) {
-      if (fsm === 'greet' && greetDeadline && nowMs() > greetDeadline) endGreeting();
-      else if (fsm === 'pause') {
+      if (fsm === 'pause') {
         heading = lerpAngle(heading, 0, Math.min(1, dt * 2.2));
         wander.rotation.y = heading;
-        if (!walkClip && !idleClip) spin.position.y = -0.14 + Math.sin(t * 1.6) * 0.012;
+        spin.position.y = FEET_Y + (!walkClip && !idleClip ? Math.sin(t * 1.6) * 0.012 : 0);
         if (nowMs() >= pauseEnd) {
           pickTarget();
           fsm = 'walk';
@@ -187,7 +207,7 @@ function initViewer(THREE, gltf) {
         if (distLeft < 0.03) {
           if (wentHome) stopsLeft = 3;
           if (idleClip) playClip(idleClip, true);
-          spin.position.y = -0.14;
+          spin.position.y = FEET_Y;
           spin.rotation.z = 0;
           startPause(wentHome ? 3200 + Math.random() * 1500 : 1400 + Math.random() * 2200);
         } else {
@@ -196,11 +216,10 @@ function initViewer(THREE, gltf) {
           wander.rotation.y = heading;
           tmp.normalize();
           wander.position.addScaledVector(tmp, Math.min(distLeft, SPEED * dt));
-          if (!walkClip) {
-            bobPhase += dt * 9;
-            spin.position.y = -0.14 + Math.abs(Math.sin(bobPhase)) * 0.035;
-            spin.rotation.z = Math.sin(bobPhase * 0.5) * 0.025;
-          }
+          // Hips-translation срезан — лёгкое покачивание при ходьбе делаем сами
+          bobPhase += dt * 8;
+          spin.position.y = FEET_Y + Math.abs(Math.sin(bobPhase)) * 0.028;
+          spin.rotation.z = Math.sin(bobPhase * 0.5) * 0.02;
         }
       }
     }
