@@ -527,7 +527,7 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
 // ─── 26. Агент NEX: виджет чата, бесплатный API и локальная база знаний ────
 {
   const agentSrc = readFileSync(new URL('../public/js/nex-agent.js', import.meta.url), 'utf8');
-  const agentPages = ['index.html', 'courses.html', 'dashboard.html', 'donate.html', 'events.html', 'legal.html', 'lesson.html', 'playground.html', 'project.html', 'rail.html', 'verify.html', 'videos.html', 'course.html', 'cert.html'];
+  const agentPages = ['index.html', 'courses.html', 'dashboard.html', 'donate.html', 'events.html', 'legal.html', 'lesson.html', 'playground.html', 'project.html', 'rail.html', 'verify.html', 'videos.html', 'course.html', 'cert.html', 'mascot.html'];
   check('nex-agent: живые ответы — параллельная гонка без ключа BlockRun → Kilo → OVH → LLM7 → Pollinations + локальная база', agentSrc.includes('api.kilo.ai') && agentSrc.includes('openrouter/free') && agentSrc.includes('kepler.ai.cloud.ovh.net') && agentSrc.includes('Bearer unused') && agentSrc.includes('text.pollinations.ai') && agentSrc.includes('localAnswer') && agentSrc.includes('nexora:agentKey') && agentSrc.includes('api.groq.com') && agentSrc.includes('gen.pollinations.ai') && agentSrc.includes('router.huggingface.co') && agentSrc.includes('blockrun.ai') && agentSrc.includes('nvidia/nemotron-3.5-lightning') && agentSrc.includes('nvidia/nemotron-3.5-bolt') && agentSrc.includes('raceAttempts') && agentSrc.includes('api.apillmfree.com') && agentSrc.includes('gateway.vlm.run') && agentSrc.includes('buildSite') && agentSrc.includes('deadUntil'));
   check('nex-agent: предпросмотр справа (iframe srcdoc) и передача кода в песочницу', agentSrc.includes('nex-preview') && agentSrc.includes('srcdoc') && agentSrc.includes('nexora:agentSite') && readFileSync(new URL('../public/js/playground.js', import.meta.url), 'utf8').includes('nexora:agentSite'));
   check('nex-agent: локальная модель в браузере (Transformers.js worker) — последний живой рубеж', readFileSync(new URL('../public/js/nex-agent-worker.js', import.meta.url), 'utf8').includes('@huggingface/transformers') && agentSrc.includes('nex-agent-worker'));
@@ -576,6 +576,15 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   const acadCssD = readFileSync(new URL('../public/css/academy.css', import.meta.url), 'utf8');
   check('главная: хаб дня (серия computeStreak, бонус claimDailyBonus, случайный урок)',
     idxSrcD.includes('id="dailyCard"') && homeSrcD.includes('claimDailyBonus') && homeSrcD.includes('computeStreak') && homeSrcD.includes('dailyBonusBtn') && acadCssD.includes('.daily-card'));
+}
+{
+  const mascPage = readFileSync(new URL('../public/mascot.html', import.meta.url), 'utf8');
+  const mascSrc = readFileSync(new URL('../public/js/mascot.js', import.meta.url), 'utf8');
+  check('маскот: отдельная страница, два образа, викторина и игры вдвоём, тизер на главной',
+    mascPage.includes('data-model="schoolgirl"') && mascPage.includes('data-model="casual"') &&
+    mascSrc.includes('model-schoolgirl.glb') && mascSrc.includes('GLTFLoader') &&
+    mascSrc.includes('mascotQuiz:') && mascSrc.includes('nexora:rpsScore') &&
+    mascSrc.includes('nexora:reactBest') && readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').includes('mascot.html'));
 }
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);
