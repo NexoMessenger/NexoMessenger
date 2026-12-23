@@ -2083,3 +2083,12 @@ body.ui-mobile input, body.ui-mobile select, body.ui-mobile textarea { font-size
 /* ─── Телефон: страница не шире экрана, горизонтального скролла нет ──────── */
 html { overflow-x: hidden; }
 html { overflow-x: clip; }
+
+/* ─── Главная: хаб дня (серия, бонус, случайный урок) ─────────────────────── */
+.daily-card { margin-top: 18px; }
+.daily-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.daily-row-2 { margin-top: 14px; }
+.daily-flame { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 16px; color: #FFB03A; background: rgba(255,176,58,.12); border: 1px solid rgba(255,176,58,.35); }
+.daily-main { flex: 1; min-width: min(200px, 100%); }
+.daily-title { font-weight: 800; font-size: 17px; }
+.daily-sub { color: var(--muted); font-size: 13.5px; margin-top: 2px; }

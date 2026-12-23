@@ -1,6 +1,7 @@
 // ─── NEXORA ACADEMY · Главная страница ──────────────────────────────────────
 
-import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, currentUser, openAuth, LEVEL_NAMES, ACHIEVEMENTS } from './core-academy.js?v=authfix11';
+import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, currentUser, openAuth, LEVEL_NAMES, ACHIEVEMENTS, computeStreak, recordActivity, dailyQuests, DAILY_BONUS_NEX, claimDailyBonus } from './core-academy.js?v=authfix12';
+import { lessonsOfCourse } from './content/index.js?v=authfix12';
 import { COURSES, LEVEL_LABELS } from './content/courses.js';
 import { mountDailyChallenge } from './daily-challenge.js';
 
@@ -304,6 +305,7 @@ window.addEventListener('nexora:auth', mountAcademyHeader);
 // ─── «Что нового»: блок на главной, метка прочтения в localStorage ────────
 try {
   const VIA = [
+    { id: 'dailyhub', t: 'Хаб дня на главной', d: 'Серия дней обучения, ежедневный бонус +50 NEX и кнопка случайного урока — теперь прямо на главной странице.' },
     { id: 'mobile', t: 'Мобильная версия приложения', d: 'На телефоне сайт теперь сам включается в мобильный режим: нижняя навигация, крупные кнопки и выдвижное меню в уроках.' },
     { id: 'nightfix', t: 'Ночной апдейт интерфейса', d: 'Исправили места, где контент не помещался на экран, и добавили конфетти за новые достижения.' },
     { id: 'pcbuilder', t: 'Новый курс «Собери свой ПК»', d: '5 уроков: сокеты, видеокарты, блоки питания и сборка под бюджет — всё с задачами прямо в браузере.' },
@@ -333,4 +335,54 @@ try {
     });
   }
 } catch { /* блок новостей не критичен */ }
+
+// ─── «Сегодня»: серия дней, ежедневный бонус, случайный урок ──────────────
+try {
+  const dailyCard = document.getElementById('dailyCard');
+  if (dailyCard) {
+    const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    let activityRecorded = false;
+    const renderDaily = () => {
+      if (!activityRecorded) { activityRecorded = true; try { recordActivity(1); } catch { /* noop */ } }
+      const s = loadState();
+      const streak = computeStreak(s);
+      const flameEl = document.getElementById('dailyFlame');
+      if (flameEl) flameEl.innerHTML = icon('flame', 24);
+      const streakEl = document.getElementById('dailyStreak');
+      if (streakEl) streakEl.textContent = streak > 0 ? `Серия: ${streak} дн.` : 'Начни серию сегодня!';
+      try {
+        const dq = dailyQuests();
+        const items = Array.isArray(dq?.items) ? dq.items : [];
+        const doneQ = items.filter(i => i.done).length;
+        const qEl = document.getElementById('dailyQuestsLine');
+        if (qEl) qEl.textContent = items.length ? `Заданий дня выполнено: ${doneQ} из ${items.length}` : 'Задания дня — в кабинете';
+      } catch { /* задания дня не критичны */ }
+      const bonusDone = !!s.wallet?.flags?.[`dailyBonus:${dayKey()}`];
+      const bb = document.getElementById('dailyBonusBtn');
+      if (bb) {
+        bb.disabled = bonusDone;
+        bb.textContent = bonusDone ? 'Бонус получен ✓' : `+${DAILY_BONUS_NEX} NEX`;
+      }
+      try {
+        const doneIds = new Set(Object.entries(s.completed || {}).filter(([, v]) => v?.done).map(([id]) => id));
+        const all = COURSES.flatMap(c => lessonsOfCourse(c.slug).map(l => ({ slug: c.slug, id: l.id })));
+        const pool = all.filter(x => !doneIds.has(x.id));
+        const from = pool.length ? pool : all;
+        const pick = from[Math.floor(Math.random() * from.length)];
+        const luck = document.getElementById('luckBtn');
+        if (pick && luck) luck.setAttribute('href', `/learn/${pick.slug}/${pick.id}`);
+      } catch { /* каталог недоступен */ }
+    };
+    renderDaily();
+    dailyCard.hidden = false;
+    const bonusBtn = document.getElementById('dailyBonusBtn');
+    if (bonusBtn) bonusBtn.addEventListener('click', () => {
+      const r = claimDailyBonus();
+      renderDaily();
+      if (r?.ok) window.dispatchEvent(new CustomEvent('nexora:confetti'));
+    });
+    const luckBtn = document.getElementById('luckBtn');
+    if (luckBtn) luckBtn.addEventListener('click', () => renderDaily());
+  }
+} catch { /* блок «Сегодня» не критичен */ }
 

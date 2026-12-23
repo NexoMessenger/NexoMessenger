@@ -570,5 +570,12 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
     acadCssP.includes('overflow-x: clip') &&
     acadCssP.includes('width:min(104px,34vw)'));
 }
+{
+  const homeSrcD = readFileSync(new URL('../public/js/home.js', import.meta.url), 'utf8');
+  const idxSrcD = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const acadCssD = readFileSync(new URL('../public/css/academy.css', import.meta.url), 'utf8');
+  check('главная: хаб дня (серия computeStreak, бонус claimDailyBonus, случайный урок)',
+    idxSrcD.includes('id="dailyCard"') && homeSrcD.includes('claimDailyBonus') && homeSrcD.includes('computeStreak') && homeSrcD.includes('dailyBonusBtn') && acadCssD.includes('.daily-card'));
+}
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);
