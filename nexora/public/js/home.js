@@ -1,7 +1,7 @@
 // ─── NEXORA ACADEMY · Главная страница ──────────────────────────────────────
 
-import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, currentUser, openAuth, LEVEL_NAMES, ACHIEVEMENTS, computeStreak, recordActivity, dailyQuests, DAILY_BONUS_NEX, claimDailyBonus } from './core-academy.js?v=authfix17';
-import { lessonsOfCourse } from './content/index.js?v=authfix17';
+import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, currentUser, openAuth, LEVEL_NAMES, ACHIEVEMENTS, computeStreak, recordActivity, dailyQuests, DAILY_BONUS_NEX, claimDailyBonus } from './core-academy.js?v=authfix18';
+import { lessonsOfCourse } from './content/index.js?v=authfix18';
 import { COURSES, LEVEL_LABELS } from './content/courses.js';
 import { mountDailyChallenge } from './daily-challenge.js';
 

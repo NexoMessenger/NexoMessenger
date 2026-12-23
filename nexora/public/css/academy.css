@@ -2158,3 +2158,5 @@ html { overflow-x: clip; }
 .chat-form { display: flex; gap: 10px; }
 .chat-form input { flex: 1; min-width: 0; font-size: 15px; }
 @media (max-width: 760px) { .sandbox-frame { height: 460px; } }
+/* Модель маскота нельзя крутить: обычный курсор, без захвата жеста */
+.mascot-canvas canvas { cursor: default; touch-action: auto; }

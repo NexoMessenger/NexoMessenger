@@ -83,17 +83,25 @@ function initViewer(THREE, gltf) {
   const fill = new THREE.DirectionalLight(0xbfffd9, 0.35);
   fill.position.set(-3, 1.5, -2.5); scene.add(fill);
   const root = gltf.scene;
-  // Модель не на весь кадр: комната вокруг остаётся видна
+  // Модель не на весь кадр: комната вокруг остаётся видна.
+  // preciseBox: Box3 по сырым вершинам × матрицам мира. У Meshy корень Armature
+  // со scale 0.01, и обычный Box3 по скину мерит неверно (модель была огромной).
   const TARGET_H = 1.45;
-  const box = new THREE.Box3().setFromObject(root);
-  const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
-  root.position.set(-center.x, -center.y, -center.z);
+  const preciseBox = (obj) => {
+    obj.updateWorldMatrix(true, true);
+    return new THREE.Box3().setFromObject(obj, true);
+  };
+  const box1 = preciseBox(root);
+  const c1 = box1.getCenter(new THREE.Vector3());
+  root.position.set(-c1.x, -c1.y, -c1.z);
   const inner = new THREE.Group(); inner.add(root);
-  inner.scale.setScalar(TARGET_H / Math.max(size.y || 1, 0.001));
   const spin = new THREE.Group(); spin.add(inner);
   spin.position.y = -0.14;
   const wander = new THREE.Group(); wander.add(spin); scene.add(wander);
+  scene.updateMatrixWorld(true);
+  const box2 = preciseBox(spin);
+  const h2 = box2.getSize(new THREE.Vector3()).y;
+  inner.scale.setScalar(TARGET_H / Math.max(h2 || 1, 0.001));
   const dist = (TARGET_H / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.7;
   camera.position.set(0, 0.18, dist);
   camera.lookAt(0, 0, 0);
@@ -152,20 +160,9 @@ function initViewer(THREE, gltf) {
       wentHome = false;
     }
   };
-  let dragging = false, px = 0, py = 0, raf = 0, disposed = false;
+  let raf = 0, disposed = false;
   const el = renderer.domElement;
-  const down = (e) => { dragging = true; px = e.clientX; py = e.clientY; try { el.setPointerCapture(e.pointerId); } catch { /* noop */ } };
-  const move = (e) => {
-    if (!dragging) return;
-    spin.rotation.y += (e.clientX - px) * 0.01;
-    spin.rotation.x = Math.max(-0.6, Math.min(0.6, spin.rotation.x + (e.clientY - py) * 0.008));
-    px = e.clientX; py = e.clientY;
-  };
-  const stopDrag = () => { dragging = false; };
-  el.addEventListener('pointerdown', down);
-  el.addEventListener('pointermove', move);
-  el.addEventListener('pointerup', stopDrag);
-  el.addEventListener('pointercancel', stopDrag);
+  // Модель нельзя крутить (по запросу владельца): обработчиков перетаскивания нет
   const clock = new THREE.Clock();
   const tmp = new THREE.Vector3();
   function tick() {
@@ -221,17 +218,14 @@ function initViewer(THREE, gltf) {
   }
   canvasWrap.classList.add('on');
   if (stageImg) stageImg.style.visibility = 'hidden';
-  if (stageHint) stageHint.hidden = false;
+  if (stageHint) stageHint.hidden = true; // крутить нельзя — подсказка не нужна
   return () => {
     disposed = true;
     cancelAnimationFrame(raf);
     if (ro) ro.disconnect();
     mixer.removeEventListener('finished', endGreeting);
     try { mixer.stopAllAction(); } catch { /* noop */ }
-    el.removeEventListener('pointerdown', down);
-    el.removeEventListener('pointermove', move);
-    el.removeEventListener('pointerup', stopDrag);
-    el.removeEventListener('pointercancel', stopDrag);
+    /* слушателей мыши нет — снимать нечего */
     try { renderer.dispose(); } catch { /* noop */ }
     if (el.parentNode) el.parentNode.removeChild(el);
   };

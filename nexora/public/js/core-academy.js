@@ -6,7 +6,7 @@ export {
   $, $$, esc, uid, debounce, icon, store, toast, confirmDialog,
   downloadText, downloadBlob, buildZip, fileToDataUrl, copyText, currentUser, logoutUser,
   openAuth, initChrome, updateHeaderAuth, ensureAuthModal
-} from './core.js?v=authfix17';
+} from './core.js?v=authfix18';
 
 export {
   LEVEL_NAMES, ACHIEVEMENTS, ACHIEVEMENT_MAP, levelInfo,
