@@ -2,7 +2,7 @@
 // Авария на сервере магазина: таймер 5:00, здоровье сервера, живые логи,
 // паникующий менеджер в чате и боевой код с двумя спрятанными ошибками.
 
-import { icon, toast } from './core.js?v=authfix16';
+import { icon, toast } from './core.js?v=authfix17';
 import { loadState, addXP, unlockAchievement, mountAcademyHeader } from './academy-store.js?v=store10k';
 
 const $ = (s, r = document) => r.querySelector(s);

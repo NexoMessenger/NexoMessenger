@@ -38,13 +38,25 @@ function loadScript(src) {
 }
 let threePromise = null;
 function ensureThree() {
-  if (window.THREE && window.THREE.GLTFLoader) return Promise.resolve(window.THREE);
+  if (window.__mascotThree) return Promise.resolve(window.__mascotThree);
   if (!threePromise) {
-    threePromise = loadScript('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js')
-      .then(() => loadScript('https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js'))
-      .then(() => window.THREE);
+    threePromise = (async () => {
+      const THREE = await import('three');
+      const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+      const { DRACOLoader } = await import('three/addons/loaders/DRACOLoader.js');
+      const mods = { THREE, GLTFLoader, DRACOLoader };
+      window.__mascotThree = mods;
+      return mods;
+    })();
   }
   return threePromise;
+}
+function makeLoader(mods) {
+  const loader = new mods.GLTFLoader();
+  const draco = new mods.DRACOLoader();
+  draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
+  loader.setDRACOLoader(draco);
+  return loader;
 }
 let viewerDisposers = [];
 function disposeViewer() {
@@ -238,11 +250,11 @@ function modelUrls(mode) {
     `images/mascot/model-${mode === 'study' ? 'schoolgirl' : 'casual'}.glb`,
   ];
 }
-function loadFirstGlb(THREE, urls) {
+function loadFirstGlb(loader, urls) {
   return new Promise((resolve) => {
     const attempt = (i) => {
       if (i >= urls.length) { resolve(null); return; }
-      new THREE.GLTFLoader().load(urls[i], (g) => resolve(g), undefined, () => attempt(i + 1));
+      loader.load(urls[i], (g) => resolve(g), undefined, () => attempt(i + 1));
     };
     attempt(0);
   });
@@ -251,12 +263,12 @@ async function loadModel(mode) {
   viewerSeq++;
   const my = viewerSeq;
   disposeViewer();
-  let THREE = null;
-  try { THREE = await ensureThree(); } catch { THREE = null; }
-  if (my !== viewerSeq || !THREE || !THREE.GLTFLoader) return;
-  const gltf = await loadFirstGlb(THREE, modelUrls(mode));
+  let mods = null;
+  try { mods = await ensureThree(); } catch { mods = null; }
+  if (my !== viewerSeq || !mods || !mods.THREE || !mods.GLTFLoader) return;
+  const gltf = await loadFirstGlb(makeLoader(mods), modelUrls(mode));
   if (my !== viewerSeq || !gltf) return;
-  const dispose = initViewer(THREE, gltf);
+  const dispose = initViewer(mods.THREE, gltf);
   if (dispose) viewerDisposers.push(dispose);
 }
 // ─── Режимы: отдыхный образ по умолчанию, «Поучимся» — за шторкой ученица ───

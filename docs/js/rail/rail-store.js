@@ -4,7 +4,7 @@
 // рельсовый прогресс: миссии, поезда, статистика, настройки симулятора.
 // Если браузер запрещает localStorage — работаем в памяти (честный демо-режим).
 
-import { store, currentUser } from '../core.js?v=authfix16';
+import { store, currentUser } from '../core.js?v=authfix17';
 import { loadState, saveState, addXP, unlockAchievement } from '../academy-store.js';
 
 const KEY = 'nexora_rail_v1';

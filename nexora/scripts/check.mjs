@@ -583,7 +583,7 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('маскот: шторка и режимы, интерьеры, песочница внутри, диалог, викторина и игры',
     mascPage.includes('id="fittingCurtain"') && mascPage.includes('id="modeStudy"') && mascPage.includes('id="panelPlay"') &&
     mascPage.includes('room-study') && mascPage.includes('room-rest') && mascPage.includes('id="sandboxFrame"') &&
-    mascPage.includes('id="chatLog"') && mascSrc.includes('nexomessenger-mascot-3d') && mascSrc.includes('AnimationMixer') && mascSrc.includes('GLTFLoader') &&
+    mascPage.includes('id="chatLog"') && mascSrc.includes('nexomessenger-mascot-3d') && mascSrc.includes('AnimationMixer') && mascSrc.includes('DRACOLoader') && mascPage.includes('three@0.160.0') &&
     mascSrc.includes('mascotQuiz:') && mascSrc.includes('herReply') && mascSrc.includes('nexora:tttScore') &&
     mascSrc.includes('nexora:reactBest'));
 }
