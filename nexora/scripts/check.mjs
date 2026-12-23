@@ -562,5 +562,13 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('мобильная версия: нижняя навигация (core.js) и её стили + зоны нажатия 44px',
     coreSrcM.includes('syncMobileNav') && coreSrcM.includes('mobile-bottom-nav') && acadCssM.includes('.mobile-bottom-nav') && acadCssM.includes('min-height: 44px'));
 }
+{
+  const acadCssP = readFileSync(new URL('../public/css/academy.css', import.meta.url), 'utf8');
+  check('прелоадер: flex-центровка и ширина ≤ экрана, html overflow-x:clip',
+    acadCssP.includes('.preloader{position:fixed;inset:0;z-index:9999;display:flex') &&
+    acadCssP.includes('max-width:340px') &&
+    acadCssP.includes('overflow-x: clip') &&
+    acadCssP.includes('width:min(104px,34vw)'));
+}
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);
