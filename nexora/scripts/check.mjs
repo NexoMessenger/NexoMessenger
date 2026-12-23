@@ -549,5 +549,18 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
   check('ночной аудит-2: сетки защищены от раздувания, заголовки переносятся, медиа не шире родителя',
     acadCss2.includes('.courses-grid > *') && acadCss2.includes('overflow-wrap: break-word') && acadCss2.includes('img, video { max-width: 100%; }'));
 }
+{
+  const storeSrcM = readFileSync(new URL('../public/js/academy-store.js', import.meta.url), 'utf8');
+  const coreSrcM = readFileSync(new URL('../public/js/core.js', import.meta.url), 'utf8');
+  const acadCssM = readFileSync(new URL('../public/css/academy.css', import.meta.url), 'utf8');
+  const pubDir = new URL('../public/', import.meta.url);
+  const htmlPages = readdirSync(pubDir).filter(f => f.endsWith('.html'));
+  check('мобильная версия: viewport на всех страницах (' + htmlPages.length + ')',
+    htmlPages.length >= 15 && htmlPages.every(f => readFileSync(new URL(f, pubDir), 'utf8').includes('name="viewport"')));
+  check('мобильная версия: автоопределение телефона (isPhoneLike) + пересчёт при resize',
+    storeSrcM.includes('isPhoneLike') && storeSrcM.includes('pointer: coarse') && storeSrcM.includes("addEventListener('resize'"));
+  check('мобильная версия: нижняя навигация (core.js) и её стили + зоны нажатия 44px',
+    coreSrcM.includes('syncMobileNav') && coreSrcM.includes('mobile-bottom-nav') && acadCssM.includes('.mobile-bottom-nav') && acadCssM.includes('min-height: 44px'));
+}
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);

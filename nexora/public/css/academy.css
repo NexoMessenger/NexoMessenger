@@ -2064,3 +2064,18 @@ h1, h2, h3, h4 { overflow-wrap: break-word; }
 p { overflow-wrap: break-word; }
 img, video { max-width: 100%; }
 .course-card h3, .event-card h3, .pack-card h3, .shop-card h3 { overflow-wrap: anywhere; }
+
+/* ─── Мобильная версия: нижняя навигация приложения и крупные зоны нажатия ── */
+.mobile-bottom-nav { display: none; }
+body.ui-mobile .mobile-bottom-nav {
+  display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 65;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  background: rgba(8,16,11,.94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid rgba(var(--green-rgb),.28); box-shadow: 0 -8px 30px rgba(0,0,0,.45);
+}
+.mbn-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 50px; padding: 6px 2px; border-radius: 12px; color: var(--muted); font-size: 11px; font-weight: 700; text-decoration: none; }
+.mbn-item svg { width: 22px; height: 22px; }
+.mbn-item.active { color: var(--green); background: rgba(var(--green-rgb),.12); }
+body.ui-mobile { padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
+body.ui-mobile .btn { min-height: 44px; }
+body.ui-mobile input, body.ui-mobile select, body.ui-mobile textarea { font-size: 16px; } /* без автозума iOS при фокусе */

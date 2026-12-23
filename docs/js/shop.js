@@ -2,7 +2,7 @@
 // Рамки аватарки и анимированные фоны профиля за монеты NEX. Раздел кабинета
 // «Магазин» (dashboard.html#shop). Покупка/надевание — academy-store.js.
 
-import { esc, icon, toast } from './core.js?v=authfix10';
+import { esc, icon, toast } from './core.js?v=authfix11';
 import {
   loadState, getNexBalance, cosmeticState, buyCosmetic, equipCosmetic, openCase, CASE_PRICE_NEX
 } from './academy-store.js?v=store10k';

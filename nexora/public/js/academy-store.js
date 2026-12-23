@@ -4,7 +4,7 @@
 // В демо-режиме всё хранится локально (localStorage) по ключу пользователя;
 // схема production-БД — database/academy-schema.sql.
 
-import { store, currentUser, icon, esc, uid } from './core.js?v=authfix10';
+import { store, currentUser, icon, esc, uid } from './core.js?v=authfix11';
 
 const KEY = 'nexora_academy_v1';
 
@@ -840,10 +840,22 @@ export function getCertificates() {
 }
 
 /** Режим интерфейса: 'auto' (по размеру экрана), 'mobile' (телефон) или 'desktop' (компьютер). */
+function isPhoneLike() {
+  try {
+    const ua = navigator.userAgent || '';
+    if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+    const mm = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
+    if (mm('(max-width: 760px)')) return true;
+    if (mm('(pointer: coarse)') && mm('(max-width: 1024px)')) return true;
+    if ((navigator.maxTouchPoints || 0) > 1 && mm('(max-width: 1024px)')) return true;
+  } catch { /* вне браузера */ }
+  return false;
+}
 export function applyUiMode(state = null) {
   const mode = (state || loadState()).settings?.uiMode || 'auto';
   try {
-    document.body.classList.toggle('ui-mobile', mode === 'mobile');
+    const mobile = mode === 'mobile' || (mode === 'auto' && isPhoneLike());
+    document.body.classList.toggle('ui-mobile', mobile);
     document.body.classList.toggle('ui-desktop', mode === 'desktop');
   } catch { /* нет DOM */ }
   return mode;
@@ -875,6 +887,7 @@ export function bindStoreHeaderListeners() {
     if (!window.__nexoraStoreBound) {
       window.__nexoraStoreBound = true;
       window.addEventListener('nexora:settings', () => applyUiMode());
+      window.addEventListener('resize', () => applyUiMode());
     }
   } catch { /* вне браузера */ }
 }

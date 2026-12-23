@@ -822,7 +822,7 @@ function renderSettings() {
       <label style="display:flex;gap:12px;align-items:center">
         <span style="min-width:170px"><strong>Интерфейс</strong></span>
         <select id="setUiMode" class="pg-lang-select">
-          <option value="auto" ${set.uiMode === 'auto' || !set.uiMode ? 'selected' : ''}>Авто (по размеру экрана)</option>
+          <option value="auto" ${set.uiMode === 'auto' || !set.uiMode ? 'selected' : ''}>Авто (сам под телефон и компьютер)</option>
           <option value="mobile" ${set.uiMode === 'mobile' ? 'selected' : ''}>Телефонный</option>
           <option value="desktop" ${set.uiMode === 'desktop' ? 'selected' : ''}>Компьютерный</option>
         </select>

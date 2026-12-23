@@ -1,6 +1,6 @@
 // ─── NEXORA ACADEMY · Главная страница ──────────────────────────────────────
 
-import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, currentUser, openAuth, LEVEL_NAMES, ACHIEVEMENTS } from './core-academy.js?v=authfix10';
+import { $, $$, esc, icon, initChrome, loadState, mountAcademyHeader, currentUser, openAuth, LEVEL_NAMES, ACHIEVEMENTS } from './core-academy.js?v=authfix11';
 import { COURSES, LEVEL_LABELS } from './content/courses.js';
 import { mountDailyChallenge } from './daily-challenge.js';
 
@@ -304,6 +304,7 @@ window.addEventListener('nexora:auth', mountAcademyHeader);
 // ─── «Что нового»: блок на главной, метка прочтения в localStorage ────────
 try {
   const VIA = [
+    { id: 'mobile', t: 'Мобильная версия приложения', d: 'На телефоне сайт теперь сам включается в мобильный режим: нижняя навигация, крупные кнопки и выдвижное меню в уроках.' },
     { id: 'nightfix', t: 'Ночной апдейт интерфейса', d: 'Исправили места, где контент не помещался на экран, и добавили конфетти за новые достижения.' },
     { id: 'pcbuilder', t: 'Новый курс «Собери свой ПК»', d: '5 уроков: сокеты, видеокарты, блоки питания и сборка под бюджет — всё с задачами прямо в браузере.' },
     { id: 'brandticker', t: 'Лента брендов на главной', d: 'MSI, NVIDIA, ASUS, Razer, AMD и Intel теперь бегут по главной странице.' },

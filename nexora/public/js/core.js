@@ -1099,3 +1099,32 @@ export function nexConfetti() {
   } catch { /* без DOM */ }
 }
 try { window.addEventListener('nexora:confetti', nexConfetti); } catch { /* вне браузера */ }
+
+// ─── Мобильная нижняя навигация (появляется в режиме ui-mobile) ────────────
+export function syncMobileNav() {
+  try {
+    const on = !!(document.body && document.body.classList.contains('ui-mobile'));
+    let nav = document.getElementById('mobileNav');
+    if (!on) { if (nav) nav.remove(); return; }
+    if (nav) return;
+    const path = window.location.pathname || '';
+    const items = [
+      ['index.html', 'home', 'Главная', path.endsWith('/') || path.endsWith('/index.html')],
+      ['courses.html', 'book', 'Курсы', /course|lesson/.test(path)],
+      ['dashboard.html', 'user', 'Кабинет', path.includes('dashboard')],
+      ['playground.html', 'code', 'Песочница', path.includes('playground')],
+      ['donate.html', 'cart', 'Магазин', path.includes('donate') || path.includes('shop')],
+    ];
+    nav = document.createElement('nav');
+    nav.id = 'mobileNav';
+    nav.className = 'mobile-bottom-nav';
+    nav.setAttribute('aria-label', 'Основная навигация');
+    nav.innerHTML = items.map(([href, ic, label, active]) =>
+      `<a class="mbn-item${active ? ' active' : ''}" href="${href}">${icon(ic, 22)}<span>${label}</span></a>`).join('');
+    document.body.appendChild(nav);
+  } catch { /* вне браузера */ }
+}
+try {
+  syncMobileNav();
+  new MutationObserver(syncMobileNav).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+} catch { /* вне браузера */ }
