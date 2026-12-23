@@ -2139,3 +2139,22 @@ html { overflow-x: clip; }
 .ttt-cell:disabled { cursor: default; }
 .ttt-cell.win { border-color: var(--green); background: rgba(var(--green-rgb),.18); }
 .chess-soon { opacity: .78; }
+
+/* ─── Маскот: интерьеры сцены, песочница внутри, диалог ───────────────────── */
+.room-bg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+.mascot-stage .room-study { display: none; }
+.mascot-stage.mode-study .room-study { display: block; }
+.mascot-stage.mode-study .room-rest { display: none; }
+.mascot-stage img { position: relative; z-index: 1; height: 88%; object-fit: contain; object-position: bottom center; }
+.mascot-canvas { z-index: 2; }
+.mascot-hint { z-index: 4; }
+.sandbox-frame { width: 100%; height: 520px; border: 1px solid var(--line); border-radius: 18px; background: #081009; display: block; }
+.chat-log { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto; padding: 14px; border: 1px solid var(--line); border-radius: 18px; background: rgba(255,255,255,.02); margin-bottom: 12px; }
+.chat-msg { max-width: 82%; padding: 10px 14px; border-radius: 16px; font-size: 14px; line-height: 1.5; overflow-wrap: break-word; }
+.chat-her { align-self: flex-start; background: rgba(var(--green-rgb),.10); border: 1px solid rgba(var(--green-rgb),.25); border-bottom-left-radius: 6px; }
+.chat-me { align-self: flex-end; background: rgba(85,220,255,.10); border: 1px solid rgba(85,220,255,.25); border-bottom-right-radius: 6px; }
+.chat-typing { opacity: .65; font-style: italic; }
+.chat-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.chat-form { display: flex; gap: 10px; }
+.chat-form input { flex: 1; min-width: 0; font-size: 15px; }
+@media (max-width: 760px) { .sandbox-frame { height: 460px; } }

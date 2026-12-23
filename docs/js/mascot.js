@@ -153,6 +153,8 @@ let mode = 'casual';
 try { const saved = localStorage.getItem('nexora:mascotMode'); if (saved === 'study' || saved === 'casual') mode = saved; } catch { /* noop */ }
 let transitioning = false;
 function swapVisual(m) {
+  const stage = document.getElementById('mascotStage');
+  if (stage) { stage.classList.toggle('mode-study', m === 'study'); stage.classList.toggle('mode-rest', m === 'casual'); }
   if (stageImg) stageImg.setAttribute('src', IMGS[m]);
   const speech = document.getElementById('speechText');
   if (speech) speech.textContent = m === 'study'
@@ -444,3 +446,72 @@ try {
   });
   paintTtt();
 } catch { /* игра не критична */ }
+
+// ─── Ученица: диалог — она понимает темы и ведёт в нужное место ────────────
+try {
+  const chatLog = document.getElementById('chatLog');
+  const chatForm = document.getElementById('chatForm');
+  const chatInput = document.getElementById('chatInput');
+  if (chatLog && chatForm && chatInput) {
+    const JOKES = [
+      'Почему программисты путают Хэллоуин и Рождество? Потому что OCT 31 == DEC 25.',
+      'Есть только два типа людей: те, кто делит мир на две категории, и те, у кого не получается.',
+      'Мой любимый баг — тот, что чинится сам после отпуска.',
+    ];
+    const FALLBACKS = [
+      'Интересно! Расскажи ещё — или спроси про викторину и песочницу.',
+      'Хм, я учусь вместе с тобой, но про это пока не знаю. Попробуй спросить про учёбу!',
+      'Давай так: вопрос про учёбу — я отвечаю, вопрос про код — идём в песочницу.',
+      'Записала себе в тетрадку. А ещё могу задать вопрос из викторины — хочешь?',
+    ];
+    let fbIdx = 0;
+    const addMsg = (who, text) => {
+      const div = document.createElement('div');
+      div.className = 'chat-msg ' + (who === 'me' ? 'chat-me' : 'chat-her');
+      div.textContent = text;
+      chatLog.appendChild(div);
+      chatLog.scrollTop = chatLog.scrollHeight;
+      return div;
+    };
+    function herReply(raw) {
+      const t = String(raw || '').toLowerCase();
+      let text = null, action = null;
+      if (/привет|здравств|хай|салют/.test(t)) text = 'Привет-привет! Готова учиться вместе с тобой. Что выбираем: викторину, песочницу или случайный урок?';
+      else if (/поиграем|игра|отдохн|расслаб/.test(t)) { text = 'О, игры — это ко мне! Переодеваюсь в отдыхный образ…'; action = () => setMode('casual'); }
+      else if (/викторин|вопрос|проверь|тест/.test(t)) { text = 'Викторина — чуть ниже! Отвечай на вопросы из уроков, первый верный ответ дня даёт +10 NEX.'; action = () => document.getElementById('quizBox')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      else if (/песочниц|код|программ|практик|напиши|запусти/.test(t)) { text = 'Песочница уже здесь, выше! Пиши код и жми запуск — я подсмотрю.'; action = () => document.getElementById('sandboxFrame')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      else if (/совет|подскаж/.test(t)) { const tipEl = document.getElementById('studyTip'); text = tipEl ? tipEl.textContent : 'Совет дня: маленькие шаги каждый день.'; }
+      else if (/случайный урок|урок|учиться|поучимся|начать/.test(t)) { text = 'Выбираю случайный урок из непройденных — полетели!'; const luck = document.getElementById('studyLuck'); const href = luck?.getAttribute('href'); action = href ? () => { window.location.href = href; } : null; }
+      else if (/сери|стрик/.test(t)) { const st = computeStreak(loadState()); text = st > 0 ? `Твоя серия учёбы — ${st} дн. Не прерывай цепочку: зайди завтра снова!` : 'Серии пока нет — зайди завтра после урока, и начнётся серия дней.'; }
+      else if (/задан|квест|дневн/.test(t)) text = 'Задания дня живут в кабинете — там же цели недели и вся статистика. Кнопка «Продолжить обучение» выше ведёт туда.';
+      else if (/бонус|nex|монет|валют/.test(t)) text = 'NEX — валюта Академии: +50 за вход каждый день, викторина и игры со мной тоже платят понемногу. Баланс видно в кабинете.';
+      else if (/шутк|анекдот|рассмеши|весело/.test(t)) text = JOKES[Math.floor(Math.random() * JOKES.length)];
+      else if (/как дела|как ты/.test(t)) text = 'Отлично! Выпила кофе из перевёрнутой кружки, готова к вопросам. А у тебя как дела?';
+      else if (/кто ты|твоё имя|твое имя|зовут/.test(t)) text = 'Я — маскот Академии Nexo. В образе ученицы помогаю учиться, в свободном — играю с тобой. Зови просто «ученица».';
+      else if (/спасибо|благодар/.test(t)) text = 'Всегда пожалуйста! Ещё вопросы?';
+      else if (/пока|до свидания|прощай/.test(t)) text = 'Пока-пока! Загляни завтра — серия дней сама себя не построит.';
+      else text = FALLBACKS[fbIdx++ % FALLBACKS.length];
+      const bubble = addMsg('her', '…');
+      bubble.classList.add('chat-typing');
+      setTimeout(() => {
+        bubble.classList.remove('chat-typing');
+        bubble.textContent = text;
+        chatLog.scrollTop = chatLog.scrollHeight;
+        if (action) setTimeout(() => { try { action(); } catch { /* noop */ } }, 650);
+      }, 550 + Math.random() * 400);
+    }
+    const send = (text) => {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      addMsg('me', clean);
+      herReply(clean);
+    };
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      send(chatInput.value);
+      chatInput.value = '';
+      chatInput.focus();
+    });
+    $$('.chat-chip').forEach(chip => chip.addEventListener('click', () => send(chip.getAttribute('data-q') || '')));
+  }
+} catch { /* диалог не критичен */ }

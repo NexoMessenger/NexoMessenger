@@ -580,11 +580,12 @@ check('rail: 8 пресетов цветов', trainArt.COLOR_THEMES.length === 
 {
   const mascPage = readFileSync(new URL('../public/mascot.html', import.meta.url), 'utf8');
   const mascSrc = readFileSync(new URL('../public/js/mascot.js', import.meta.url), 'utf8');
-  check('маскот: сцена со шторкой примерочной, выбор режима, викторина и игры вдвоём',
+  check('маскот: шторка и режимы, интерьеры, песочница внутри, диалог, викторина и игры',
     mascPage.includes('id="fittingCurtain"') && mascPage.includes('id="modeStudy"') && mascPage.includes('id="panelPlay"') &&
-    mascSrc.includes('model-schoolgirl.glb') && mascSrc.includes('GLTFLoader') &&
-    mascSrc.includes('mascotQuiz:') && mascSrc.includes('nexora:rpsScore') &&
-    mascSrc.includes('nexora:tttScore') && mascSrc.includes('nexora:reactBest'));
+    mascPage.includes('room-study') && mascPage.includes('room-rest') && mascPage.includes('id="sandboxFrame"') &&
+    mascPage.includes('id="chatLog"') && mascSrc.includes('model-schoolgirl.glb') && mascSrc.includes('GLTFLoader') &&
+    mascSrc.includes('mascotQuiz:') && mascSrc.includes('herReply') && mascSrc.includes('nexora:tttScore') &&
+    mascSrc.includes('nexora:reactBest'));
 }
 console.log(failed ? `\nИтого: ПРОВАЛЕНО проверок: ${failed}` : '\nИтого: все проверки пройдены');
 process.exit(failed ? 1 : 0);

@@ -27,7 +27,7 @@ import { THREE3D_MODELS_LESSONS } from './threejs-models.js';
 import { BLENDER_LESSONS } from './blender.js';
 import { UNITY_LESSONS } from './unity.js';
 import { PC_BUILDER_LESSONS } from './pc-builder.js';
-import { store } from '../core.js?v=authfix14';
+import { store } from '../core.js?v=authfix15';
 
 const ADMIN_KEY = 'nexora_admin_lessons_v1';
 

@@ -4,7 +4,7 @@
 // автодополнение nexrail после «train.». Свободный симулятор — тот же движок
 // без проверок: код, ручное управление и автопокатушка.
 
-import { esc, icon, toast } from '../core.js?v=authfix14';
+import { esc, icon, toast } from '../core.js?v=authfix15';
 import { createEditor } from '../editor.js';
 import { NexGuide } from '../guide.js';
 import { getSettings, addXP } from '../academy-store.js';
