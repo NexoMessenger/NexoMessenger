@@ -54,7 +54,7 @@ function disposeViewer() {
   if (stageImg) stageImg.style.visibility = '';
   if (stageHint) stageHint.hidden = true;
 }
-function initViewer(THREE, root) {
+function initViewer(THREE, gltf) {
   if (!canvasWrap) return null;
   const W = canvasWrap.clientWidth || 360, H = canvasWrap.clientHeight || 440;
   let renderer;
@@ -70,38 +70,135 @@ function initViewer(THREE, root) {
   keyLight.position.set(2.5, 3.5, 4); scene.add(keyLight);
   const fill = new THREE.DirectionalLight(0xbfffd9, 0.35);
   fill.position.set(-3, 1.5, -2.5); scene.add(fill);
-  const group = new THREE.Group(); scene.add(group);
+  const root = gltf.scene;
+  // Модель не на весь кадр: комната вокруг остаётся видна
+  const TARGET_H = 1.45;
   const box = new THREE.Box3().setFromObject(root);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
   root.position.set(-center.x, -center.y, -center.z);
   const inner = new THREE.Group(); inner.add(root);
-  inner.scale.setScalar(2.2 / Math.max(size.y || 1, 0.001));
-  group.add(inner);
-  const dist = 1.1 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.28;
-  camera.position.set(0, 0.15, dist);
+  inner.scale.setScalar(TARGET_H / Math.max(size.y || 1, 0.001));
+  const spin = new THREE.Group(); spin.add(inner);
+  spin.position.y = -0.14;
+  const wander = new THREE.Group(); wander.add(spin); scene.add(wander);
+  const dist = (TARGET_H / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.7;
+  camera.position.set(0, 0.18, dist);
   camera.lookAt(0, 0, 0);
   const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // Клипы из файла: приветствие → покой → прогулка по комнате → домой, как живой человек
+  const clips = gltf.animations || [];
+  const findClip = (re) => clips.find(c => re.test(c.name || '')) || null;
+  const greetClip = findClip(/wave|hello|greet/i);
+  const idleClip = findClip(/idle|rest|stand/i);
+  const walkClip = findClip(/^walking$/i) || findClip(/walk/i);
+  const mixer = new THREE.AnimationMixer(root);
+  let current = null;
+  const playClip = (clip, loop) => {
+    if (!clip) return null;
+    if (current && current.getClip() === clip && current.isRunning()) return current;
+    const action = mixer.clipAction(clip);
+    action.reset();
+    action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+    action.clampWhenFinished = !loop;
+    action.enabled = true;
+    action.fadeIn(0.25).play();
+    if (current && current !== action) current.fadeOut(0.25);
+    current = action;
+    return action;
+  };
+  let fsm = 'greet';
+  let pauseEnd = 0, stopsLeft = 3, heading = 0, wentHome = false, bobPhase = 0;
+  let greetDeadline = 0;
+  const SPEED = 0.32;
+  const targetPos = new THREE.Vector3(0, 0, 0);
+  const lerpAngle = (a, b, t) => {
+    let d = (b - a) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return a + d * t;
+  };
+  const nowMs = () => performance.now();
+  const startPause = (ms) => { fsm = 'pause'; pauseEnd = nowMs() + ms; };
+  const endGreeting = () => {
+    if (fsm !== 'greet') return;
+    if (idleClip) playClip(idleClip, true);
+    startPause(1800 + Math.random() * 1200);
+  };
+  if (greetClip) {
+    playClip(greetClip, false);
+    greetDeadline = nowMs() + ((greetClip.duration || 3) * 1000) + 500;
+  } else {
+    startPause(reduce ? Infinity : 1600);
+  }
+  mixer.addEventListener('finished', endGreeting);
+  const pickTarget = () => {
+    if (stopsLeft <= 0) { targetPos.set(0, 0, 0); wentHome = true; }
+    else {
+      targetPos.set(Math.random() * 1.1 - 0.55, 0, Math.random() * 0.5 - 0.15);
+      stopsLeft--;
+      wentHome = false;
+    }
+  };
   let dragging = false, px = 0, py = 0, raf = 0, disposed = false;
   const el = renderer.domElement;
   const down = (e) => { dragging = true; px = e.clientX; py = e.clientY; try { el.setPointerCapture(e.pointerId); } catch { /* noop */ } };
   const move = (e) => {
     if (!dragging) return;
-    group.rotation.y += (e.clientX - px) * 0.01;
-    group.rotation.x = Math.max(-0.6, Math.min(0.6, group.rotation.x + (e.clientY - py) * 0.008));
+    spin.rotation.y += (e.clientX - px) * 0.01;
+    spin.rotation.x = Math.max(-0.6, Math.min(0.6, spin.rotation.x + (e.clientY - py) * 0.008));
     px = e.clientX; py = e.clientY;
   };
-  const stop = () => { dragging = false; };
+  const stopDrag = () => { dragging = false; };
   el.addEventListener('pointerdown', down);
   el.addEventListener('pointermove', move);
-  el.addEventListener('pointerup', stop);
-  el.addEventListener('pointercancel', stop);
-  (function tick() {
+  el.addEventListener('pointerup', stopDrag);
+  el.addEventListener('pointercancel', stopDrag);
+  const clock = new THREE.Clock();
+  const tmp = new THREE.Vector3();
+  function tick() {
     if (disposed) return;
-    if (!dragging && !reduce) group.rotation.y += 0.008;
+    const dt = Math.min(clock.getDelta(), 0.05);
+    mixer.update(dt);
+    const t = clock.elapsedTime;
+    if (!reduce) {
+      if (fsm === 'greet' && greetDeadline && nowMs() > greetDeadline) endGreeting();
+      else if (fsm === 'pause') {
+        heading = lerpAngle(heading, 0, Math.min(1, dt * 2.2));
+        wander.rotation.y = heading;
+        if (!walkClip && !idleClip) spin.position.y = -0.14 + Math.sin(t * 1.6) * 0.012;
+        if (nowMs() >= pauseEnd) {
+          pickTarget();
+          fsm = 'walk';
+          if (walkClip) playClip(walkClip, true);
+        }
+      } else if (fsm === 'walk') {
+        tmp.copy(targetPos).sub(wander.position); tmp.y = 0;
+        const distLeft = tmp.length();
+        if (distLeft < 0.03) {
+          if (wentHome) stopsLeft = 3;
+          if (idleClip) playClip(idleClip, true);
+          spin.position.y = -0.14;
+          spin.rotation.z = 0;
+          startPause(wentHome ? 3200 + Math.random() * 1500 : 1400 + Math.random() * 2200);
+        } else {
+          const desired = Math.atan2(tmp.x, tmp.z);
+          heading = lerpAngle(heading, desired, Math.min(1, dt * 4));
+          wander.rotation.y = heading;
+          tmp.normalize();
+          wander.position.addScaledVector(tmp, Math.min(distLeft, SPEED * dt));
+          if (!walkClip) {
+            bobPhase += dt * 9;
+            spin.position.y = -0.14 + Math.abs(Math.sin(bobPhase)) * 0.035;
+            spin.rotation.z = Math.sin(bobPhase * 0.5) * 0.025;
+          }
+        }
+      }
+    }
     renderer.render(scene, camera);
     raf = requestAnimationFrame(tick);
-  })();
+  }
+  tick();
   let ro = null;
   if (window.ResizeObserver) {
     ro = new ResizeObserver(() => {
@@ -117,37 +214,51 @@ function initViewer(THREE, root) {
     disposed = true;
     cancelAnimationFrame(raf);
     if (ro) ro.disconnect();
+    mixer.removeEventListener('finished', endGreeting);
+    try { mixer.stopAllAction(); } catch { /* noop */ }
     el.removeEventListener('pointerdown', down);
     el.removeEventListener('pointermove', move);
-    el.removeEventListener('pointerup', stop);
-    el.removeEventListener('pointercancel', stop);
+    el.removeEventListener('pointerup', stopDrag);
+    el.removeEventListener('pointercancel', stopDrag);
     try { renderer.dispose(); } catch { /* noop */ }
     if (el.parentNode) el.parentNode.removeChild(el);
   };
 }
 let viewerSeq = 0;
-function loadModel(mode) {
+const GH_REPO = 'NexoMessenger/nexomessenger-mascot-3d';
+const MODEL_FILES = {
+  casual: 'Meshy_AI_Girl_Lounge_Outfit_Rig_20261223_animate-compressed.glb',
+  study: 'Meshy_AI_Anime_Girl_Rig_20261223_animate-compressed.glb',
+};
+function modelUrls(mode) {
+  const f = MODEL_FILES[mode];
+  return [
+    `https://cdn.jsdelivr.net/gh/${GH_REPO}@main/${f}`,
+    `https://raw.githubusercontent.com/${GH_REPO}/main/${f}`,
+    `images/mascot/model-${mode === 'study' ? 'schoolgirl' : 'casual'}.glb`,
+  ];
+}
+function loadFirstGlb(THREE, urls) {
+  return new Promise((resolve) => {
+    const attempt = (i) => {
+      if (i >= urls.length) { resolve(null); return; }
+      new THREE.GLTFLoader().load(urls[i], (g) => resolve(g), undefined, () => attempt(i + 1));
+    };
+    attempt(0);
+  });
+}
+async function loadModel(mode) {
   viewerSeq++;
   const my = viewerSeq;
   disposeViewer();
-  const glb = GLBS[mode];
-  if (!glb || typeof fetch !== 'function' || !canvasWrap) return;
-  fetch(glb, { method: 'HEAD' })
-    .then((res) => (res && res.ok ? ensureThree() : null))
-    .then((THREE) => {
-      if (my !== viewerSeq || !THREE || !THREE.GLTFLoader) return null;
-      return new Promise((resolve) => {
-        new THREE.GLTFLoader().load(glb, (gltf) => resolve(gltf), undefined, () => resolve(null));
-      });
-    })
-    .then((gltf) => {
-      if (my !== viewerSeq || !gltf) return;
-      const dispose = initViewer(window.THREE, gltf.scene);
-      if (dispose) viewerDisposers.push(dispose);
-    })
-    .catch(() => { /* модели пока нет — остаётся картинка */ });
+  let THREE = null;
+  try { THREE = await ensureThree(); } catch { THREE = null; }
+  if (my !== viewerSeq || !THREE || !THREE.GLTFLoader) return;
+  const gltf = await loadFirstGlb(THREE, modelUrls(mode));
+  if (my !== viewerSeq || !gltf) return;
+  const dispose = initViewer(THREE, gltf);
+  if (dispose) viewerDisposers.push(dispose);
 }
-
 // ─── Режимы: отдыхный образ по умолчанию, «Поучимся» — за шторкой ученица ───
 let mode = 'casual';
 try { const saved = localStorage.getItem('nexora:mascotMode'); if (saved === 'study' || saved === 'casual') mode = saved; } catch { /* noop */ }
